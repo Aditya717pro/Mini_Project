@@ -51,9 +51,10 @@ from app.db.session import SessionLocal
 from app.models.enums import UserRole
 from app.models.user import User
 from app.services.audit_service import log_audit
+from app.services.medical_column_service import read_medical_frame as read_source_dataframe
 from app.synthmed.models import SynthMedGeneratedDataset, SynthMedSourceDataset, SynthMedUtilityEvaluation
 from app.synthmed.services import versioning_service
-from app.synthmed.services.dataset_service import json_safe, read_source_dataframe
+from app.synthmed.services.dataset_service import json_safe
 from app.synthmed.services.medical_schema_service import profile_medical_schema
 from app.synthmed.services.source_service import (
     ensure_generated_access,
@@ -220,6 +221,8 @@ def _feature_allowed(col: str, target: str, frame: pd.DataFrame) -> tuple[bool, 
         return False, "constant/zero-variance"
     n, tn = _norm(col), _norm(target)
     if n == tn or n.endswith(tn) or tn.endswith(n):
+        return False, "potential target leakage"
+    if n != tn and tn in n and any(token in n for token in ("copy", "duplicate", "clone", "derived", "orig")):
         return False, "potential target leakage"
     return True, ""
 

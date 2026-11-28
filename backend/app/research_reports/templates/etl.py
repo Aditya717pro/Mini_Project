@@ -30,13 +30,24 @@ def build(data: dict[str, Any]) -> Any:
                       title="Persisted transformation log"),
                 table(["Column", "From unit", "To unit", "Factor", "Rationale"],
                       data.get("unit_conversions") or [], title="Structured unit conversions"),
+                table(["Source column", "Standard target", "Representation change"],
+                      data.get("normalizations") or [], title="Safe value normalisation"),
             ]),
-            section("4. Execution Evidence", [
+            section("4. Deduplication and Validation", [
+                table(["Check", "Value"], data.get("deduplication") or [], title="Exact duplicate evidence"),
+                table(["Check", "Value"], data.get("validation") or [], title="Validation and missing-value evidence"),
+                table(["Check", "Status", "Rationale", "Mismatches"],
+                      data.get("derived_checks") or [], title="Derived measurement checks"),
+                table(["Excluded column", "Reason"], data.get("excluded_columns") or [],
+                      title="Medical-column filter"),
+            ]),
+            section("5. Verification and Execution Evidence", [
+                table(["Check", "Value"], data.get("verification") or [], title="Post-load verification"),
                 table(["Time", "Stage", "Level", "Message"], data.get("logs") or [],
                       title="Persisted execution log"),
                 table(["Check", "Before", "After"], data.get("before_after") or [],
                       title="Before and after profile"),
             ]),
-            section("5. Limitations", [callout("\n".join(limitations), title="Interpretation limits")]),
+            section("6. Limitations", [callout("\n".join(limitations), title="Interpretation limits")]),
         ],
     )

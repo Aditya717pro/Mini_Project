@@ -442,6 +442,10 @@ def _column_stats(series: pd.Series) -> dict[str, Any]:
 
 def profile_medical_schema(frame: pd.DataFrame) -> dict[str, Any]:
     """Profile each source column for clinical identity, unit and suitability."""
+    from app.services.medical_column_service import filter_medical_columns
+
+    filtered = filter_medical_columns(frame)
+    decisions = {str(decision.source): decision for decision in filtered.decisions}
     analysis = analyse_dataframe(frame)
     analysis_by_name = {item["name"]: item for item in analysis["columns"]}
     columns: list[dict[str, Any]] = []
@@ -451,7 +455,10 @@ def profile_medical_schema(frame: pd.DataFrame) -> dict[str, Any]:
 
     for column in frame.columns:
         info = analysis_by_name.get(column, {})
+        decision = decisions.get(str(column))
         standardised, role, measurement, mapping_meta = standardise_name(column, frame[column])
+        if decision is not None and decision.approved:
+            standardised = str(decision.evidence.get("standardisedName") or standardised)
         name_identifier = detect_identifier_name(column)
         content_identifier, content_reason = (
             detect_identifier_content(frame[column]) if not name_identifier else (False, "")
@@ -472,6 +479,14 @@ def profile_medical_schema(frame: pd.DataFrame) -> dict[str, Any]:
         mapping_rejected = mapping_meta.get("confidence") == "Rejected"
         if identifier:
             column_warnings.append("Identifier detected; excluded from training and generated output.")
+        if decision is not None and not decision.approved and decision.category in {
+            "personal_identifier",
+            "date_of_birth",
+            "family_contact",
+            "location",
+            "institution",
+        }:
+            column_warnings.append(f"Excluded by privacy filter: {decision.reason}")
             excluded_identifiers.append(column)
         if mapping_rejected:
             column_warnings.append(f"Mapping rejected: {mapping_meta.get('reason')}")
@@ -486,21 +501,31 @@ def profile_medical_schema(frame: pd.DataFrame) -> dict[str, Any]:
                 "Column is not a recognised demographic, disease or clinical measurement; not approved by default."
             )
 
-        approved = (
-            role in {"Demographic", "Disease", "Disease_Level", "ClinicalMeasurement"}
-            and not identifier
-            and not mapping_rejected
-        )
+        approved = bool(decision is not None and decision.approved)
+        if decision is not None and not decision.approved and not identifier:
+            column_warnings.append(f"Excluded by privacy filter: {decision.reason}")
         if role == "ClinicalMeasurement" and mapping_meta.get("confidence") == "Low":
-            approved = False
-            column_warnings.append("Clinical mapping confidence too low; not auto-approved.")
+            column_warnings.append("Clinical mapping confidence is low; values are preserved without inference.")
         if approved:
-            approved_output.append(column)
+            approved_output.append(str(decision.output))
 
+        displayed_role = (
+            "Identifier"
+            if (
+                identifier
+                or (
+                    decision is not None
+                    and not decision.approved
+                    and decision.category
+                    in {"personal_identifier", "date_of_birth", "family_contact", "location", "institution"}
+                )
+            )
+            else role
+        )
         entries: dict[str, Any] = {
             "originalName": column,
             "standardisedName": standardised,
-            "role": "Identifier" if identifier else role,
+            "role": displayed_role,
             "measurement": measurement,
             "dataType": str(frame[column].dtype),
             "kind": info.get("kind", "unknown"),
@@ -532,6 +557,7 @@ def profile_medical_schema(frame: pd.DataFrame) -> dict[str, Any]:
             "columns": columns,
             "approvedOutputColumns": approved_output,
             "excludedIdentifierColumns": sorted(set(excluded_identifiers)),
+            "medicalFilter": filtered.summary,
             "demographicColumns": [item["originalName"] for item in columns if item["role"] == "Demographic"],
             "diseaseColumns": [item["originalName"] for item in columns if item["role"] == "Disease"],
             "diseaseLevelColumns": [item["originalName"] for item in columns if item["role"] == "Disease_Level"],
@@ -553,12 +579,25 @@ def profile_medical_schema(frame: pd.DataFrame) -> dict[str, Any]:
 
 
 def prohibited_output_columns(columns: list[str]) -> list[str]:
-    return [column for column in columns if detect_identifier_name(column)]
+    from app.services.medical_column_service import RETAINED_CATEGORIES, classify_column_name
+
+    result: list[str] = []
+    for column in columns:
+        category, _ = classify_column_name(str(column))
+        if detect_identifier_name(column) or category not in RETAINED_CATEGORIES:
+            result.append(column)
+    return result
 
 
 NON_MEDICAL_NAME_PATTERN = re.compile(
-    r"(^|_)(name|email|phone|mobile|telephone|address|street|city|district|state|zip|pincode|postcode|"
-    r"hospital|doctor|visit|admission|encounter|insurance|billing|account|ssn|aadhaar|passport|license|licence|mrn)(_|$)"
+    r"(^|[^a-z])(name|email|e_mail|phone|mobile|telephone|fax|contact|address|street|road|house|housenumber|"
+    r"building|flat|apartment|plot|door|city|district|state|county|country|region|geography|location|zip|"
+    r"zipcode|pincode|postcode|village|town|latitude|longitude|hospital|clinic|doctor|physician|nurse|"
+    r"department|ward|provider|site|visit|encounter|admission|discharge|appointment|registration|insurance|"
+    r"billing|account|payment|claim|invoice|policy|consent|ethics|approval|status|timestamp|review|reviewer|"
+    r"audit|qc|quality|validation|flag|internal|ssn|aadhaar|passport|license|licence|mrn|dob|birthdate|"
+    r"birth_date|birthday|date_of_birth|born_on|father|mother|parent|guardian|spouse|husband|wife|child|"
+    r"sibling|brother|sister|next_of_kin|relative|family|patient_name|source|filename|file_name)([^a-z]|$)"
 )
 
 

@@ -27,13 +27,14 @@ export async function loginViaApi(page: Page, email: string, password = PASSWORD
   return { email, token };
 }
 
-export async function registerViaApi(page: Page, prefix: string) {
+export async function registerViaApi(page: Page, prefix: string, fullName = 'Playwright Researcher') {
   const email = uniqueEmail(prefix);
   const register = await page.request.post(`${API_BASE}/auth/register`, {
     data: {
       email,
       password: PASSWORD,
-      full_name: 'Playwright Researcher',
+      full_name: fullName,
+      bio: 'Fictional public profile bio for browser verification',
       organisation: 'Fictional Test Organisation',
       title: 'Researcher',
     },
@@ -44,15 +45,63 @@ export async function registerViaApi(page: Page, prefix: string) {
     data: { email, password: PASSWORD },
   });
   if (!login.ok()) throw new Error(await login.text());
-  const token = (await login.json()).access_token as string;
+  const loginBody = (await login.json()) as {
+    access_token: string;
+    user: { public_user_id: string };
+  };
+  const token = loginBody.access_token;
   expect(token).toBeTruthy();
+  expect(loginBody.user.public_user_id).toMatch(/^MDB-[0-9A-F]{8}$/);
 
   await page.addInitScript(({ accessToken }) => {
     window.localStorage.setItem('meddatahub.access_token', accessToken);
   }, { accessToken: token });
   await page.goto('/reports');
   await expect(page.getByRole('heading', { name: 'Research Reports' })).toBeVisible();
-  return { email, token };
+  return { email, token, publicUserId: loginBody.user.public_user_id, fullName };
+}
+
+export async function approveDatasetAsAdmin(page: Page, datasetId: string) {
+  const login = await page.request.post(`${API_BASE}/auth/login`, {
+    data: { email: 'admin@meddatahub.local', password: PASSWORD },
+  });
+  expect(login.status(), await login.text()).toBe(200);
+  const token = (await login.json()).access_token as string;
+  const response = await page.request.post(`${API_BASE}/datasets/${datasetId}/approve`, {
+    headers: authHeaders(token),
+    data: { reason: 'Fictional browser verification approval' },
+  });
+  expect(response.status(), await response.text()).toBe(200);
+}
+
+export async function uploadEtlCsv(page: Page, token: string) {
+  const content = Buffer.from(
+    'patient_id,Age,Outcome\nP001,30,stable\nP002,41,review\nP003,52,stable\nP004,38,review\n',
+    'utf8',
+  );
+  const response = await page.request.post(`${API_BASE}/datasets/`, {
+    headers: authHeaders(token),
+    multipart: {
+      metadata: JSON.stringify({
+        title: `Public visibility cohort ${Date.now()}`,
+        description: 'Fictional data for browser verification',
+        domain: 'Clinical',
+        access: 'Restricted',
+        ageRange: '18-90 years',
+        researchTask: 'General clinical research',
+      }),
+      file: {
+        name: 'playwright-public-visibility.csv',
+        mimeType: 'text/csv',
+        buffer: content,
+      },
+    },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  const body = (await response.json()) as { dataset: { id: string }; jobId: string };
+  expect(body.dataset.id).toBeTruthy();
+  expect(body.jobId).toBeTruthy();
+  return { datasetId: body.dataset.id, jobId: body.jobId };
 }
 
 export async function findEtlJob(page: Page, token: string, datasetId: string): Promise<string> {

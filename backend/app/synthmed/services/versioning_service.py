@@ -34,7 +34,8 @@ from app.synthmed.models import (
 )
 from app.synthmed.services import medical_schema_service
 from app.synthmed.services.condition_service import SDV_VERSION
-from app.synthmed.services.dataset_service import json_safe, read_source_dataframe
+from app.synthmed.services.dataset_service import json_safe
+from app.synthmed.services.dataset_service import read_source_dataframe as read_raw_dataframe
 from app.synthmed.services.source_service import ensure_generated_access, ensure_source_access
 from app.synthmed.services.storage_service import SynthMedStorageService
 
@@ -206,7 +207,7 @@ def _load_frame(settings: Settings, version: SynthMedDatasetVersion) -> pd.DataF
             status_code=409, detail=f"Version {version.version_label} file is missing on disk; comparison blocked."
         ) from error
     fmt = version.file_format.upper()
-    return read_source_dataframe(path, fmt)
+    return read_raw_dataframe(path, fmt)
 
 
 def _validate_generated_frame(
@@ -216,7 +217,7 @@ def _validate_generated_frame(
     if source is None:
         raise HTTPException(status_code=409, detail="Source dataset is missing; strict medical validation blocked.")
     try:
-        profile_frame = read_source_dataframe(
+        profile_frame = read_raw_dataframe(
             _dataset_path(settings, "source", source.stored_path), source.file_format.upper()
         )
     except (FileNotFoundError, ValueError, OSError) as error:
@@ -224,9 +225,22 @@ def _validate_generated_frame(
             status_code=409, detail="Source file is missing or unreadable; strict medical validation blocked."
         ) from error
     profile = medical_schema_service.profile_medical_schema(profile_frame)
+    source_approved = [str(column) for column in profile["approvedOutputColumns"]]
+    job = db.scalar(
+        select(SynthMedGenerationJob)
+        .where(SynthMedGenerationJob.generated_dataset_id == generated.id)
+        .order_by(SynthMedGenerationJob.created_at.desc())
+    )
+    job_approved: list[str] = []
+    if job is not None:
+        job_approved = [
+            str(column) for column in ((job.config_json or {}).get("approvedOutputColumns") or [])
+        ]
+    allowed = set(source_approved)
+    approved_columns = [column for column in job_approved if column in allowed] or source_approved
     validation = medical_schema_service.validate_strict_output_schema(
         frame,
-        approved_columns=[str(column) for column in profile["approvedOutputColumns"]],
+        approved_columns=approved_columns,
         identifier_columns=[str(column) for column in profile["excludedIdentifierColumns"]],
     )
     if not validation["passed"]:
@@ -342,7 +356,7 @@ def create_dataset_version(
         content,
         kind=kind,
     )
-    frame = read_source_dataframe(snapshot_path, file_format.upper())
+    frame = read_raw_dataframe(snapshot_path, file_format.upper())
     validation_payload = dict(validation_summary or {})
     if kind == "generated" and generated is not None:
         validation_payload["medicalSchema"] = _validate_generated_frame(db, settings, generated, frame)

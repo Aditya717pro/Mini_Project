@@ -49,6 +49,12 @@ const mainNavGroups = [
     ],
   },
   {
+    label: 'Community',
+    items: [
+      { to: '/people', label: 'People', icon: Users, end: false },
+    ],
+  },
+  {
     label: 'Assessment',
     items: [
       { to: '/etl', label: 'ETL Processing', icon: Workflow, end: false },

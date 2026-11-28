@@ -65,6 +65,25 @@ export const conditionLabel = (condition: {
   return `${column} ${condition.operator ?? 'eq'} ${value}${rows}`;
 };
 
+export const modelSelectionLabel = (selection?: Record<string, unknown>): string | null => {
+  if (!selection) return null;
+  const selected = typeof selection.selectedModel === 'string' ? selection.selectedModel : null;
+  const requested = typeof selection.requestedModel === 'string' ? selection.requestedModel : null;
+  const reason = typeof selection.reason === 'string' ? selection.reason : null;
+  const attempts = Array.isArray(selection.attempts) ? selection.attempts.length : 0;
+  if (!selected && !requested && !reason) return null;
+  const perturbationEngines = ['MedicalNumericalPerturbation', 'RowAlignedPerturbation'];
+  const parts = [
+    selected && perturbationEngines.includes(selected)
+      ? 'Medical Numerical Perturbation'
+      : selected ?? 'Automatic',
+  ];
+  if (requested && requested !== selected) parts.push(`requested ${requested}`);
+  if (reason) parts.push(reason);
+  if (attempts > 1) parts.push(`${attempts} attempts`);
+  return parts.join(' · ');
+};
+
 export const asConditionSatisfaction = (value: unknown): SynthMedConditionSatisfaction | null => {
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Record<string, unknown>;

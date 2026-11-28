@@ -260,9 +260,9 @@ def test_compare_versions_rejects_foreign_and_missing_files(
     assert payload["a"]["id"] == first.id
     assert payload["b"]["id"] == second.id
     assert payload["comparison"]["checksumChanged"] is True
-    assert payload["comparison"]["columnCountDelta"] > 0
+    assert payload["comparison"]["columnCountDelta"] < 0
     assert payload["comparison"]["recordCountDelta"] == 0
-    assert payload["comparison"]["schema"]["added"]
+    assert payload["comparison"]["schema"]["removed"]
     assert payload["comparison"]["dtypeChanges"] == []
     assert payload["b"]["checksumMatchesRecorded"] is True
 
@@ -398,7 +398,8 @@ def test_version_download_verifies_checksum_and_access(
 
     raw_download = client.get(f"/api/v1/datasets/{dataset_id}/versions/{first.id}/download", headers=headers)
     assert raw_download.status_code == 200
-    assert raw_download.content.startswith(b"subject_code,")
+    assert b"subject_code" not in raw_download.content
+    assert raw_download.content.startswith(b"age_years,")
 
     processed_file.write_bytes(b"corrupted,output\n")
     try:

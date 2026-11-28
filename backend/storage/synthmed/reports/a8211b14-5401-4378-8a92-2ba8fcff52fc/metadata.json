@@ -1,0 +1,192 @@
+{
+  "METADATA_SPEC_VERSION": "V2",
+  "relationships": [],
+  "tables": {
+    "synthmed": {
+      "columns": {
+        "Age": {
+          "decimal_places": 0,
+          "range_is_nullable": false,
+          "range_max": 65,
+          "range_min": 18,
+          "sdtype": "numerical"
+        },
+        "BMI": {
+          "decimal_places": 1,
+          "range_is_nullable": false,
+          "range_max": 29.8,
+          "range_min": 18.6,
+          "sdtype": "numerical"
+        },
+        "Body_Temperature_C": {
+          "decimal_places": 1,
+          "range_is_nullable": false,
+          "range_max": 37.1,
+          "range_min": 36.1,
+          "sdtype": "numerical"
+        },
+        "Creatinine_mg_dL": {
+          "decimal_places": 2,
+          "range_is_nullable": false,
+          "range_max": 1.34,
+          "range_min": 0.6,
+          "sdtype": "numerical"
+        },
+        "Diagnosis": {
+          "high_cardinality": false,
+          "range_is_nullable": false,
+          "range_values": [
+            "Neck stiffness",
+            "Routine health check-up",
+            "General fatigue evaluation",
+            "Seasonal cough",
+            "Mild contact dermatitis",
+            "Chest discomfort evaluation",
+            "Thyroid follow-up",
+            "Gastro-oesophageal reflux review",
+            "Dry skin and itching",
+            "Migraine review",
+            "Functional dyspepsia",
+            "Migraine-type headache",
+            "Mild body ache",
+            "Abdominal discomfort evaluation",
+            "Allergic rhinitis review",
+            "Allergic rhinitis symptoms",
+            "Weight management consultation",
+            "Cardiac wellness consultation",
+            "Mild acne",
+            "Chronic lower back pain review",
+            "Seasonal cold symptoms",
+            "Mild indigestion",
+            "Hair fall evaluation",
+            "Lower back pain",
+            "Palpitation evaluation",
+            "Mild wheeze evaluation",
+            "Mild constipation",
+            "Eczema review",
+            "Dizziness evaluation",
+            "Breathlessness on exertion evaluation",
+            "Mild sinusitis",
+            "Sleep disturbance evaluation",
+            "Acid reflux symptoms",
+            "Mild asthma review",
+            "Chronic cough evaluation",
+            "Fatigue and weight change evaluation",
+            "Sore throat",
+            "Tension-type headache",
+            "Knee pain evaluation",
+            "Mild musculoskeletal strain",
+            "Ear wax removal",
+            "Fungal skin infection"
+          ],
+          "sdtype": "categorical"
+        },
+        "Diastolic_BP_mmHg": {
+          "decimal_places": 0,
+          "range_is_nullable": false,
+          "range_max": 78,
+          "range_min": 60,
+          "sdtype": "numerical"
+        },
+        "Gender": {
+          "high_cardinality": false,
+          "range_is_nullable": false,
+          "range_values": [
+            "Male",
+            "Female"
+          ],
+          "sdtype": "categorical"
+        },
+        "HDL_Cholesterol_mg_dL": {
+          "decimal_places": 0,
+          "range_is_nullable": false,
+          "range_max": 82,
+          "range_min": 40,
+          "sdtype": "numerical"
+        },
+        "Haemoglobin_g_dL": {
+          "decimal_places": 1,
+          "range_is_nullable": false,
+          "range_max": 16.6,
+          "range_min": 11.6,
+          "sdtype": "numerical"
+        },
+        "Heart_Rate_bpm": {
+          "decimal_places": 0,
+          "range_is_nullable": false,
+          "range_max": 97,
+          "range_min": 60,
+          "sdtype": "numerical"
+        },
+        "Height_cm": {
+          "decimal_places": 0,
+          "range_is_nullable": false,
+          "range_max": 189,
+          "range_min": 142,
+          "sdtype": "numerical"
+        },
+        "LDL_Cholesterol_mg_dL": {
+          "decimal_places": 0,
+          "range_is_nullable": false,
+          "range_max": 128,
+          "range_min": 60,
+          "sdtype": "numerical"
+        },
+        "Respiratory_Rate_bpm": {
+          "high_cardinality": false,
+          "range_is_nullable": false,
+          "range_values": [
+            14,
+            20,
+            16,
+            17,
+            18,
+            19,
+            15,
+            13,
+            12
+          ],
+          "sdtype": "ordinal"
+        },
+        "Risk_Level": {
+          "high_cardinality": false,
+          "range_is_nullable": false,
+          "range_values": [
+            "Moderate",
+            "Low",
+            "High"
+          ],
+          "sdtype": "categorical"
+        },
+        "Systolic_BP_mmHg": {
+          "decimal_places": 0,
+          "range_is_nullable": false,
+          "range_max": 119,
+          "range_min": 91,
+          "sdtype": "numerical"
+        },
+        "Total_Cholesterol_mg_dL": {
+          "decimal_places": 0,
+          "range_is_nullable": false,
+          "range_max": 199,
+          "range_min": 127,
+          "sdtype": "numerical"
+        },
+        "Triglycerides_mg_dL": {
+          "decimal_places": 0,
+          "range_is_nullable": false,
+          "range_max": 149,
+          "range_min": 50,
+          "sdtype": "numerical"
+        },
+        "Weight_kg": {
+          "decimal_places": 1,
+          "range_is_nullable": false,
+          "range_max": 99.6,
+          "range_min": 40.4,
+          "sdtype": "numerical"
+        }
+      }
+    }
+  }
+}

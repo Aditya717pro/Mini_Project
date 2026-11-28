@@ -46,6 +46,8 @@ def _start(client: TestClient, headers: dict[str, str], source_id: str, **overri
         "sourceDatasetId": source_id,
         "datasetName": "Phase A synthetic",
         "model": "GaussianCopula",
+        "generationStrategy": "StrictSourceAligned",
+
         "selectedColumns": SELECTED,
         "categoricalColumns": ["Gender", "Disease", "Disease_Level"],
         "numericalColumns": ["Age", "Height_cm", "Weight_kg", "BMI", "Systolic_BP", "Diastolic_BP", "Heart_Rate"],
@@ -131,12 +133,12 @@ def test_gender_preservation(app, client, db_session, phase_a_source):
 # 5. Gender distribution preservation (proportion sanity)
 def test_gender_distribution_preservation(app, client, db_session, phase_a_source):
     headers, source_id = phase_a_source
-    job = _start(client, headers, source_id, recordCount=24)
+    job = _start(client, headers, source_id, recordCount=12)
     frame = _frame(app, db_session, job["generatedDatasetId"])
     src = _source_df()["Gender"].value_counts(normalize=True)
     gen = frame["Gender"].value_counts(normalize=True)
-    for k in src.index:
-        assert k in gen.index
+    assert gen.reindex(src.index).tolist() == pytest.approx(src.tolist())
+
 
 # 6. Disease preservation
 def test_disease_preservation(app, client, db_session, phase_a_source):
@@ -197,8 +199,8 @@ def test_conditional_generation(app, client, db_session, phase_a_source):
         headers,
         source_id,
         generationMode="Conditional",
-        conditions=[{"column": "Gender", "operator": "eq", "value": "Female", "numRows": 12}],
-        recordCount=12,
+        conditions=[{"column": "Gender", "operator": "eq", "value": "Female", "numRows": 6}],
+        recordCount=6,
     )
     assert job["status"] == "Completed", job["error"]
     frame = _frame(app, db_session, job["generatedDatasetId"])

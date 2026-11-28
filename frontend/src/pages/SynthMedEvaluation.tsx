@@ -304,7 +304,16 @@ export const SynthMedEvaluation = () => {
               <div className="info-list">
                 <InfoRow label="Mode">{String((summary.sourcePreservation as Record<string, unknown>).mode ?? ((summary.sourcePreservation as Record<string, unknown>).enabled ? 'Enabled' : 'Disabled'))}</InfoRow>
                 <InfoRow label="Validation">{summary.validationStatus || '—'}</InfoRow>
-                <InfoRow label="Age tolerance">±{String((summary.sourcePreservation as Record<string, unknown>).ageToleranceYears ?? '—')} years</InfoRow>
+                <InfoRow label="Age tolerance">
+                  {(() => {
+                    const preservation = (summary.sourcePreservation ?? {}) as Record<string, unknown>;
+                    const recordLevel = (preservation.recordLevelValidation ?? {}) as Record<string, unknown>;
+                    const ageWithin = (recordLevel.ageWithinTolerance ?? {}) as Record<string, unknown>;
+                    return preservation.strict === true
+                      ? `Exact (±${String(ageWithin.toleranceYears ?? 0)} years)`
+                      : `±${String(preservation.ageToleranceYears ?? '—')} years`;
+                  })()}
+                </InfoRow>
                 <InfoRow label="Age within tolerance">
                   {(() => {
                     const p = summary.sourcePreservation as Record<string, unknown>;

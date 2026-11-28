@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.models.enums import UserRole
 from app.models.user import User
 from app.services.audit_service import log_audit
+from app.services.medical_column_service import read_medical_frame as read_source_dataframe
 from app.synthmed.models import SynthMedComparison
 from app.synthmed.schemas import (
     SynthMedComparisonChart,
@@ -27,7 +28,6 @@ from app.synthmed.services.dataset_service import (
     analyse_dataframe,
     dump_json,
     json_safe,
-    read_source_dataframe,
 )
 from app.synthmed.services.source_service import (
     ensure_generated_access,

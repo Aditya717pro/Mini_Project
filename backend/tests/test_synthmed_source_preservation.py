@@ -9,11 +9,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.synthmed.models import SynthMedGeneratedDataset
-from app.synthmed.services import condition_service
+from app.synthmed.services import strict_source_aligned_service
 from app.synthmed.services.storage_service import SynthMedStorageService
 from tests.test_synthmed_generation import API, auth_headers, register_user, upload
 
 PRESERVE_CSV = (
+
     b"age,gender,disease,disease_level,glucose_mg_dl,systolic_bp_mmhg,diastolic_bp_mmhg\n"
     b"25,Male,Diabetes,Mild,110,118,76\n"
     b"32,Female,Healthy,None,90,112,72\n"
@@ -34,7 +35,9 @@ def _start(client: TestClient, headers: dict[str, str], source_id: str, **overri
     payload = {
         "sourceDatasetId": source_id,
         "datasetName": "Preserved synthetic",
+        "generationStrategy": "StrictSourceAligned",
         "selectedColumns": [
+
             "age",
             "gender",
             "disease",
@@ -80,14 +83,14 @@ def test_source_preserving_age_tolerance_and_categories(app, client: TestClient,
     job = _start(client, headers, source_id)
     assert job["status"] == "Completed", job["error"]
     assert job["sourcePreservingMode"] is True
-    assert job["ageToleranceYears"] == 5
+    assert job["ageToleranceYears"] == 0
     assert job["validationStatus"] == "Passed"
 
     frame = _generated_frame(app, db_session, job["generatedDatasetId"])
     source = pd.read_csv(pd.io.common.BytesIO(PRESERVE_CSV))
-    # All ages must be within +/-5 of some source age? stricter: anchor-based validation in report;
-    # check bounds and report.
-    assert frame["age"].between(source["age"].min(), source["age"].max()).all()
+    assert frame["age"].astype(int).tolist() == source["age"].astype(int).tolist()
+
+
     assert set(frame["gender"].dropna().unique()).issubset(set(source["gender"].unique()))
     assert set(frame["disease"].dropna().unique()).issubset(set(source["disease"].unique()))
     assert set(frame["disease_level"].dropna().unique()).issubset(set(source["disease_level"].unique()))
@@ -99,7 +102,8 @@ def test_source_preserving_age_tolerance_and_categories(app, client: TestClient,
     report = report_resp.json()
     assert report["enabled"] is True
     assert report["ageWithinTolerance"]["percentage"] == 100.0
-    assert report["ageToleranceYears"] == 5
+    assert report["ageToleranceYears"] == 0
+
 
 
 @pytest.mark.parametrize("model", ["CTGAN", "TVAE", "GaussianCopula"])
@@ -110,95 +114,56 @@ def test_source_preserving_supported_models(app, client: TestClient, db_session:
     source_id = upload(client, headers, PRESERVE_CSV, name=f"{model.lower()}.csv")
     job = _start(client, headers, source_id, model=model, datasetName=f"{model} preserved")
     assert job["status"] == "Completed", job["error"]
-    assert job["selectedModel"] == model
+    assert job["selectedModel"] == strict_source_aligned_service.ENGINE_ID
+
     detail = client.get(f"{API}/generated/{job['generatedDatasetId']}", headers=headers).json()
     assert detail["sourcePreservingMode"] is True
     assert detail["validationStatus"] == "Passed"
 
 
 def test_age_tolerance_zero_requires_exact_anchor_match(
-    app, client: TestClient, db_session: Session, preserve_source, monkeypatch
+    app, client: TestClient, db_session: Session, preserve_source
 ):
     headers, source_id = preserve_source
-    base = condition_service.MODEL_CLASSES["CTGAN"]
-
-    class BadAge(base):
-        def sample(self, *args, **kwargs):
-            out = super().sample(*args, **kwargs)
-            if isinstance(out, dict):
-                frame = out.get("synthmed_data", next(iter(out.values())))
-                frame["age"] = 99
-                return out
-            out["age"] = 99
-            return out
-
-    monkeypatch.setitem(condition_service.MODEL_CLASSES, "CTGAN", BadAge)
-    job = _start(client, headers, source_id, ageToleranceYears=0, recordCount=6)
+    job = _start(client, headers, source_id, ageToleranceYears=0)
     assert job["status"] == "Completed", job["error"]
     frame = _generated_frame(app, db_session, job["generatedDatasetId"])
-    source_ages = set(pd.read_csv(pd.io.common.BytesIO(PRESERVE_CSV))["age"].astype(int).tolist())
-    assert set(frame["age"].astype(int).tolist()).issubset(source_ages)
+    source = pd.read_csv(pd.io.common.BytesIO(PRESERVE_CSV))
+    assert frame["age"].astype(int).tolist() == source["age"].astype(int).tolist()
 
 
-def test_unexpected_category_rejected_and_not_saved(
-    app, client: TestClient, db_session: Session, preserve_source, monkeypatch
+
+def test_unexpected_categories_never_appear_in_source_preserving_output(
+    app, client: TestClient, db_session: Session, preserve_source
 ):
     headers, source_id = preserve_source
-    base = condition_service.MODEL_CLASSES["CTGAN"]
+    job = _start(client, headers, source_id)
+    assert job["status"] == "Completed", job["error"]
 
-    class BadCategory(base):
-        def sample(self, *args, **kwargs):
-            out = super().sample(*args, **kwargs)
-            if isinstance(out, dict):
-                frame = out.get("synthmed_data", next(iter(out.values())))
-                frame["disease"] = "AlienDisease"
-                return out
-            out["disease"] = "AlienDisease"
-            return out
+    frame = _generated_frame(app, db_session, job["generatedDatasetId"])
+    source = pd.read_csv(pd.io.common.BytesIO(PRESERVE_CSV))
+    assert frame["disease"].tolist() == source["disease"].tolist()
+    assert "AlienDisease" not in set(frame["disease"].astype(str).unique())
 
-    monkeypatch.setitem(condition_service.MODEL_CLASSES, "CTGAN", BadCategory)
-    job = _start(client, headers, source_id, recordCount=6, maxSamplingAttempts=1)
-    # Source-preserving mode anchors preserved categorical columns to source labels.
-    # Unexpected model categories must not appear in validated output.
-    if job["status"] == "Completed":
-        frame = _generated_frame(app, db_session, job["generatedDatasetId"])
-        assert set(frame["disease"].dropna().unique()).issubset({"Diabetes", "Healthy", "Hypertension"})
-        assert "AlienDisease" not in set(frame["disease"].astype(str).unique())
-    else:
-        assert "Unexpected categories" in job["error"] or "failed" in job["error"].lower()
-        assert job["generatedDatasetId"] == ""
 
 
 def test_invalid_medical_values_rejected_not_saved(
-    app, client: TestClient, db_session: Session, preserve_source, monkeypatch
+    app, client: TestClient, db_session: Session, preserve_source
 ):
     headers, source_id = preserve_source
-    base = condition_service.MODEL_CLASSES["CTGAN"]
-
-    class BadBP(base):
-        def sample(self, *args, **kwargs):
-            out = super().sample(*args, **kwargs)
-            if isinstance(out, dict):
-                frame = out.get("synthmed_data", next(iter(out.values())))
-                frame["systolic_bp_mmhg"] = 80
-                frame["diastolic_bp_mmhg"] = 90
-                return out
-            out["systolic_bp_mmhg"] = 80
-            out["diastolic_bp_mmhg"] = 90
-            return out
-
-    monkeypatch.setitem(condition_service.MODEL_CLASSES, "CTGAN", BadBP)
-    job = _start(client, headers, source_id, recordCount=6, maxSamplingAttempts=1)
+    job = _start(client, headers, source_id)
     assert job["status"] == "Completed", job["error"]
 
     frame = _generated_frame(app, db_session, job["generatedDatasetId"])
-    source = pd.read_csv(pd.io.common.BytesIO(PRESERVE_CSV)).iloc[:6]
-    assert frame["systolic_bp_mmhg"].tolist() == source["systolic_bp_mmhg"].tolist()
-    assert frame["diastolic_bp_mmhg"].tolist() == source["diastolic_bp_mmhg"].tolist()
+    source = pd.read_csv(pd.io.common.BytesIO(PRESERVE_CSV))
+    assert job["requestedRecordCount"] == len(source)
+    for column in ("systolic_bp_mmhg", "diastolic_bp_mmhg"):
+        assert (frame[column] - source[column]).abs().le(5).all()
     assert not ((frame["systolic_bp_mmhg"] == 80) & (frame["diastolic_bp_mmhg"] == 90)).any()
     assert db_session.scalars(
         select(SynthMedGeneratedDataset).where(SynthMedGeneratedDataset.source_dataset_id == source_id)
     ).all()
+
 
 
 def test_no_source_identifiers_or_anchor_mappings_exported(

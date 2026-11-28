@@ -375,6 +375,8 @@ export const Modal = ({
   children,
   footer,
   wide,
+  dismissible = true,
+  testId,
 }: {
   open: boolean;
   title: string;
@@ -383,24 +385,31 @@ export const Modal = ({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  dismissible?: boolean;
+  testId?: string;
 }) => {
   useEffect(() => {
-    if (!open) return;
+    if (!open || !dismissible) return;
     const handler = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [open, onClose]);
+  }, [open, onClose, dismissible]);
 
   if (!open) return null;
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onMouseDown={dismissible ? onClose : undefined}
+    >
       <div
         className={cx('modal', wide && 'modal-wide')}
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        data-testid={testId}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="modal-header">
@@ -408,9 +417,11 @@ export const Modal = ({
             <h2>{title}</h2>
             {subtitle ? <p>{subtitle}</p> : null}
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Close dialog">
-            <X size={18} />
-          </button>
+          {dismissible ? (
+            <button className="icon-btn" onClick={onClose} aria-label="Close dialog">
+              <X size={18} />
+            </button>
+          ) : null}
         </div>
         <div className="modal-body">{children}</div>
         {footer ? <div className="modal-footer">{footer}</div> : null}
@@ -418,6 +429,78 @@ export const Modal = ({
     </div>
   );
 };
+
+export const OperationProgressModal = ({
+  open,
+  variant,
+  title,
+  subtitle,
+  percent = 0,
+  stage,
+  detail,
+  notice,
+  error,
+  onClose,
+  footer,
+  dismissible = true,
+  testId,
+}: {
+  open: boolean;
+  variant: 'running' | 'success' | 'error';
+  title: string;
+  subtitle: string;
+  percent?: number;
+  stage?: string;
+  detail?: ReactNode;
+  notice?: string;
+  error?: string;
+  onClose: () => void;
+  footer?: ReactNode;
+  dismissible?: boolean;
+  testId?: string;
+}) => (
+  <Modal
+    open={open}
+    title={title}
+    subtitle={subtitle}
+    onClose={onClose}
+    footer={footer}
+    dismissible={dismissible}
+    testId={testId}
+  >
+    {variant === 'running' ? (
+      <div className="operation-progress">
+        <div className="operation-progress-heading">
+          <Loader2 className="spin" size={18} />
+          <span>{stage || 'Working'}</span>
+          <strong aria-live="polite">{Math.round(percent)}%</strong>
+        </div>
+        <ProgressBar value={percent} tone="info" height={12} />
+        {detail ? <div className="operation-progress-detail">{detail}</div> : null}
+      </div>
+    ) : null}
+    {variant === 'success' ? (
+      <div className="operation-progress-success">
+        <span className="success-icon"><CheckCircle2 size={26} /></span>
+        <div>
+          <strong className="success-title">Completed and verified</strong>
+          <p>{detail || subtitle}</p>
+        </div>
+      </div>
+    ) : null}
+    {variant === 'error' ? (
+      <Alert tone="danger" title={error || 'The operation stopped'}>
+        {detail || 'No changes were published. The original data remains available.'}
+      </Alert>
+    ) : null}
+    {notice ? (
+      <div className="operation-progress-notice">
+        <AlertTriangle size={15} />
+        <span>{notice}</span>
+      </div>
+    ) : null}
+  </Modal>
+);
 
 /* -------------------------------- Pagination ------------------------------- */
 
@@ -481,8 +564,8 @@ export const LoadingState = ({ label = 'Loading…' }: { label?: string }) => (
   </div>
 );
 
-export const InfoRow = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="info-row">
+export const InfoRow = ({ label, children, testId }: { label: string; children: ReactNode; testId?: string }) => (
+  <div className="info-row" data-testid={testId}>
     <span className="info-label">{label}</span>
     <span className="info-value">{children}</span>
   </div>

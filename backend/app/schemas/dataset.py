@@ -26,6 +26,10 @@ class DatasetMetadataInput(BaseModel):
     research_task: str = Field(default="", alias="researchTask", max_length=250)
 
 
+class DatasetVisibilityInput(BaseModel):
+    is_public: bool = Field(alias="isPublic")
+
+
 class DatasetVersionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -46,7 +50,9 @@ class DatasetSummary(BaseModel):
     domain: str
     access: AccessClassification
     status: DatasetStatus
+    isPublic: bool = False
     owner: str
+    ownerId: str
     ownerOrganisation: str
     format: FileFormat
     records: int
@@ -79,6 +85,20 @@ class DatasetSummary(BaseModel):
     intendedTasks: list[str] = Field(default_factory=list)
     labelColumn: str | None = None
     versions: list[DatasetVersionResponse] = Field(default_factory=list)
+
+
+class DatasetPreviewResponse(BaseModel):
+    datasetId: str
+    versionId: str
+    versionLabel: str
+    kind: str
+    columns: list[str]
+    rows: list[dict[str, Any]]
+    totalRows: int
+    totalColumns: int
+    truncated: bool
+    etlQualityReport: dict = Field(default_factory=dict)
+    verification: dict = Field(default_factory=dict)
 
 
 class DatasetDetailResponse(DatasetSummary):

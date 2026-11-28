@@ -14,8 +14,16 @@ from app.models import Base
 
 
 @pytest.fixture()
-def app(tmp_path) -> FastAPI:
-    return create_app(
+def app(tmp_path) -> Generator[FastAPI, None, None]:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    session = factory()
+    application = create_app(
         Settings(
             environment="test",
             log_level="WARNING",
@@ -32,25 +40,26 @@ def app(tmp_path) -> FastAPI:
             synthmed_stale_job_recovery_enabled=False,
         )
     )
+    application.state.test_engine = engine
+    application.state.test_session_factory = factory
+    application.state.test_session = session
+    application.dependency_overrides[get_db] = lambda: session
+    try:
+        yield application
+    finally:
+        session.close()
+        application.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
 
 
 @pytest.fixture()
 def db_session(app: FastAPI) -> Generator[Session, None, None]:
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
-    session = factory()
-    app.dependency_overrides[get_db] = lambda: session
+    session: Session = app.state.test_session
     try:
         yield session
     finally:
-        session.close()
-        Base.metadata.drop_all(engine)
-        engine.dispose()
+        session.rollback()
 
 
 @pytest.fixture()

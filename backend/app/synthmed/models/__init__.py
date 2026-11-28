@@ -96,6 +96,10 @@ class SynthMedGenerationJob(Base, TimestampMixin):
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="Queued", server_default="Queued", index=True
     )
+    progress_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    progress_operation: Mapped[str] = mapped_column(
+        String(80), nullable=False, default="Queued", server_default="Queued"
+    )
     model_name: Mapped[str] = mapped_column(String(80), nullable=False, default="CTGAN", server_default="CTGAN")
     generation_mode: Mapped[str] = mapped_column(
         String(16), nullable=False, default="Unconditional", server_default="Unconditional"

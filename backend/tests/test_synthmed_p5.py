@@ -315,9 +315,11 @@ def test_p5_18_config_snapshot_reuse(client: TestClient, db_session: Session, ap
         seed=1,
         requested_record_count=10,
         generated_record_count=10,
-        config_json={
-            "sourceDatasetId": src.id,
-            "model": "CTGAN",
+            config_json={
+                "sourceDatasetId": src.id,
+                "model": "CTGAN",
+                "generationStrategy": "DistributionBased",
+
             "epochs": 1,
             "batchSize": 100,
             "recordCount": 10,

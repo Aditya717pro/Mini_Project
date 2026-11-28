@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -35,16 +35,8 @@ import { formatDateTime, formatNumber } from '../lib/format';
 import type {
   EtlProfileIssue,
   JobStatus,
-  MappingDecisionInput,
-  MappingDecisionType,
   StageState,
 } from '../types';
-
-type MappingDraft = {
-  decision: MappingDecisionType | 'Pending';
-  target: string;
-  note: string;
-};
 
 const activeStatuses: JobStatus[] = [
   'Queued',
@@ -88,11 +80,27 @@ const stageClass = (state: StageState) => {
   return 'stage-queued';
 };
 
-const stageIcons = [<UploadCloud size={18} />, <SlidersHorizontal size={18} />, <Database size={18} />];
+const stageIcons = [
+  <UploadCloud size={18} />,
+  <SlidersHorizontal size={18} />,
+  <Database size={18} />,
+  <ShieldCheck size={18} />,
+];
 
 const count = (value: number | null | undefined) => (value == null ? '—' : formatNumber(value));
 
 const issueField = (issue: EtlProfileIssue) => issue.field || issue.detail || 'dataset';
+
+const displayValue = (value: unknown): string => {
+  if (value == null || value === '') return '—';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+};
+
+const detailRows = (value: unknown): Array<[string, string]> =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.entries(value).map(([key, item]) => [key, displayValue(item)])
+    : [];
 
 export const EtlProcessing = () => {
   const {
@@ -101,19 +109,17 @@ export const EtlProcessing = () => {
     role,
     refresh,
     profileJob,
-    recordMappingDecisions,
-    approveMappings,
     publishJob,
     cancelJob,
     rejectJob,
     downloadDataset,
   } = useDemo();
+  const [searchParams] = useSearchParams();
+  const jobParam = searchParams.get('job') || '';
   const [tab, setTab] = useState('all');
   const [selectedId, setSelectedId] = useState<string | null>(
-    jobs.find((job) => job.status === 'Review required')?.id ?? jobs[0]?.id ?? null,
+    jobParam || (jobs.find((job) => job.status === 'Review required')?.id ?? jobs[0]?.id ?? null),
   );
-  const [drafts, setDrafts] = useState<Record<string, MappingDraft>>({});
-  const [approvalNote, setApprovalNote] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -121,22 +127,12 @@ export const EtlProcessing = () => {
   const selectedDataset = datasets.find((dataset) => dataset.id === selected?.datasetId);
 
   useEffect(() => {
-    if (!selected) {
-      setDrafts({});
-      return;
-    }
-    const next: Record<string, MappingDraft> = {};
-    for (const mapping of selected.mappings) {
-      next[mapping.source] = {
-        decision: mapping.decision ?? 'Pending',
-        target: mapping.decision === 'Approved' ? mapping.target : mapping.proposedTarget ?? mapping.target ?? '',
-        note: '',
-      };
-    }
-    setDrafts(next);
-    setApprovalNote('');
+    if (jobParam) setSelectedId(jobParam);
+  }, [jobParam]);
+
+  useEffect(() => {
     setRejectReason('');
-  }, [selected?.id, selected?.mappings]);
+  }, [selected?.id]);
 
   const tabs = [
     { id: 'all', label: 'All jobs', count: jobs.length },
@@ -158,25 +154,7 @@ export const EtlProcessing = () => {
     [jobs, tab],
   );
 
-  const unreviewed = selected?.mappings.filter((mapping) => !drafts[mapping.source] || drafts[mapping.source].decision === 'Pending') ?? [];
-  const allDecided = Boolean(selected?.mappings.length) && unreviewed.length === 0;
-  const draftDecisions: MappingDecisionInput[] = selected
-    ? selected.mappings
-        .filter((mapping) => {
-          const decision = drafts[mapping.source]?.decision;
-          return decision && decision !== 'Pending';
-        })
-        .map((mapping) => {
-          const draft = drafts[mapping.source];
-          const decision = draft.decision as MappingDecisionType;
-          return {
-            source: mapping.source,
-            decision,
-            target: decision === 'Approved' ? draft.target.trim() || null : null,
-            note: draft.note.trim(),
-          };
-        })
-    : [];
+  const medicalFilter = selected?.medicalFilter ?? selected?.profile?.medicalFilter;
 
   const profile = selected?.profile;
   const profileIssues = profile?.issues ?? [];
@@ -184,13 +162,6 @@ export const EtlProcessing = () => {
   const rowIssues = summary.rowIssues ?? [];
   const errors = Object.entries(summary.errors ?? {});
   const warnings = Object.entries(summary.warnings ?? {});
-
-  const setDraft = (source: string, patch: Partial<MappingDraft>) => {
-    setDrafts((prev) => {
-      const current = prev[source] ?? { decision: 'Pending' as const, target: '', note: '' };
-      return { ...prev, [source]: { ...current, ...patch } };
-    });
-  };
 
   const runAction = async (key: string, action: () => Promise<void> | void) => {
     setBusy(key);
@@ -201,26 +172,12 @@ export const EtlProcessing = () => {
     }
   };
 
-  const acceptSuggestions = () => {
-    if (!selected) return;
-    const next: Record<string, MappingDraft> = {};
-    for (const mapping of selected.mappings) {
-      const target = mapping.proposedTarget || mapping.target;
-      next[mapping.source] = {
-        decision: target && mapping.status !== 'Unmapped' ? 'Approved' : 'Unmapped',
-        target: target && mapping.status !== 'Unmapped' ? target : '',
-        note: 'Accepted from profiling suggestions',
-      };
-    }
-    setDrafts(next);
-  };
-
   return (
     <>
       <PageHeader
         eyebrow="Pipeline"
         title="ETL processing"
-        description="Profile uploads, review every proposed mapping, approve the set, then run an atomic load that preserves original files and values."
+        description="Profile uploads, apply automatic medical-only column filtering and mappings, then run an atomic load that preserves original files and values."
         actions={
           <>
             <Button
@@ -247,11 +204,11 @@ export const EtlProcessing = () => {
           tone="info"
         />
         <StatCard
-          label="Awaiting mapping review"
-          value={jobs.filter((job) => job.status === 'Review required').length}
-          hint="All decisions must be recorded"
-          icon={<AlertTriangle size={20} />}
-          tone="warning"
+          label="Auto-approved jobs"
+          value={jobs.filter((job) => job.status === 'Approved').length}
+          hint="Mappings applied during profiling"
+          icon={<ShieldCheck size={20} />}
+          tone="info"
         />
         <StatCard
           label="Completed jobs"
@@ -329,9 +286,9 @@ export const EtlProcessing = () => {
                   <span>{selected.progress}%</span>
                 </div>
                 <div className="job-facts">
-                  <div><span>Rows in</span><strong>{count(selected.rowsIn)}</strong></div>
-                  <div><span>Rows out</span><strong>{count(selected.rowsOut)}</strong></div>
-                  <div><span>Duplicate records</span><strong>{count(summary.duplicates)}</strong></div>
+                  <div><span>Rows before</span><strong>{count(selected.rowsIn)}</strong></div>
+                  <div><span>Rows after</span><strong>{count(selected.rowsOut)}</strong></div>
+                  <div><span>Duplicates removed</span><strong>{count(summary.duplicatesRemoved ?? summary.duplicates)}</strong></div>
                   <div>
                     <span>Dataset</span>
                     <Link to={`/datasets/${selected.datasetId}`} className="inline-link">{selected.datasetId}</Link>
@@ -346,17 +303,10 @@ export const EtlProcessing = () => {
                 {selected.rejectionReason ? (
                   <Alert tone="danger" title="Job rejected">{selected.rejectionReason}</Alert>
                 ) : null}
-                {selected.status === 'Review required' ? (
-                  <Alert tone="warning" title="Load blocked pending mapping review">
-                    {unreviewed.length > 0
-                      ? `${unreviewed.length} column${unreviewed.length === 1 ? '' : 's'} still need an explicit decision. Name similarity is not sufficient evidence of equivalence.`
-                      : 'All decisions are recorded. Approve the mapping set to make the job runnable.'}
-                  </Alert>
-                ) : null}
                 {selected.status === 'Approved' ? (
-                  <Alert tone="success" title="Mappings approved">
-                    Approved by {selected.approvedBy || 'a reviewer'} at {formatDateTime(selected.approvedAt || selected.startedAt)}.
-                    Only the approved mapping can reach the transform step.
+                  <Alert tone="success" title="Mappings approved automatically">
+                    Medical-only mappings were approved during profiling by {selected.approvedBy || 'the pipeline'} at{' '}
+                    {formatDateTime(selected.approvedAt || selected.startedAt)}. No reviewer action is required.
                   </Alert>
                 ) : null}
 
@@ -369,25 +319,6 @@ export const EtlProcessing = () => {
                     >
                       Start profiling
                     </Button>
-                  ) : null}
-                  {selected.status === 'Review required' ? (
-                    <>
-                      <Button
-                        variant="success"
-                        icon={<ShieldCheck size={16} />}
-                        disabled={!allDecided || busy === 'approve'}
-                        onClick={() => void runAction('approve', () => approveMappings(selected.id, approvalNote))}
-                      >
-                        Approve mapping set
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        icon={<CheckCircle2 size={16} />}
-                        onClick={acceptSuggestions}
-                      >
-                        Accept suggestions
-                      </Button>
-                    </>
                   ) : null}
                   {selected.status === 'Approved' ? (
                     <Button
@@ -418,20 +349,6 @@ export const EtlProcessing = () => {
                     </Button>
                   ) : null}
                 </div>
-                {selected.status === 'Review required' ? (
-                  <div className="form-grid">
-                    <label className="field">
-                      <span>Approval note</span>
-                      <input
-                        className="input"
-                        value={approvalNote}
-                        maxLength={500}
-                        placeholder="Why is this mapping set acceptable?"
-                        onChange={(event) => setApprovalNote(event.target.value)}
-                      />
-                    </label>
-                  </div>
-                ) : null}
                 {role === 'Administrator' && !['Running', 'Processing', 'Completed'].includes(selected.status) ? (
                   <div className="form-actions">
                     <input
@@ -498,139 +415,132 @@ export const EtlProcessing = () => {
 
               <Card>
                 <CardHeader
-                  title="Column mapping review"
-                  subtitle="Approve, reject or leave each field unmapped. A reviewer decision is required for every column."
-                  action={<Badge tone="neutral">{selected.mappings.length} fields</Badge>}
+                  title="Automatic medical-only mapping"
+                  subtitle="Medical columns and mappings were approved during profiling; no reviewer action is required."
+                  action={<Badge tone="neutral">{selected.mappings.length} mappings</Badge>}
                 />
-                {selected.mappings.length ? (
+                <div className="profile-summary">
+                  <div>
+                    <span>Medical columns retained</span>
+                    <strong>{count(medicalFilter?.columnsRetained)}</strong>
+                  </div>
+                  <div>
+                    <span>Columns excluded</span>
+                    <strong>{count(medicalFilter?.columnsExcluded)}</strong>
+                  </div>
+                  <div>
+                    <span>Mappings applied</span>
+                    <strong>{count(selected.mappings.length)}</strong>
+                  </div>
+                </div>
+                <p className="field-hint">
+                  Non-medical and identifying columns are excluded before transformation. Original files remain unchanged.
+                </p>
+              </Card>
+
+              {(selected.status === 'Completed' || errors.length > 0 || warnings.length > 0 || rowIssues.length > 0) ? (
+              <Card>
+                <CardHeader
+                  title="ETL quality report"
+                  subtitle="Backend-derived counts, deduplication, medical-only output, and post-load verification"
+                />
+                <div className="job-facts">
+                  <div><span>Rows before</span><strong>{count(selected.etlQualityReport?.rowsBefore ?? selected.rowsIn)}</strong></div>
+                  <div><span>Rows after</span><strong>{count(selected.etlQualityReport?.rowsAfter ?? selected.rowsOut)}</strong></div>
+                  <div><span>Columns before</span><strong>{count(selected.etlQualityReport?.columnsBefore)}</strong></div>
+                  <div><span>Columns after</span><strong>{count(selected.etlQualityReport?.columnsAfter)}</strong></div>
+                  <div><span>Duplicates removed</span><strong>{count(selected.etlQualityReport?.duplicatesRemoved ?? summary.duplicatesRemoved ?? summary.duplicates)}</strong></div>
+                  <div><span>Verification</span><strong>{selected.etlQualityReport?.verificationPassed ? 'Passed' : selected.status === 'Completed' ? 'Unknown' : 'Pending'}</strong></div>
+                </div>
+                <div className="profile-summary">
+                  <p><strong>Medical columns retained:</strong> {(selected.etlQualityReport?.medicalColumnsRetained ?? []).join(', ') || '—'}</p>
+                  <p><strong>Dedup compared:</strong> {(selected.etlQualityReport?.columnsComparedForDuplicates ?? []).join(', ') || '—'}</p>
+                  <p><strong>Steps:</strong> {(selected.etlQualityReport?.processingSteps ?? []).join(' → ') || '—'}</p>
+                  <p><strong>Timestamp:</strong> {selected.etlQualityReport?.timestamp ?? '—'}</p>
+                  <p><strong>Source:</strong> {displayValue(selected.etlQualityReport?.source?.originalFilename ?? selected.etlQualityReport?.source ?? '—')}</p>
+                  <p><strong>Lineage:</strong> {(selected.etlQualityReport?.lineage ?? []).map((step) => displayValue(step.stage)).join(' → ') || '—'}</p>
+                </div>
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead><tr><th>Deduplication policy</th><th>Detail</th></tr></thead>
+                    <tbody>
+                      {detailRows(selected.etlQualityReport?.deduplication).length ? (
+                        detailRows(selected.etlQualityReport?.deduplication).map(([key, value]) => (
+                          <tr key={`dedup-${key}`}><td>{key}</td><td>{value}</td></tr>
+                        ))
+                      ) : (
+                        <tr><td>Exact match policy</td><td>Compared across every retained medical column; first occurrence kept.</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                {detailRows(selected.etlQualityReport?.verification).length ? (
                   <div className="table-wrap">
                     <table className="table">
-                      <thead>
-                        <tr>
-                          <th>Source column</th>
-                          <th>Inferred type</th>
-                          <th>Proposed target</th>
-                          <th className="num">Confidence</th>
-                          <th>Decision</th>
-                          <th>Reviewer</th>
-                        </tr>
-                      </thead>
+                      <thead><tr><th>Post-load verification</th><th>Result</th></tr></thead>
                       <tbody>
-                        {selected.mappings.map((mapping) => {
-                          const draft = drafts[mapping.source] ?? { decision: 'Pending', target: '', note: '' };
-                          const editable = selected.status === 'Review required';
-                          return (
-                            <tr key={mapping.source}>
-                              <td>
-                                <code className="code">{mapping.source}</code>
-                                <span className="table-sub">{mapping.note}</span>
-                              </td>
-                              <td>{mapping.inferredType || '—'}</td>
-                              <td>
-                                <code className="code">{mapping.proposedTarget || mapping.target || '—'}</code>
-                                {editable && draft.decision === 'Approved' ? (
-                                  <input
-                                    className="input input-sm"
-                                    aria-label={`Target for ${mapping.source}`}
-                                    value={draft.target}
-                                    onChange={(event) => setDraft(mapping.source, { target: event.target.value })}
-                                  />
-                                ) : null}
-                                {editable ? (
-                                  <input
-                                    className="input input-sm"
-                                    aria-label={`Note for ${mapping.source}`}
-                                    placeholder="Decision note"
-                                    value={draft.note}
-                                    onChange={(event) => setDraft(mapping.source, { note: event.target.value })}
-                                  />
-                                ) : null}
-                              </td>
-                              <td className="num">
-                                <span className={`confidence ${mapping.confidence >= 0.9 ? 'high' : mapping.confidence >= 0.7 ? 'mid' : 'low'}`}>
-                                  {Math.round(mapping.confidence * 100)}%
-                                </span>
-                              </td>
-                              <td>
-                                {editable ? (
-                                  <select
-                                    className="input input-sm"
-                                    aria-label={`Decision for ${mapping.source}`}
-                                    value={draft.decision}
-                                    onChange={(event) =>
-                                      setDraft(mapping.source, { decision: event.target.value as MappingDraft['decision'] })
-                                    }
-                                  >
-                                    <option value="Pending">Pending</option>
-                                    <option value="Approved">Approve</option>
-                                    <option value="Rejected">Reject</option>
-                                    <option value="Unmapped">Leave unmapped</option>
-                                  </select>
-                                ) : (
-                                  <Badge
-                                    tone={
-                                      mapping.decision === 'Approved'
-                                        ? 'success'
-                                        : mapping.decision
-                                          ? 'warning'
-                                          : 'neutral'
-                                    }
-                                  >
-                                    {mapping.decision ?? mapping.status}
-                                  </Badge>
-                                )}
-                              </td>
-                              <td>
-                                {mapping.decidedBy ? (
-                                  <>
-                                    <span>{mapping.decidedBy}</span>
-                                    <span className="table-sub">{formatDateTime(mapping.decidedAt || selected.startedAt)}</span>
-                                  </>
-                                ) : (
-                                  <span className="muted small">—</span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
+                        {detailRows(selected.etlQualityReport?.verification).map(([key, value]) => (
+                          <tr key={`verify-${key}`}><td>{key}</td><td>{value}</td></tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>
-                ) : (
-                  <p className="field-hint">No mapping suggestions yet. Start profiling to generate proposals.</p>
-                )}
-                {selected.status === 'Review required' && selected.mappings.length ? (
-                  <div className="form-actions">
-                    <Button
-                      variant="secondary"
-                      icon={<ShieldCheck size={16} />}
-                      disabled={!allDecided || busy === 'decisions'}
-                      onClick={() => void runAction('decisions', () => recordMappingDecisions(selected.id, draftDecisions))}
-                    >
-                      Save reviewer decisions
-                    </Button>
-                    <span className="field-hint">
-                      {allDecided
-                        ? 'All columns have a decision. Save them, then approve the set.'
-                        : `${unreviewed.length} column${unreviewed.length === 1 ? '' : 's'} still pending.`}
-                    </span>
+                ) : null}
+                {(selected.etlQualityReport?.excludedColumns ?? []).length ? (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead><tr><th>Excluded column</th><th>Classification</th><th>Reason</th></tr></thead>
+                      <tbody>
+                        {(selected.etlQualityReport?.excludedColumns ?? []).map((entry, index) => (
+                          <tr key={`excluded-${index}`}>
+                            <td><code className="code">{entry.sourceColumn ?? '—'}</code></td>
+                            <td>{entry.classification ?? '—'}</td>
+                            <td>{entry.reason ?? '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 ) : null}
-              </Card>
-
-              {(errors.length > 0 || warnings.length > 0 || rowIssues.length > 0) ? (
-                <Card>
-                  <CardHeader
-                    title="Transformation report"
-                    subtitle="Invalid values are flagged and retained; source values are never silently changed"
-                    action={<Badge tone={errors.length ? 'danger' : 'warning'}>{rowIssues.length} row findings</Badge>}
-                  />
-                  <div className="job-facts">
-                    <div><span>Error flags</span><strong>{errors.reduce((sum, [, value]) => sum + value, 0)}</strong></div>
-                    <div><span>Review flags</span><strong>{warnings.reduce((sum, [, value]) => sum + value, 0)}</strong></div>
-                    <div><span>Duplicate records</span><strong>{count(summary.duplicates)}</strong></div>
-                    <div><span>Originals preserved</span><strong>Yes</strong></div>
+                {(selected.etlQualityReport?.derivedChecks ?? []).length ? (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead><tr><th>Derived check</th><th>Status</th><th>Rationale</th><th className="num">Mismatches</th></tr></thead>
+                      <tbody>
+                        {(selected.etlQualityReport?.derivedChecks ?? []).map((entry, index) => (
+                          <tr key={`derived-${index}`}>
+                            <td>{displayValue(entry.check)}</td>
+                            <td>{displayValue(entry.status)}</td>
+                            <td>{displayValue(entry.reason)}</td>
+                            <td className="num">{displayValue(entry.mismatches)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
+                ) : null}
+                {(selected.etlQualityReport?.normalizations ?? []).length ? (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead><tr><th>Source</th><th>Target</th><th>Safe representation changes</th></tr></thead>
+                      <tbody>
+                        {(selected.etlQualityReport?.normalizations ?? []).map((entry, index) => (
+                          <tr key={`normalization-${index}`}>
+                            <td><code className="code">{displayValue(entry.sourceColumn)}</code></td>
+                            <td><code className="code">{displayValue(entry.targetColumn)}</code></td>
+                            <td>{displayValue(entry.notes)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
+                <div className="job-facts">
+                  <div><span>Error flags</span><strong>{errors.reduce((sum, [, value]) => sum + value, 0)}</strong></div>
+                  <div><span>Review flags</span><strong>{warnings.reduce((sum, [, value]) => sum + value, 0)}</strong></div>
+                  <div><span>Duplicate records</span><strong>{count(summary.duplicates)}</strong></div>
+                  <div><span>Originals preserved</span><strong>Yes</strong></div>
+                </div>
                   {(errors.length > 0 || warnings.length > 0) ? (
                     <div className="table-wrap">
                       <table className="table">
@@ -707,9 +617,10 @@ export const EtlProcessing = () => {
               <Card>
                 <div className="callout-icon"><FileText size={18} /></div>
                 <p>
-                  Raw files are immutable. Processed outputs are staged atomically after approved mappings, with
-                  validation and rollback. Rows are flagged, not deleted; missing values are never imputed; ambiguous
-                  dates are never guessed.
+                  Raw files are immutable. Processed outputs are staged atomically after automatic mappings, with
+                  validation, exact-row deduplication and rollback. Invalid values are flagged, not corrected; missing
+                  values are never imputed; ambiguous dates are never guessed. Exact duplicate removal compares every
+                  retained medical column and does not identify patients.
                 </p>
               </Card>
             </>

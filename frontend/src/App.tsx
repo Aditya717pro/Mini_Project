@@ -25,6 +25,8 @@ const AddGeneratedDataset = lazy(() =>
 const AccessRequests = lazy(() => import('./pages/AccessRequests').then((module) => ({ default: module.AccessRequests })));
 const SettingsPage = lazy(() => import('./pages/Settings').then((module) => ({ default: module.SettingsPage })));
 const Profile = lazy(() => import('./pages/Profile').then((module) => ({ default: module.Profile })));
+const People = lazy(() => import('./pages/People').then((module) => ({ default: module.People })));
+const PublicProfile = lazy(() => import('./pages/PublicProfile').then((module) => ({ default: module.PublicProfile })));
 const ResearchReports = lazy(() =>
   import('./pages/ResearchReports').then((module) => ({ default: module.ResearchReports })),
 );
@@ -84,6 +86,8 @@ export const App = () => (
           <Route path="reports" element={<ResearchReports />} />
           <Route path="access-requests" element={<AccessRequests />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="people" element={<People />} />
+          <Route path="users/:publicUserId" element={<PublicProfile />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="synthmed" element={<SynthMed />} />
           <Route path="synthmed/upload" element={<SynthMedUpload />} />

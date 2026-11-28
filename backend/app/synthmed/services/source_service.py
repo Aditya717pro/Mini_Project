@@ -18,7 +18,7 @@ from app.models.dataset import Dataset, DatasetVersion
 from app.models.enums import DatasetStatus, UserRole
 from app.models.user import User
 from app.services.audit_service import log_audit
-from app.services.dataset_service import get_dataset
+from app.services.dataset_service import current_version, get_dataset
 from app.services.storage_service import StorageService
 from app.synthmed.models import SynthMedGeneratedDataset, SynthMedSourceDataset
 from app.synthmed.schemas import (
@@ -334,6 +334,7 @@ def create_source_upload(
 
         dataset = SynthMedSourceDataset(
             id=dataset_id,
+
             owner_id=user.id,
             dataset_name=dataset_name.strip() or Path(filename).stem,
             description=(description or "").strip(),
@@ -416,9 +417,29 @@ def create_source_from_repository(
         if version is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dataset version not found.")
 
-    file_format = getattr(dataset.format, "value", str(dataset.format)).upper()
-    if version is not None and version.processed_file_path:
-        file_format = "CSV"
+    if version is None:
+        version = current_version(dataset)
+        if version is None or not version.processed_file_path:
+            version = next(
+                (
+                    item
+                    for item in sorted(dataset.versions, key=lambda value: value.version_number, reverse=True)
+                    if item.processed_file_path
+                ),
+                None,
+            )
+        if version is None and dataset.status not in {DatasetStatus.AVAILABLE, DatasetStatus.PENDING_REVIEW}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Repository dataset must complete ETL before it can be used as a SynthMed source.",
+            )
+    if version is not None and not version.processed_file_path:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Selected repository version has no processed medical-only output. Complete ETL first.",
+        )
+
+    file_format = "CSV" if version is not None else getattr(dataset.format, "value", str(dataset.format)).upper()
     if file_format not in CONTENT_TYPES_BY_FORMAT:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -428,12 +449,9 @@ def create_source_from_repository(
     if version is None:
         reference = dataset.original_path
         storage_kind = "raw"
-    elif version.processed_file_path:
+    else:
         reference = version.processed_file_path
         storage_kind = "processed"
-    else:
-        reference = version.raw_file_path
-        storage_kind = "raw"
 
     try:
         path = StorageService(settings).resolve(reference, kind=storage_kind)
@@ -460,9 +478,8 @@ def create_source_from_repository(
     checksum = _checksum(content)
     expected_checksum = version.checksum_sha256 if version is not None else dataset.checksum_sha256
     expected_size = version.file_size_bytes if version is not None else dataset.file_size_bytes
-    expected_rows = version.record_count if version is not None else dataset.record_count
-    expected_columns = version.column_count if version is not None else dataset.column_count
-    filename = dataset.original_filename if version is None else Path(reference).name or dataset.original_filename
+    actual_rows, actual_columns = _validate_and_profile(file_format, content)
+    filename = dataset.original_filename
     if len(content) != expected_size or checksum != expected_checksum:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Repository file checksum or size mismatch.")
 
@@ -472,8 +489,8 @@ def create_source_from_repository(
             SynthMedSourceDataset.owner_id == user.id,
             SynthMedSourceDataset.checksum_sha256 == checksum,
             SynthMedSourceDataset.original_filename == filename,
-            SynthMedSourceDataset.row_count == expected_rows,
-            SynthMedSourceDataset.column_count == expected_columns,
+            SynthMedSourceDataset.row_count == actual_rows,
+            SynthMedSourceDataset.column_count == actual_columns,
         )
         .order_by(SynthMedSourceDataset.created_at.desc())
     )
@@ -495,8 +512,8 @@ def create_source_from_repository(
             file_format=file_format,
             file_size_bytes=len(content),
             checksum_sha256=checksum,
-            row_count=expected_rows,
-            column_count=expected_columns,
+            row_count=actual_rows,
+            column_count=actual_columns,
             upload_status="Uploaded",
             content_type=CONTENT_TYPES_BY_FORMAT[file_format],
         )

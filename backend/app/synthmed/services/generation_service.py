@@ -29,6 +29,7 @@ from app.db.session import SessionLocal
 from app.models.enums import UserRole
 from app.models.user import User
 from app.services.audit_service import log_audit
+from app.services.medical_column_service import read_medical_frame as read_source_dataframe
 from app.synthmed.models import (
     SynthMedEvaluationReport,
     SynthMedGeneratedDataset,
@@ -40,6 +41,7 @@ from app.synthmed.services import (
     clinical_reference_service,
     condition_service,
     medical_schema_service,
+    strict_source_aligned_service,
     versioning_service,
 )
 from app.synthmed.services.dataset_service import (
@@ -48,8 +50,8 @@ from app.synthmed.services.dataset_service import (
     dump_json,
     json_safe,
     prepare_dataframe,
-    read_source_dataframe,
 )
+from app.synthmed.services.dataset_service import read_source_dataframe as read_raw_dataframe
 from app.synthmed.services.evaluation_service import build_privacy_report, build_quality_report
 from app.synthmed.services.source_service import to_generated_response
 from app.synthmed.services.storage_service import SynthMedStorageService
@@ -60,6 +62,25 @@ MODEL_NAME = condition_service.MODEL_LABELS["CTGAN"]
 CLINICAL_PROFILES = {"Standard", "NormalRange", "ClinicalDistribution"}
 TERMINAL_STATUSES = {"Completed", "Failed"}
 ACTIVE_STATUSES = {"Queued", "Preprocessing", "Training", "Generating", "Validating", "Evaluating"}
+PROGRESS_BY_STATUS = {
+    "Queued": 0,
+    "Preprocessing": 15,
+    "Training": 35,
+    "Generating": 60,
+    "Validating": 88,
+    "Evaluating": 95,
+    "Completed": 100,
+}
+OPERATION_BY_STATUS = {
+    "Queued": "Queued",
+    "Preprocessing": "Preparing source data",
+    "Training": "Training generation model",
+    "Generating": "Generating synthetic records",
+    "Validating": "Validating generated records",
+    "Evaluating": "Building quality and privacy reports",
+    "Completed": "Completed",
+    "Failed": "Failed",
+}
 INTERRUPTED_ERROR_TYPE = "InterruptedJob"
 INTERRUPTED_ERROR_MESSAGE = "Generation was interrupted by an API restart."
 _executor: ThreadPoolExecutor | None = None
@@ -108,6 +129,12 @@ def shutdown_executor(wait: bool = True) -> None:
 
 def _status(job: SynthMedGenerationJob, value: str, **updates: Any) -> None:
     job.status = value
+    if value in OPERATION_BY_STATUS and "progress_operation" not in updates:
+        updates["progress_operation"] = OPERATION_BY_STATUS[value]
+    if value in PROGRESS_BY_STATUS and "progress_percent" not in updates:
+        updates["progress_percent"] = PROGRESS_BY_STATUS[value]
+    if "progress_percent" in updates:
+        updates["progress_percent"] = max(int(job.progress_percent or 0), int(updates["progress_percent"]))
     for key, item in updates.items():
         setattr(job, key, item)
     job.updated_at = _now()
@@ -211,8 +238,126 @@ def _column_mapping(config: dict[str, Any], columns: list[str]) -> dict[str, str
     }
 
 
+def _verify_source_identity(
+    db: Session,
+    *,
+    source: SynthMedSourceDataset,
+    user: User,
+    settings: Settings,
+    config: dict[str, Any],
+    request: Request | None = None,
+) -> dict[str, Any]:
+    storage = SynthMedStorageService(settings)
+    path = storage.resolve_source(source.stored_path)
+    if not path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Selected source dataset file does not exist; generation was not started.",
+        )
+    content = path.read_bytes()
+    checksum = hashlib.sha256(content).hexdigest()
+    recorded_checksum = str(source.checksum_sha256 or "")
+    recorded_checksum_is_sha256 = len(recorded_checksum) == 64 and all(
+        char in "0123456789abcdefABCDEF" for char in recorded_checksum
+    )
+    if recorded_checksum_is_sha256 and checksum != recorded_checksum:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Selected source dataset file checksum does not match its stored identity; "
+                "generation was not started."
+            ),
+        )
+    frame = read_raw_dataframe(path, source.file_format)
+    if source.row_count is not None and int(source.row_count) != len(frame):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Selected source dataset record count does not match its stored identity; "
+                "generation was not started."
+            ),
+        )
+    if source.column_count is not None and int(source.column_count) != len(frame.columns):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Selected source dataset column count does not match its stored identity; "
+                "generation was not started."
+            ),
+        )
+    version = versioning_service.ensure_source_version(
+        db, user=user, settings=settings, source=source, request=request
+    )
+    if version.checksum_sha256 and version.checksum_sha256 != checksum:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Selected source dataset version checksum does not match the source file; "
+                "generation was not started."
+            ),
+        )
+    if version.record_count is not None and int(version.record_count) != len(frame):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Selected source dataset version record count does not match the source file; "
+                "generation was not started."
+            ),
+        )
+    if version.column_count is not None and int(version.column_count) != len(frame.columns):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Selected source dataset version column count does not match the source file; "
+                "generation was not started."
+            ),
+        )
+    columns = [str(column) for column in frame.columns]
+    mapping = _column_mapping(config, columns)
+    first_row: dict[str, Any] = {}
+    if len(frame):
+        for key in ("gender", "age", "disease", "disease_level"):
+            column = mapping.get(key)
+            if column:
+                first_row[key] = {"column": column, "value": json_safe(frame[column].iloc[0])}
+    strategy = strict_source_aligned_service.normalize_strategy(config)
+    return {
+        "verified": True,
+        "sourceDatasetId": str(source.id),
+        "sourceVersionId": str(version.id),
+        "sourceVersionNumber": int(version.version_number or 0),
+        "sourceVersionLabel": str(version.version_label or ""),
+        "originalFilename": str(source.original_filename or ""),
+        "checksumSha256": checksum,
+        "recordedChecksumMatches": (
+            checksum == recorded_checksum if recorded_checksum_is_sha256 else None
+        ),
+        "recordCount": int(len(frame)),
+        "columnCount": int(len(columns)),
+        "columns": columns,
+        "storedPath": str(source.stored_path),
+        "firstRow": first_row,
+        "generationStrategy": strategy,
+        "generationStrategyLabel": str(
+            config.get("generationStrategyLabel")
+            or (
+                strict_source_aligned_service.STRATEGY_LABEL
+                if strategy == strict_source_aligned_service.STRATEGY_ID
+                else condition_service.MODEL_LABELS.get(
+                    condition_service.normalize_model(config.get("model")) or "CTGAN", ""
+                )
+            )
+        ),
+    }
+
+
+def _generated_artifact_matches(relative_path: str, generated_id: str) -> bool:
+    parts = [part for part in str(relative_path or "").replace("\\", "/").split("/") if part]
+    return len(parts) >= 2 and parts[0] == "generated" and parts[1] == generated_id
+
+
 def _source_preserving_enabled(config: dict[str, Any]) -> bool:
-    return bool(config.get("sourcePreservingMode"))
+    return strict_source_aligned_service.is_strict(config)
 
 
 def _age_tolerance(config: dict[str, Any]) -> int:
@@ -785,7 +930,13 @@ def _normalise_clinical_config(config: dict[str, Any]) -> str:
         config[key] = _dict_list(config.get(key))
     config["enforceStrictSchema"] = bool(config.get("enforceStrictSchema", False))
     config["maxSamplingAttempts"] = int(config.get("maxSamplingAttempts") or 4)
-    config["sourcePreservingMode"] = bool(config.get("sourcePreservingMode"))
+    config["generationStrategy"] = strict_source_aligned_service.normalize_strategy(config)
+    config["strategyLabel"] = (
+        strict_source_aligned_service.STRATEGY_LABEL
+        if config["generationStrategy"] == strict_source_aligned_service.STRATEGY_ID
+        else strict_source_aligned_service.DISTRIBUTION_STRATEGY_LABEL
+    )
+    config["sourcePreservingMode"] = strict_source_aligned_service.is_strict(config)
     config["ageToleranceYears"] = _age_tolerance(config)
     for key in ("numericTolerance", "numericTolerancePercent"):
         if config.get(key) is not None:
@@ -805,7 +956,7 @@ def _prepare_clinical_config(
     profile = _normalise_clinical_config(config)
 
     storage = SynthMedStorageService(settings)
-    frame = read_source_dataframe(storage.resolve_source(source.stored_path), source.file_format)
+    frame = read_raw_dataframe(storage.resolve_source(source.stored_path), source.file_format)
     medical = medical_schema_service.profile_medical_schema(frame)
     allowed = [str(column) for column in medical["approvedOutputColumns"]]
     requested = [str(column) for column in (config.get("approvedOutputColumns") or allowed)]
@@ -895,17 +1046,27 @@ def analyse_source(db: Session, source: SynthMedSourceDataset, settings: Setting
     storage = SynthMedStorageService(settings)
     path = storage.resolve_source(source.stored_path)
     frame = read_source_dataframe(path, source.file_format)
+    raw_frame = read_raw_dataframe(path, source.file_format)
     analysis = analyse_dataframe(frame)
+    medical = medical_schema_service.profile_medical_schema(raw_frame)
+    model_selection = condition_service.select_automatic_model({"frame": frame, "analysis": analysis}, {})
     return {
         "sourceDatasetId": source.id,
         "datasetName": source.dataset_name,
         "originalFilename": source.original_filename,
         **json_safe(analysis),
+        "approvedOutputColumns": medical["approvedOutputColumns"],
+        "excludedColumnNames": medical["medicalFilter"]["excludedColumnNames"],
+        "medicalFilter": medical["medicalFilter"],
+        "automaticModel": model_selection["selectedModel"],
+        "automaticModelReason": model_selection["reason"],
+        "modelSelection": json_safe(model_selection),
         "generationReady": analysis["totalRecords"] >= 10 and analysis["totalColumns"] >= 2,
         "guidance": (
-            "Review identifier and column types before starting CTGAN generation."
+            "Medical columns are selected automatically. Identifiers, dates, location, institution and "
+            "administrative fields are excluded before generation."
             if analysis["totalRecords"] >= 10 and analysis["totalColumns"] >= 2
-            else "CTGAN needs at least 10 records and 2 columns for meaningful training."
+            else "CTGAN needs at least 10 records and 2 medical columns for meaningful training."
         ),
     }
 
@@ -919,13 +1080,28 @@ def start_generation_job(
     settings: Settings,
     request: Request | None = None,
 ) -> SynthMedGenerationJob:
-    model = condition_service.normalize_model(config.get("model"))
-    if model is None:
+    requested_model = condition_service.resolve_model_request(config.get("model"))
+    if requested_model is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Unknown synthesis model: {config.get('model')!r}.",
         )
-    _validate_config(config, settings, model)
+    automatic_request = requested_model == condition_service.AUTO_MODEL
+    config = dict(config)
+    config["requestedModel"] = requested_model
+    config["generationStrategy"] = strict_source_aligned_service.validate_requested_strategy(config)
+    strict_generation = config["generationStrategy"] == strict_source_aligned_service.STRATEGY_ID
+    config["executionPath"] = (
+        "medical_numerical_perturbation_service.generate"
+        if strict_generation
+        else "generation_service.sdv_synthesizer"
+    )
+    config["sourceIdentity"] = json_safe(
+        _verify_source_identity(db, source=source, user=user, settings=settings, config=config, request=request)
+    )
+    config["sourcePreservingMode"] = strict_generation
+    original_record_count = int(config["recordCount"])
+    config["originalRequestedRecordCount"] = original_record_count
 
     requested_conditions = config.get("conditions") or []
     requested_mode = str(config.get("generationMode") or "Unconditional")
@@ -935,7 +1111,6 @@ def start_generation_job(
             detail="Conditional generation requires at least one condition.",
         )
     mode = "Conditional" if requested_conditions else "Unconditional"
-    config = dict(config)
     clinical_setup = _prepare_clinical_config(source, config, settings)
     config["clinicalSetup"] = clinical_setup
 
@@ -943,10 +1118,55 @@ def start_generation_job(
     frame = read_source_dataframe(storage.resolve_source(source.stored_path), source.file_format)
     prepared_for_plan = prepare_dataframe(frame, config)
 
+    if strict_generation:
+        model = strict_source_aligned_service.ENGINE_ID
+        model_selection = {
+            "requestedModel": model,
+            "mode": "Deterministic",
+            "selectedModel": model,
+            "reason": (
+                "Source-aligned generation always executes Medical Numerical Perturbation row by row; "
+                "any synthesis model request is ignored and no SDV fallback is used."
+            ),
+            "thresholds": dict(condition_service.AUTO_THRESHOLDS),
+            "signals": {},
+            "compatibility": {},
+            "candidateOrder": [model],
+            "fallbackUsed": False,
+            "attempts": [],
+            "samplerUsed": None,
+        }
+    elif automatic_request:
+        model_selection = condition_service.select_automatic_model(prepared_for_plan, config)
+        model = str(model_selection["selectedModel"])
+    else:
+        model = requested_model
+        model_selection = {
+            "requestedModel": model,
+            "mode": "Manual",
+            "selectedModel": model,
+            "reason": "Model was selected explicitly in the generation request.",
+            "thresholds": dict(condition_service.AUTO_THRESHOLDS),
+            "signals": {},
+            "compatibility": {},
+            "candidateOrder": [model],
+            "fallbackUsed": False,
+            "attempts": [],
+        }
+    config["model"] = model
+    config["modelSelection"] = json_safe(model_selection)
+    config["samplerUsed"] = None if strict_generation else model
+    config["generationStrategyLabel"] = (
+        strict_source_aligned_service.STRATEGY_LABEL if strict_generation else condition_service.MODEL_LABELS[model]
+    )
+    _validate_config(config, settings, model)
+
     validation: dict[str, Any] = {
         "valid": True,
         "model": model,
-        "capabilities": condition_service.CAPABILITIES[model].as_dict(),
+        "capabilities": condition_service.CAPABILITIES.get(
+            model, condition_service.CAPABILITIES["CTGAN"]
+        ).as_dict(),
         "normalizedConditions": [],
         "samplingPlan": [],
         "errors": [],
@@ -955,7 +1175,13 @@ def start_generation_job(
     normalized_conditions: list[dict[str, Any]] = []
     sampling_plan: list[dict[str, Any]] = []
     if requested_conditions:
-        validation = condition_service.validate_conditions(source=source, config=config, settings=settings)
+        validation_config = dict(config)
+        if strict_generation:
+            validation_config["model"] = "CTGAN"
+        validation = condition_service.validate_conditions(
+            source=source, config=validation_config, settings=settings
+        )
+        validation["model"] = model
         if not validation["valid"]:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -963,6 +1189,21 @@ def start_generation_job(
             )
         normalized_conditions = list(validation["normalizedConditions"])
         sampling_plan = list(validation["samplingPlan"])
+
+    if strict_generation:
+        selected_positions = strict_source_aligned_service.select_source_rows(frame, normalized_conditions)
+        effective_record_count = len(selected_positions)
+        config["recordCount"] = effective_record_count
+        if effective_record_count != original_record_count:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "Medical Numerical Perturbation requires recordCount to equal the eligible source row count "
+                    f"({effective_record_count}); received {original_record_count}."
+                ),
+            )
+    else:
+        config["recordCount"] = original_record_count
 
     preservation_plan = _source_preservation_plan(
         frame,
@@ -977,23 +1218,29 @@ def start_generation_job(
         if key not in {"anchors", "rows", "sourceRowIndices"}
     }
     config["sourcePreservationPlan"] = json_safe(public_plan)
-    config["sourcePreservationPlanInternal"] = preservation_plan
+    if not strict_generation:
+        config["sourcePreservationPlanInternal"] = preservation_plan
 
     config["model"] = model
     config["generationMode"] = mode
     config["selectedModel"] = model
+    config["strategyLabel"] = (
+        strict_source_aligned_service.STRATEGY_LABEL if strict_generation else condition_service.MODEL_LABELS[model]
+    )
     config["normalizedConditions"] = json_safe(normalized_conditions)
     config["samplingPlan"] = json_safe(sampling_plan)
     config["conditionValidation"] = json_safe(validation)
     config["sourcePreservingMode"] = bool(config.get("sourcePreservingMode"))
-    config["ageToleranceYears"] = _age_tolerance(config)
+    config["ageToleranceYears"] = 0 if strict_generation else _age_tolerance(config)
 
     job = SynthMedGenerationJob(
         id=str(uuid4()),
         owner_id=user.id,
         source_dataset_id=source.id,
         status="Queued",
-        model_name=condition_service.MODEL_LABELS[model],
+        progress_percent=0,
+        progress_operation="Queued",
+        model_name=config["strategyLabel"],
         generation_mode=mode,
         selected_model=model,
         epochs=int(config["epochs"]),
@@ -1024,6 +1271,11 @@ def start_generation_job(
         actor_id=user.id,
         details={
             "source_dataset_id": source.id,
+            "source_version_id": config["sourceIdentity"].get("sourceVersionId"),
+            "source_checksum_sha256": config["sourceIdentity"].get("checksumSha256"),
+            "source_original_filename": config["sourceIdentity"].get("originalFilename"),
+            "source_first_row": config["sourceIdentity"].get("firstRow"),
+            "generation_strategy": config["generationStrategy"],
             "model": model,
             "generation_mode": mode,
             "generation_profile": config.get("generationProfile", "Standard"),
@@ -1185,6 +1437,9 @@ def _validate_synthetic_frame(
     requested_record_count: int,
     anchor_meta: dict[str, Any] | None = None,
     source_alignment: dict[str, Any] | None = None,
+    strict_generation: bool = False,
+    condition_satisfaction: dict[str, Any] | None = None,
+    source_positions: list[int] | None = None,
 ) -> dict[str, Any]:
     failures: list[str] = []
     warnings_list: list[str] = []
@@ -1254,15 +1509,20 @@ def _validate_synthetic_frame(
     age_bounds = _age_bounds(config, prepared["frame"], age_column)
     if age_column and age_column in synthetic.columns:
         numeric_age = pd.to_numeric(synthetic[age_column], errors="coerce")
-        invalid_age = synthetic.loc[numeric_age.isna() | (numeric_age % 1 != 0)]
+        invalid_mask = numeric_age.isna() | (numeric_age % 1 != 0)
+        if strict_generation and bool(config.get("preserveMissingness", True)):
+            invalid_mask = numeric_age.notna() & (numeric_age % 1 != 0)
+        invalid_age = synthetic.loc[invalid_mask]
         if not invalid_age.empty:
             failures.append(f"Age column '{age_column}' contains non-integer or missing values.")
-        below = int((numeric_age < age_bounds[0]).sum())
-        above = int((numeric_age > age_bounds[1]).sum())
-        if below or above:
-            failures.append(
-                f"Age column '{age_column}' contains values outside source bounds [{age_bounds[0]}, {age_bounds[1]}]."
-            )
+        if not strict_generation:
+            below = int((numeric_age < age_bounds[0]).sum())
+            above = int((numeric_age > age_bounds[1]).sum())
+            if below or above:
+                failures.append(
+                    f"Age column '{age_column}' contains values outside source bounds "
+                    f"[{age_bounds[0]}, {age_bounds[1]}]."
+                )
 
     alignment = source_alignment or dict((anchor_meta or {}).get("alignment") or {})
     if plan.get("enabled"):
@@ -1315,6 +1575,10 @@ def _validate_synthetic_frame(
         "SpO2": (50, 100),
         "BMI": (8, 90),
     }
+    source_frame = prepared["frame"]
+    validation_positions = (
+        list(source_positions[: len(synthetic)]) if source_positions is not None else list(range(len(synthetic)))
+    )
     profile_columns = (
         (config.get("clinicalSetup") or {}).get("medicalProfile")
         or config.get("medicalProfile")
@@ -1329,7 +1593,16 @@ def _validate_synthetic_frame(
             continue
         low, high = measurement_constraints[measurement]
         vals = pd.to_numeric(synthetic[col], errors="coerce")
-        bad = int((vals.notna() & ((vals < low) | (vals > high))).sum())
+        bad_mask = vals.notna() & ((vals < low) | (vals > high))
+        if strict_generation and col in source_frame.columns and validation_positions:
+            source_vals = pd.to_numeric(
+                source_frame[col].iloc[validation_positions].reset_index(drop=True), errors="coerce"
+            )
+            preserved_source = vals.notna() & source_vals.notna() & np.isclose(
+                vals.to_numpy(dtype=float), source_vals.to_numpy(dtype=float), rtol=0.0, atol=1e-9
+            )
+            bad_mask = bad_mask & ~preserved_source
+        bad = int(bad_mask.sum())
         if bad:
             measurement_issues.append(
                 f"{col}: {bad} value(s) outside documented plausibility envelope {low}-{high} for {measurement}."
@@ -1349,6 +1622,32 @@ def _validate_synthetic_frame(
         delta = (b - expected).abs()
         tolerance = 0.1  # documented rounding tolerance for BMI consistency checks
         inconsistent_mask = valid_mask & (delta > tolerance)
+        if (
+            strict_generation
+            and validation_positions
+            and all(column in source_frame.columns for column in (height_col, weight_col, bmi_col))
+        ):
+            source_h = pd.to_numeric(
+                source_frame[height_col].iloc[validation_positions].reset_index(drop=True), errors="coerce"
+            )
+            source_w = pd.to_numeric(
+                source_frame[weight_col].iloc[validation_positions].reset_index(drop=True), errors="coerce"
+            )
+            source_b = pd.to_numeric(
+                source_frame[bmi_col].iloc[validation_positions].reset_index(drop=True), errors="coerce"
+            )
+            source_height_m = source_h / 100.0
+            source_expected = source_w / (source_height_m * source_height_m)
+            source_valid = source_h.notna() & source_w.notna() & source_b.notna() & (source_h > 0) & (source_w > 0)
+            source_delta = (source_b - source_expected).abs()
+            source_inconsistent = source_valid & (source_delta > tolerance)
+            preserved_source = (
+                source_inconsistent
+                & np.isclose(h.to_numpy(dtype=float), source_h.to_numpy(dtype=float), rtol=0.0, atol=1e-9)
+                & np.isclose(w.to_numpy(dtype=float), source_w.to_numpy(dtype=float), rtol=0.0, atol=1e-9)
+                & np.isclose(b.to_numpy(dtype=float), source_b.to_numpy(dtype=float), rtol=0.0, atol=1e-9)
+            )
+            inconsistent_mask = inconsistent_mask & ~preserved_source
         inconsistent = int(inconsistent_mask.sum())
         bmi_report = {
             "checked": True,
@@ -1366,19 +1665,22 @@ def _validate_synthetic_frame(
             )
     failures.extend(measurement_issues)
 
-    satisfaction = {
-        "method": "Not applicable to unconditional generation",
-        "conditional": False,
-        "passed": True,
-        "combined": {"satisfactionPercentage": 100.0, "totalGeneratedRecords": int(len(synthetic))},
-        "limitations": ["No conditions were requested for this generation job."],
-    }
-    if normalized_conditions and len(synthetic) == requested_record_count:
-        satisfaction = condition_service.evaluate_condition_satisfaction(
-            synthetic, normalized_conditions, sampling_plan, requested_record_count
-        )
-        if not satisfaction["passed"]:
-            failures.append("Requested conditional constraints were not satisfied by the final synthetic dataset.")
+    if condition_satisfaction is not None:
+        satisfaction = dict(condition_satisfaction)
+    else:
+        satisfaction = {
+            "method": "Not applicable to unconditional generation",
+            "conditional": False,
+            "passed": True,
+            "combined": {"satisfactionPercentage": 100.0, "totalGeneratedRecords": int(len(synthetic))},
+            "limitations": ["No conditions were requested for this generation job."],
+        }
+        if normalized_conditions and len(synthetic) == requested_record_count:
+            satisfaction = condition_service.evaluate_condition_satisfaction(
+                synthetic, normalized_conditions, sampling_plan, requested_record_count
+            )
+            if not satisfaction["passed"]:
+                failures.append("Requested conditional constraints were not satisfied by the final synthetic dataset.")
 
     return {
         "passed": not failures,
@@ -1411,13 +1713,22 @@ def _build_source_preservation_report(
     tolerance = int(plan.get("ageToleranceYears", _age_tolerance(config)))
     report: dict[str, Any] = {
         "method": (
-            "Strict one-to-one source row preservation"
+            strict_source_aligned_service.STRATEGY_LABEL
             if strict
             else "Source anchor preservation and population distribution comparison"
         ),
+        "generationStrategy": (
+            strict_source_aligned_service.STRATEGY_ID
+            if strict
+            else strict_source_aligned_service.DISTRIBUTION_STRATEGY_ID
+        ),
         "enabled": enabled,
         "strict": strict,
-        "mode": "Strict Source-Preserving Mode" if strict else ("Source-Preserving Mode" if enabled else "Disabled"),
+        "mode": (
+            strict_source_aligned_service.STRATEGY_LABEL
+            if strict
+            else ("Source-Preserving Mode" if enabled else "Disabled")
+        ),
         "ageToleranceYears": tolerance,
         "ageColumn": age_column,
         "ageBounds": plan.get("ageBounds") or {},
@@ -1439,16 +1750,32 @@ def _build_source_preservation_report(
         restoration_counts = dict((anchor_meta or {}).get("sourceValueRestorations") or {})
         record_validation = {
             "status": str(alignment.get("status") or ("Passed" if alignment.get("passed") else "Failed")),
-            "sourceRecordCount": int(alignment.get("sourceRowCount", 0) or 0),
+            "finalValidationStatus": str(
+                alignment.get("finalValidationStatus") or alignment.get("status") or "Failed"
+            ),
+            "passed": bool(alignment.get("passed")),
+            "sourceRecordCount": int(alignment.get("sourceRecordCount", 0) or 0),
             "generatedRecordCount": int(alignment.get("generatedRecordCount", 0) or 0),
             "genderMismatchCount": int(alignment.get("genderMismatchCount", 0) or 0),
             "ageViolationCount": int(alignment.get("ageViolationCount", 0) or 0),
+            "ageToleranceViolations": int(alignment.get("ageToleranceViolations", 0) or 0),
             "diseaseMismatchCount": int(alignment.get("diseaseMismatchCount", 0) or 0),
             "diseaseLevelMismatchCount": int(alignment.get("diseaseLevelMismatchCount", 0) or 0),
+            "protectedCategoricalMismatchCount": int(alignment.get("protectedCategoricalMismatchCount", 0) or 0),
             "numericViolations": dict(alignment.get("numericViolations") or {}),
+            "numericViolationCount": int(alignment.get("numericViolationCount", 0) or 0),
+            "numericTolerances": dict(alignment.get("numericTolerances") or {}),
+            "uniformPerturbationColumns": list(alignment.get("uniformPerturbationColumns") or []),
             "missingRecordCount": int(alignment.get("missingRecordCount", 0) or 0),
             "extraRecordCount": int(alignment.get("extraRecordCount", 0) or 0),
+            "duplicateSourceCorrespondenceCount": int(alignment.get("duplicateSourceCorrespondenceCount", 0) or 0),
             "rowOrderMismatchCount": int(alignment.get("rowOrderMismatchCount", 0) or 0),
+            "rejectedRecordCount": int(alignment.get("rejectedRecordCount", 0) or 0),
+            "regenerationAttemptCount": int(alignment.get("regenerationAttemptCount", 0) or 0),
+            "ageDeviations": list(alignment.get("ageDeviations") or []),
+            "ageWithinTolerance": dict(alignment.get("ageWithinTolerance") or {}),
+            "bmiConsistency": dict(alignment.get("bmiConsistency") or {}),
+            "limitations": list(alignment.get("limitations") or []),
             "failures": list(alignment.get("failures") or []),
         }
         report.update(
@@ -1460,17 +1787,26 @@ def _build_source_preservation_report(
                 "ageViolationCount": record_validation["ageViolationCount"],
                 "diseaseMismatchCount": record_validation["diseaseMismatchCount"],
                 "diseaseLevelMismatchCount": record_validation["diseaseLevelMismatchCount"],
+                "protectedCategoricalMismatchCount": record_validation["protectedCategoricalMismatchCount"],
                 "numericViolations": record_validation["numericViolations"],
-                "numericViolationCount": int(alignment.get("numericViolationCount", 0) or 0),
+                "numericViolationCount": record_validation["numericViolationCount"],
+                "numericTolerances": record_validation["numericTolerances"]
+                or dict(plan.get("numericTolerances") or {}),
+                "uniformPerturbationColumns": record_validation["uniformPerturbationColumns"],
                 "missingRecordCount": record_validation["missingRecordCount"],
                 "extraRecordCount": record_validation["extraRecordCount"],
+                "duplicateSourceCorrespondenceCount": record_validation["duplicateSourceCorrespondenceCount"],
                 "rowOrderMismatchCount": record_validation["rowOrderMismatchCount"],
+                "rejectedRecordCount": record_validation["rejectedRecordCount"],
+                "regenerationAttemptCount": record_validation["regenerationAttemptCount"],
+                "regenerationAttempts": record_validation["regenerationAttemptCount"],
                 "duplicateRecords": int(validation.get("duplicateRecords", 0) or 0),
                 "sourceValueRestorations": restoration_counts,
                 "restoredValueCount": int(sum(restoration_counts.values())),
                 "recordLevelValidation": record_validation,
                 "status": record_validation["status"],
-                "numericTolerances": dict(plan.get("numericTolerances") or {}),
+                "finalValidationStatus": record_validation["finalValidationStatus"],
+                "bmiConsistency": record_validation["bmiConsistency"],
             }
         )
 
@@ -1504,6 +1840,8 @@ def _build_source_preservation_report(
         "percentage": round(within / len(deviations) * 100, 2) if deviations else 0.0,
         "toleranceYears": tolerance,
     }
+    if strict and isinstance(alignment.get("ageWithinTolerance"), dict):
+        report["ageWithinTolerance"] = dict(alignment["ageWithinTolerance"])
 
     def _category_report(column: str | None, label: str) -> dict[str, Any]:
         if not column or column not in source.columns or column not in synthetic.columns:
@@ -1569,6 +1907,7 @@ def _build_source_preservation_report(
         "inconsistentRecords": int(bmi_report.get("inconsistentRecords", 0) or 0),
         "correctedRecords": int(bmi_report.get("correctedRecords", 0) or 0),
         "missingBmiFilled": int(bmi_report.get("missingBmiFilled", 0) or 0),
+        "sourceInconsistentRecordsPreserved": int(bmi_report.get("sourceInconsistentRecordsPreserved", 0) or 0),
     }
     report["missingValues"] = {
         "source": {str(c): int(v) for c, v in source.isna().sum().items() if int(v) > 0},
@@ -1583,11 +1922,214 @@ def _build_source_preservation_report(
     report["validationFailures"] = validation.get("failures", [])
     report["validationWarnings"] = validation.get("warnings", [])
     report["privacyEvaluationWarning"] = (
-        "Source anchoring can increase record-level similarity and privacy risk; "
-        "review P3/privacy screening before release. "
-        "This report does not claim anonymity."
+        "Strict source-aligned generation retains substantial source information and is not anonymous; "
+        "no differential privacy mechanism is applied. Review the actual privacy evaluation before release."
+        if strict
+        else (
+            "Source anchoring can increase record-level similarity and privacy risk; "
+            "review P3/privacy screening before release. This report does not claim anonymity."
+        )
     )
     return report
+
+
+def _train_and_generate_model(
+    *,
+    job: SynthMedGenerationJob,
+    db: Session,
+    settings: Settings,
+    storage: SynthMedStorageService,
+    prepared: dict[str, Any],
+    model: str,
+    mode: str,
+    sampling_plan: list[dict[str, Any]],
+    normalized_conditions: list[dict[str, Any]],
+    preservation_plan: dict[str, Any],
+    source_preserving: bool,
+    profile: str,
+    anchor_meta_accum: dict[str, Any],
+) -> dict[str, Any]:
+    model_label = condition_service.MODEL_LABELS[model]
+    _status(job, "Training")
+    db.commit()
+    if settings.environment == "test":
+        torch.set_num_threads(1)
+    _set_seed(job.seed)
+    synthesizer_class = condition_service.MODEL_CLASSES[model]
+    synthesizer_kwargs: dict[str, Any] = {}
+    if model in {"CTGAN", "TVAE"}:
+        synthesizer_kwargs.update(
+            {"epochs": job.epochs, "batch_size": job.batch_size, "enable_gpu": False, "verbose": False}
+        )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        synthesizer = synthesizer_class(prepared["metadata"], **synthesizer_kwargs)
+    training_started = time.perf_counter()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        synthesizer.fit({TABLE_NAME: prepared["frame"]})
+    training_duration = time.perf_counter() - training_started
+
+    model_path, model_relative = storage.save_report(job.id, f"{model.lower()}_model.pkl", b"")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        synthesizer.save(str(model_path))
+
+    _status(job, "Generating")
+    db.commit()
+    rng = np.random.default_rng(job.seed if job.seed is not None else None)
+    generated_parts: list[pd.DataFrame] = []
+    source_row_cursor = 0
+    rejection_report: dict[str, Any] = {
+        "method": "Not applied",
+        "generationProfile": profile,
+        "attempts": 0,
+        "sampledRecords": 0,
+        "acceptedRecords": 0,
+        "rejectedRecords": 0,
+        "rejectionCounts": {},
+    }
+    max_attempts = max(1, int(job.config_json.get("maxSamplingAttempts") or 4))
+    remaining = int(job.requested_record_count)
+    attempts = 0
+    while remaining > 0 and attempts < max_attempts:
+        attempts += 1
+        synthetic_batch, batch_rejection = _rejection_sample(
+            synthesizer,
+            model=model,
+            mode=mode,
+            sampling_plan=sampling_plan,
+            requested_rows=remaining,
+            config=job.config_json,
+        )
+        rejection_report["attempts"] = (
+            int(rejection_report.get("attempts", 0)) + int(batch_rejection.get("attempts", 0))
+        )
+        rejection_report["sampledRecords"] = (
+            int(rejection_report.get("sampledRecords", 0)) + int(batch_rejection.get("sampledRecords", 0))
+        )
+        rejection_report["rejectedRecords"] = (
+            int(rejection_report.get("rejectedRecords", 0)) + int(batch_rejection.get("rejectedRecords", 0))
+        )
+        for key, value in (batch_rejection.get("rejectionCounts") or {}).items():
+            rejection_report["rejectionCounts"][key] = (
+                int(rejection_report["rejectionCounts"].get(key, 0)) + int(value or 0)
+            )
+
+        expected_columns = list(prepared["frame"].columns)
+        if list(synthetic_batch.columns) != expected_columns:
+            raise RuntimeError(
+                f"{model_label} output schema differs from the prepared training schema: "
+                f"expected {expected_columns}, received {list(synthetic_batch.columns)}."
+            )
+
+        batch_anchor_meta = None
+        if source_preserving:
+            synthetic_batch, batch_anchor_meta = _apply_source_preservation(
+                synthetic_batch,
+                plan=preservation_plan,
+                config=job.config_json,
+                rng=rng,
+                normalized_conditions=normalized_conditions,
+                row_start=source_row_cursor,
+            )
+        synthetic_batch, bmi_correction = _enforce_bmi_consistency(synthetic_batch, job.config_json)
+
+        batch_plan = (
+            _scale_sampling_plan(sampling_plan, len(synthetic_batch)) if mode == "Conditional" else sampling_plan
+        )
+        batch_validation = _validate_synthetic_frame(
+            synthetic=synthetic_batch,
+            prepared=prepared,
+            config=job.config_json,
+            plan=preservation_plan,
+            normalized_conditions=normalized_conditions,
+            sampling_plan=batch_plan,
+            requested_record_count=len(synthetic_batch),
+            anchor_meta=batch_anchor_meta if source_preserving else None,
+        )
+        batch_validation["bmiConsistency"] = bmi_correction
+        if batch_validation["passed"]:
+            candidate = synthetic_batch.reset_index(drop=True)
+            if source_preserving:
+                new_rows = candidate
+            elif generated_parts:
+                existing = pd.concat(generated_parts, ignore_index=True)
+                combined = pd.concat([existing, candidate], ignore_index=True)
+                deduped = combined.drop_duplicates().reset_index(drop=True)
+                new_rows = deduped.iloc[len(existing):].reset_index(drop=True)
+            else:
+                new_rows = candidate.drop_duplicates().reset_index(drop=True)
+            if new_rows.empty:
+                rejection_report["rejectedRecords"] = (
+                    int(rejection_report.get("rejectedRecords", 0)) + len(candidate)
+                )
+                rejection_report["rejectionCounts"]["duplicate_records"] = (
+                    int(rejection_report["rejectionCounts"].get("duplicate_records", 0)) + len(candidate)
+                )
+                continue
+            if batch_anchor_meta:
+                accepted_n = len(new_rows)
+                anchor_meta_accum["ageDeviations"].extend(
+                    list(batch_anchor_meta.get("ageDeviations", []))[:accepted_n]
+                )
+                anchor_meta_accum["ageWithinTolerance"] += int(batch_anchor_meta.get("ageWithinTolerance", 0))
+                for key, value in (batch_anchor_meta.get("categoryMismatches") or {}).items():
+                    anchor_meta_accum["categoryMismatches"][key] += int(value)
+                anchor_meta_accum["failures"].extend(batch_anchor_meta.get("failures", []))
+                anchor_meta_accum["selectedAnchorCount"] += min(
+                    int(batch_anchor_meta.get("selectedAnchorCount", 0)), accepted_n
+                )
+                for key, value in (batch_anchor_meta.get("sourceValueRestorations") or {}).items():
+                    anchor_meta_accum["sourceValueRestorations"][key] += int(value)
+                anchor_meta_accum["rejectedCandidateRecords"] += int(
+                    batch_anchor_meta.get("rejectedCandidateRecords", 0)
+                )
+                anchor_meta_accum["regenerationAttempts"] += int(batch_anchor_meta.get("regenerationAttempts", 0))
+                if source_preserving:
+                    source_row_cursor += accepted_n
+            generated_parts.append(new_rows)
+            remaining -= len(new_rows)
+            accepted_total = int(job.requested_record_count) - int(remaining)
+            generating_progress = 60 + min(
+                27, int(27 * accepted_total / max(1, int(job.requested_record_count)))
+            )
+            _status(job, "Generating", progress_percent=generating_progress)
+            db.commit()
+        else:
+            rejection_report["rejectedRecords"] = (
+                int(rejection_report.get("rejectedRecords", 0)) + len(synthetic_batch)
+            )
+            rejection_report["rejectionCounts"]["source_preservation_or_validation"] = int(
+                rejection_report["rejectionCounts"].get("source_preservation_or_validation", 0)
+            ) + len(synthetic_batch)
+            if attempts >= max_attempts:
+                raise RuntimeError(
+                    "Generated records failed strict validation: "
+                    + "; ".join(batch_validation["failures"][:8])
+                )
+
+    if remaining > 0:
+        raise RuntimeError(
+            f"Could not generate {job.requested_record_count} validated records within {max_attempts} attempts."
+        )
+
+    synthetic = pd.concat(generated_parts, ignore_index=True).reset_index(drop=True)
+    if not source_preserving:
+        synthetic = synthetic.iloc[: job.requested_record_count].reset_index(drop=True)
+    rejection_report["acceptedRecords"] = int(len(synthetic))
+    rejection_report["method"] = str(rejection_report.get("method") or "Bounded validation-aware generation")
+    rejection_report["generationProfile"] = profile
+    if source_preserving:
+        rejection_report["sourcePreservingMode"] = True
+        rejection_report["ageToleranceYears"] = _age_tolerance(job.config_json)
+    return {
+        "synthetic": synthetic,
+        "rejectionReport": rejection_report,
+        "trainingDuration": training_duration,
+        "modelRelative": model_relative,
+        "bmiCorrection": dict(bmi_correction),
+    }
 
 
 def run_generation_job(
@@ -1599,8 +2141,20 @@ def run_generation_job(
         if job is None or job.status in TERMINAL_STATUSES:
             return job
         try:
-            model = condition_service.normalize_model(job.selected_model or job.config_json.get("model")) or "CTGAN"
-            model_label = condition_service.MODEL_LABELS[model]
+            strict_generation = (
+                strict_source_aligned_service.normalize_strategy(job.config_json)
+                == strict_source_aligned_service.STRATEGY_ID
+            )
+            model = (
+                strict_source_aligned_service.ENGINE_ID
+                if strict_generation
+                else condition_service.normalize_model(job.selected_model or job.config_json.get("model")) or "CTGAN"
+            )
+            model_label = (
+                strict_source_aligned_service.STRATEGY_LABEL
+                if strict_generation
+                else condition_service.MODEL_LABELS[model]
+            )
             mode = job.generation_mode or str(job.config_json.get("generationMode") or "Unconditional")
             normalized_conditions = list(
                 job.normalized_conditions_json or job.config_json.get("normalizedConditions") or []
@@ -1632,37 +2186,10 @@ def run_generation_job(
             preprocessing_path = _save_report(storage, job.id, "preprocessing_report.json", prepared["report"])
             metadata_path = _save_report(storage, job.id, "metadata.json", prepared["metadataDict"])
 
-            _status(job, "Training")
-            db.commit()
-            if settings.environment == "test":
-                torch.set_num_threads(1)
-            _set_seed(job.seed)
-            synthesizer_class = condition_service.MODEL_CLASSES[model]
-            synthesizer_kwargs: dict[str, Any] = {}
-            if model in {"CTGAN", "TVAE"}:
-                synthesizer_kwargs.update(
-                    {"epochs": job.epochs, "batch_size": job.batch_size, "enable_gpu": False, "verbose": False}
-                )
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                synthesizer = synthesizer_class(prepared["metadata"], **synthesizer_kwargs)
-            training_started = time.perf_counter()
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                synthesizer.fit({TABLE_NAME: prepared["frame"]})
-            training_duration = time.perf_counter() - training_started
-
-            model_path, model_relative = storage.save_report(job.id, f"{model.lower()}_model.pkl", b"")
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                synthesizer.save(str(model_path))
-
-            _status(job, "Generating")
-            db.commit()
             profile = str(job.config_json.get("generationProfile") or "Standard")
-            rng = np.random.default_rng(job.seed if job.seed is not None else None)
-            source_preserving = bool(job.config_json.get("sourcePreservingMode"))
-            generated_parts: list[pd.DataFrame] = []
+            source_preserving = strict_generation or bool(job.config_json.get("sourcePreservingMode"))
+            training_duration = 0.0
+            model_relative = ""
             anchor_meta_accum: dict[str, Any] = {
                 "ageDeviations": [],
                 "ageWithinTolerance": 0,
@@ -1673,7 +2200,6 @@ def run_generation_job(
                 "rejectedCandidateRecords": 0,
                 "regenerationAttempts": 0,
             }
-            source_row_cursor = 0
             rejection_report: dict[str, Any] = {
                 "method": "Not applied",
                 "generationProfile": profile,
@@ -1683,148 +2209,155 @@ def run_generation_job(
                 "rejectedRecords": 0,
                 "rejectionCounts": {},
             }
-            max_attempts = max(1, int(job.config_json.get("maxSamplingAttempts") or 4))
-            remaining = int(job.requested_record_count)
-            attempts = 0
-            while remaining > 0 and attempts < max_attempts:
-                attempts += 1
-                synthetic_batch, batch_rejection = _rejection_sample(
-                    synthesizer,
-                    model=model,
-                    mode=mode,
-                    sampling_plan=sampling_plan,
-                    requested_rows=remaining,
+            final_alignment: dict[str, Any] | None = None
+            approved_output_columns = [
+                str(column) for column in (job.config_json.get("approvedOutputColumns") or frame.columns)
+            ]
+            strict_positions: list[int] = []
+
+            if strict_generation:
+                _status(job, "Generating")
+                db.commit()
+                strict_result = strict_source_aligned_service.generate(
+                    frame,
                     config=job.config_json,
+                    approved_columns=approved_output_columns,
+                    conditions=normalized_conditions,
                 )
-                rejection_report["attempts"] = (
-                    int(rejection_report.get("attempts", 0)) + int(batch_rejection.get("attempts", 0))
-                )
-                rejection_report["sampledRecords"] = (
-                    int(rejection_report.get("sampledRecords", 0)) + int(batch_rejection.get("sampledRecords", 0))
-                )
-                rejection_report["rejectedRecords"] = (
-                    int(rejection_report.get("rejectedRecords", 0))
-                    + int(batch_rejection.get("rejectedRecords", 0))
-                )
-                for key, value in (batch_rejection.get("rejectionCounts") or {}).items():
-                    rejection_report["rejectionCounts"][key] = (
-                        int(rejection_report["rejectionCounts"].get(key, 0)) + int(value or 0)
+                synthetic = strict_result.frame
+                strict_positions = list(strict_result.positions)
+                final_alignment = strict_result.validation
+                rejection_report = strict_result.rejection
+                bmi_correction = strict_result.validation["bmiConsistency"]
+                strict_config = dict(job.config_json)
+                strict_config["model"] = model
+                strict_config["selectedModel"] = model
+                strict_config["samplerUsed"] = None
+                strict_config["strategyLabel"] = model_label
+                strict_config["generationStrategyLabel"] = model_label
+                job.config_json = json_safe(strict_config)
+                job.selected_model = model
+                job.model_name = model_label
+                db.commit()
+                satisfaction = {
+                    "method": "Medical Numerical Perturbation source-row matching",
+                    "conditional": bool(normalized_conditions),
+                    "passed": bool(final_alignment.get("passed")),
+                    "allConditionsSatisfied": bool(final_alignment.get("passed")),
+                    "requestedConditions": json_safe(normalized_conditions),
+                    "cohorts": [],
+                    "conditions": [],
+                    "combined": {
+                        "satisfactionPercentage": 100.0 if final_alignment.get("passed") else 0.0,
+                        "totalGeneratedRecords": int(len(synthetic)),
+                    },
+                    "generatedRecordCount": int(len(synthetic)),
+                    "expectedRecordCount": int(len(synthetic)),
+                    "recordCountMatches": True,
+                    "limitations": [
+                        "Conditions selected source rows; numRows is not a strict-mode sampling target.",
+                        "Condition satisfaction does not establish statistical similarity, clinical validity or "
+                        "privacy.",
+                    ],
+                }
+                anchor_meta_accum["alignment"] = final_alignment
+                anchor_meta_accum["failures"] = list(final_alignment.get("failures") or [])
+                anchor_meta_accum["regenerationAttempts"] = int(final_alignment.get("regenerationAttemptCount", 0))
+            else:
+                config = dict(job.config_json or {})
+                model_selection = dict(config.get("modelSelection") or {})
+                automatic_request = condition_service.is_automatic_model(config.get("requestedModel"))
+                primary_model = model
+                candidates = condition_service.automatic_candidates(model) if automatic_request else (model,)
+                attempts_log: list[dict[str, Any]] = []
+                generated_result: dict[str, Any] | None = None
+                for candidate_index, candidate_model in enumerate(candidates):
+                    attempt = {"model": candidate_model, "status": "Started"}
+                    attempts_log.append(attempt)
+                    try:
+                        generated_result = _train_and_generate_model(
+                            job=job,
+                            db=db,
+                            settings=settings,
+                            storage=storage,
+                            prepared=prepared,
+                            model=candidate_model,
+                            mode=mode,
+                            sampling_plan=sampling_plan,
+                            normalized_conditions=normalized_conditions,
+                            preservation_plan=preservation_plan,
+                            source_preserving=source_preserving,
+                            profile=profile,
+                            anchor_meta_accum=anchor_meta_accum,
+                        )
+                        model = candidate_model
+                        attempt["status"] = "Succeeded"
+                        break
+                    except Exception as candidate_error:
+                        attempt["status"] = "Failed"
+                        attempt["error"] = str(candidate_error)[:600]
+                        if candidate_index + 1 == len(candidates):
+                            config = dict(job.config_json or {})
+                            failed_selection = dict(config.get("modelSelection") or {})
+                            failed_selection["attempts"] = json_safe(attempts_log)
+                            failed_selection["fallbackUsed"] = bool(automatic_request and len(attempts_log) > 1)
+                            failed_selection["fallbackReason"] = "All automatic model candidates failed."
+                            config["modelSelection"] = json_safe(failed_selection)
+                            job.config_json = json_safe(config)
+                            db.commit()
+                            raise
+                        logger.warning(
+                            "Automatic model %s failed for job %s; trying next candidate",
+                            candidate_model,
+                            job.id,
+                        )
+                        db.rollback()
+                        job = db.get(SynthMedGenerationJob, job_id)
+                        if job is None:
+                            return None
+                        config = dict(job.config_json or {})
+                if generated_result is None:
+                    raise RuntimeError("No synthesis model produced a validated dataset.")
+                synthetic = generated_result["synthetic"]
+                rejection_report = generated_result["rejectionReport"]
+                training_duration = float(generated_result["trainingDuration"])
+                model_relative = str(generated_result["modelRelative"])
+                bmi_correction = generated_result["bmiCorrection"]
+                model_label = condition_service.MODEL_LABELS[model]
+                config = dict(job.config_json or {})
+                config["model"] = model
+                config["selectedModel"] = model
+                config["samplerUsed"] = model
+                config["strategyLabel"] = model_label
+                config["generationStrategyLabel"] = model_label
+                model_selection["selectedModel"] = model
+                model_selection["candidateOrder"] = list(candidates)
+                model_selection["attempts"] = json_safe(attempts_log)
+                model_selection["fallbackUsed"] = bool(automatic_request and model != primary_model)
+                if model_selection["fallbackUsed"]:
+                    failed = [item for item in attempts_log if item.get("status") == "Failed"]
+                    model_selection["fallbackReason"] = (
+                        f"Automatic model {primary_model} failed validation or sampling; "
+                        f"completed with {model}."
+                        if failed
+                        else f"Automatic generation completed with {model}."
                     )
-
-                expected_columns = list(prepared["frame"].columns)
-                if list(synthetic_batch.columns) != expected_columns:
-                    raise RuntimeError(
-                        f"{model_label} output schema differs from the prepared training schema: "
-                        f"expected {expected_columns}, received {list(synthetic_batch.columns)}."
-                    )
-
-                batch_anchor_meta = None
-                if source_preserving:
-                    synthetic_batch, batch_anchor_meta = _apply_source_preservation(
-                        synthetic_batch,
-                        plan=preservation_plan,
-                        config=job.config_json,
-                        rng=rng,
-                        normalized_conditions=normalized_conditions,
-                        row_start=source_row_cursor,
-                    )
-                synthetic_batch, bmi_correction = _enforce_bmi_consistency(synthetic_batch, job.config_json)
-
-                batch_plan = (
-                    _scale_sampling_plan(sampling_plan, len(synthetic_batch))
-                    if mode == "Conditional"
-                    else sampling_plan
-                )
-                batch_validation = _validate_synthetic_frame(
-                    synthetic=synthetic_batch,
-                    prepared=prepared,
-                    config=job.config_json,
-                    plan=preservation_plan,
-                    normalized_conditions=normalized_conditions,
-                    sampling_plan=batch_plan,
-                    requested_record_count=len(synthetic_batch),
-                    anchor_meta=batch_anchor_meta if source_preserving else None,
-                )
-                batch_validation["bmiConsistency"] = bmi_correction
-                if batch_validation["passed"]:
-                    candidate = synthetic_batch.reset_index(drop=True)
-                    if source_preserving:
-                        new_rows = candidate
-                    elif generated_parts:
-                        existing = pd.concat(generated_parts, ignore_index=True)
-                        combined = pd.concat([existing, candidate], ignore_index=True)
-                        deduped = combined.drop_duplicates().reset_index(drop=True)
-                        new_rows = deduped.iloc[len(existing):].reset_index(drop=True)
-                    else:
-                        new_rows = candidate.drop_duplicates().reset_index(drop=True)
-                    if new_rows.empty:
-                        rejection_report["rejectedRecords"] = (
-                            int(rejection_report.get("rejectedRecords", 0)) + len(candidate)
-                        )
-                        rejection_report["rejectionCounts"]["duplicate_records"] = (
-                            int(rejection_report["rejectionCounts"].get("duplicate_records", 0))
-                            + len(candidate)
-                        )
-                        continue
-                    if batch_anchor_meta:
-                        accepted_n = len(new_rows)
-                        anchor_meta_accum["ageDeviations"].extend(
-                            list(batch_anchor_meta.get("ageDeviations", []))[:accepted_n]
-                        )
-                        anchor_meta_accum["ageWithinTolerance"] += int(batch_anchor_meta.get("ageWithinTolerance", 0))
-                        for key, value in (batch_anchor_meta.get("categoryMismatches") or {}).items():
-                            anchor_meta_accum["categoryMismatches"][key] += int(value)
-                        anchor_meta_accum["failures"].extend(batch_anchor_meta.get("failures", []))
-                        anchor_meta_accum["selectedAnchorCount"] += min(
-                            int(batch_anchor_meta.get("selectedAnchorCount", 0)), accepted_n
-                        )
-                        for key, value in (batch_anchor_meta.get("sourceValueRestorations") or {}).items():
-                            anchor_meta_accum["sourceValueRestorations"][key] += int(value)
-                        anchor_meta_accum["rejectedCandidateRecords"] += int(
-                            batch_anchor_meta.get("rejectedCandidateRecords", 0)
-                        )
-                        anchor_meta_accum["regenerationAttempts"] += int(
-                            batch_anchor_meta.get("regenerationAttempts", 0)
-                        )
-                        if source_preserving:
-                            source_row_cursor += accepted_n
-                    generated_parts.append(new_rows)
-                    remaining -= len(new_rows)
-                else:
-                    rejection_report["rejectedRecords"] = (
-                        int(rejection_report.get("rejectedRecords", 0)) + len(synthetic_batch)
-                    )
-                    rejection_report["rejectionCounts"]["source_preservation_or_validation"] = int(
-                        rejection_report["rejectionCounts"].get("source_preservation_or_validation", 0)
-                    ) + len(synthetic_batch)
-                    if attempts >= max_attempts:
-                        raise RuntimeError(
-                            "Generated records failed strict validation: "
-                            + "; ".join(batch_validation["failures"][:8])
-                        )
-
-            if remaining > 0:
-                raise RuntimeError(
-                    f"Could not generate {job.requested_record_count} validated records within {max_attempts} attempts."
+                config["modelSelection"] = json_safe(model_selection)
+                job.config_json = json_safe(config)
+                job.selected_model = model
+                job.model_name = model_label
+                db.commit()
+                final_alignment = (
+                    _source_alignment_metrics(preservation_plan, synthetic, job.config_json)
+                    if source_preserving
+                    else None
                 )
 
-            synthetic = pd.concat(generated_parts, ignore_index=True).reset_index(drop=True)
-            if not source_preserving:
-                synthetic = synthetic.iloc[: job.requested_record_count].reset_index(drop=True)
-            synthetic, final_bmi_correction = _enforce_bmi_consistency(synthetic, job.config_json)
-            rejection_report["acceptedRecords"] = int(len(synthetic))
-            rejection_report["method"] = str(rejection_report.get("method") or "Bounded validation-aware generation")
-            rejection_report["generationProfile"] = profile
-            rejection_report["bmiConsistency"] = final_bmi_correction
-            if source_preserving:
-                rejection_report["sourcePreservingMode"] = True
-                rejection_report["ageToleranceYears"] = _age_tolerance(job.config_json)
-
-            final_alignment = (
-                _source_alignment_metrics(preservation_plan, synthetic, job.config_json)
-                if source_preserving
-                else None
-            )
+            if strict_generation:
+                final_bmi_correction = dict(bmi_correction)
+            else:
+                synthetic, final_bmi_correction = _enforce_bmi_consistency(synthetic, job.config_json)
+                rejection_report["bmiConsistency"] = final_bmi_correction
 
             _status(job, "Validating", generated_record_count=int(len(synthetic)))
             db.commit()
@@ -1838,6 +2371,9 @@ def run_generation_job(
                 requested_record_count=job.requested_record_count,
                 anchor_meta=anchor_meta_accum if source_preserving else None,
                 source_alignment=final_alignment,
+                strict_generation=strict_generation,
+                condition_satisfaction=satisfaction if strict_generation else None,
+                source_positions=strict_positions if strict_generation else None,
             )
             final_validation["bmiConsistency"] = final_bmi_correction
             if not final_validation["passed"]:
@@ -1875,11 +2411,14 @@ def run_generation_job(
             satisfaction = final_validation["conditionSatisfaction"]
             job.satisfaction_json = json_safe(satisfaction)
 
-            report_source = (
-                _preservation_source_frame(preservation_plan, list(synthetic.columns))
-                if source_preserving
-                else prepared["frame"]
-            )
+            if strict_generation:
+                report_source = (
+                    frame.iloc[strict_result.positions].loc[:, list(synthetic.columns)].reset_index(drop=True)
+                )
+            elif source_preserving:
+                report_source = _preservation_source_frame(preservation_plan, list(synthetic.columns))
+            else:
+                report_source = prepared["frame"]
             preservation_report = _build_source_preservation_report(
                 source=report_source,
                 synthetic=synthetic,
@@ -1902,6 +2441,61 @@ def run_generation_job(
             )
             json_bytes = synthetic.to_json(orient="records", date_format="iso").encode("utf-8")
             _, generated_paths["JSON"] = storage.save_generated(generated_id, "synthetic_data.json", json_bytes)
+
+            if strict_generation:
+                bmi_source_inconsistent = int(
+                    ((final_alignment or {}).get("bmiConsistency") or {}).get(
+                        "sourceInconsistentRecordsPreserved", 0
+                    )
+                    or 0
+                )
+                format_results: dict[str, dict[str, Any]] = {}
+                for file_format, relative_path in generated_paths.items():
+                    persisted_path = storage.resolve_generated(relative_path)
+                    if file_format == "CSV":
+                        persisted_frame = pd.read_csv(persisted_path)
+                    elif file_format == "XLSX":
+                        persisted_frame = pd.read_excel(persisted_path)
+                    else:
+                        persisted_frame = pd.read_json(persisted_path)
+                    result = strict_source_aligned_service.verify_persisted(
+                        source=frame,
+                        output=persisted_frame,
+                        config=job.config_json,
+                        approved_columns=approved_output_columns,
+                        positions=strict_positions,
+                        bmi_source_inconsistent=bmi_source_inconsistent,
+                    )
+                    format_results[file_format] = {
+                        "status": result["status"],
+                        "passed": result["passed"],
+                        "recordCount": result["generatedRecordCount"],
+                        "failures": result["failures"],
+                        "firstRowVerified": result["firstRowVerification"],
+                        "storedPath": relative_path,
+                    }
+                    if not result.get("passed"):
+                        raise RuntimeError(
+                            f"Persisted strict artifact failed verification for {file_format}: "
+                            + "; ".join(str(item) for item in (result.get("failures") or []))
+                        )
+                artifact_verification = strict_source_aligned_service.verify_persisted(
+                    source=frame,
+                    output=pd.read_csv(storage.resolve_generated(generated_paths["CSV"])),
+                    config=job.config_json,
+                    approved_columns=approved_output_columns,
+                    positions=strict_positions,
+                    bmi_source_inconsistent=bmi_source_inconsistent,
+                )
+                artifact_details = dict(artifact_verification["artifactVerification"])
+                artifact_details["storedPath"] = generated_paths["CSV"]
+                artifact_details["sourceIdentity"] = json_safe(job.config_json.get("sourceIdentity") or {})
+                artifact_details["downloadFormats"] = sorted(generated_paths)
+                artifact_details["formats"] = json_safe(format_results)
+                artifact_verification["artifactVerification"] = artifact_details
+                job.config_json["artifactVerification"] = json_safe(artifact_details)
+                final_alignment = artifact_verification
+                csv_bytes = storage.resolve_generated(generated_paths["CSV"]).read_bytes()
 
             generated = SynthMedGeneratedDataset(
                 id=generated_id,
@@ -2012,12 +2606,23 @@ def run_generation_job(
                 "generatedDatasetId": generated_id,
                 "model": model_label,
                 "selectedModel": model,
+                "modelSelection": json_safe(job.config_json.get("modelSelection") or {}),
+                "generationStrategy": strict_source_aligned_service.normalize_strategy(job.config_json),
+                "strategyLabel": model_label,
+                "executionPath": job.config_json.get("executionPath"),
+                "samplerUsed": job.config_json.get("samplerUsed"),
                 "generationMode": mode,
-                "sdvVersion": condition_service.SDV_VERSION,
-                "samplingApi": condition_service.CAPABILITIES[model].sampling_api,
-                "samplingStrategy": condition_service.CAPABILITIES[model].sampling_strategy,
-                "epochs": job.epochs if model in {"CTGAN", "TVAE"} else None,
-                "batchSize": job.batch_size if model in {"CTGAN", "TVAE"} else None,
+                "sdvVersion": condition_service.SDV_VERSION if not strict_generation else "Not applicable",
+                "samplingApi": (
+                    condition_service.CAPABILITIES[model].sampling_api if not strict_generation else "Not applicable"
+                ),
+                "samplingStrategy": (
+                    condition_service.CAPABILITIES[model].sampling_strategy
+                    if not strict_generation
+                    else "One-to-one source row alignment with controlled numeric variation"
+                ),
+                "epochs": job.epochs if model in {"CTGAN", "TVAE"} and not strict_generation else None,
+                "batchSize": job.batch_size if model in {"CTGAN", "TVAE"} and not strict_generation else None,
                 "seed": job.seed,
                 "requestedRecordCount": job.requested_record_count,
                 "generatedRecordCount": int(len(synthetic)),
@@ -2030,6 +2635,8 @@ def run_generation_job(
                 "schemaValidation": schema_validation,
                 "rejectionSampling": rejection_report,
                 "sourcePreservation": preservation_report,
+                "sourceIdentity": json_safe(job.config_json.get("sourceIdentity") or {}),
+                "artifactVerification": json_safe(job.config_json.get("artifactVerification") or {}),
                 "columns": list(synthetic.columns),
                 "generatedPaths": generated_paths,
                 "modelPath": model_relative,
@@ -2039,12 +2646,22 @@ def run_generation_job(
                 "conditionsReportPath": conditions_path,
                 "clinicalReportPath": clinical_path,
                 "sourcePreservationReportPath": preservation_path,
-                "notes": [
-                    f"{model_label} training ran on CPU.",
-                    "Original source files were not modified.",
-                    "The same fitted synthesizer instance produced all requested records.",
-                    "Synthetic data is for research and software testing, not clinical decision-making.",
-                ],
+                "notes": (
+                    [
+                        "Each output row corresponds to exactly one source row in original source order.",
+                        "Protected categorical values were copied directly from the source row.",
+                        "No CTGAN, TVAE or Gaussian Copula sampling was used for strict output records.",
+                        "Original source files were not modified.",
+                        "Strict output retains source information and is not anonymous or differentially private.",
+                    ]
+                    if strict_generation
+                    else [
+                        f"{model_label} training ran on CPU.",
+                        "Original source files were not modified.",
+                        "The same fitted synthesizer instance produced all requested records.",
+                        "Synthetic data is for research and software testing, not clinical decision-making.",
+                    ]
+                ),
             }
             generation_path = _save_report(storage, job.id, "generation_report.json", generation_report)
             _upsert_report(
@@ -2060,6 +2677,8 @@ def run_generation_job(
 
             config = dict(job.config_json)
             config.pop("sourcePreservationPlanInternal", None)
+            config["generationStrategy"] = strict_source_aligned_service.normalize_strategy(job.config_json)
+            config["generationStrategyLabel"] = model_label
             config["generatedPaths"] = generated_paths
             config["reportPaths"] = {
                 "generation": generation_path,
@@ -2138,7 +2757,13 @@ def run_generation_job(
             job = db.get(SynthMedGenerationJob, job_id)
             if job is None:
                 return None
-            _status(job, "Failed", completed_at=_now(), error_json=json_safe(_error_details(error)))
+            _status(
+                job,
+                "Failed",
+                progress_operation="Failed",
+                completed_at=_now(),
+                error_json=json_safe(_error_details(error)),
+            )
             log_audit(
                 db,
                 action="synthmed.generation_failed",
@@ -2160,9 +2785,12 @@ def job_response(job: SynthMedGenerationJob) -> dict[str, Any]:
         "sourceDatasetId": job.source_dataset_id,
         "generatedDatasetId": job.generated_dataset_id or "",
         "status": job.status,
+        "progressPercent": int(job.progress_percent or 0),
+        "progressOperation": job.progress_operation or "Queued",
         "modelName": job.model_name,
         "generationMode": job.generation_mode,
         "selectedModel": job.selected_model,
+        "modelSelection": json_safe(config.get("modelSelection") or {}),
         "epochs": job.epochs,
         "batchSize": job.batch_size,
         "seed": job.seed,
@@ -2180,10 +2808,14 @@ def job_response(job: SynthMedGenerationJob) -> dict[str, Any]:
         "generationProfile": str(config.get("generationProfile") or "Standard"),
         "clinicalValidation": json_safe(config.get("clinicalValidation") or {}),
         "schemaValidation": json_safe(config.get("schemaValidation") or {}),
+        "generationStrategy": strict_source_aligned_service.normalize_strategy(config),
+        "generationStrategyLabel": str(config.get("generationStrategyLabel") or ""),
         "sourcePreservingMode": bool(config.get("sourcePreservingMode")),
         "ageToleranceYears": int(config.get("ageToleranceYears", 5)),
         "validationStatus": validation_status,
         "sourcePreservation": json_safe(source_preservation),
+        "sourceIdentity": json_safe(config.get("sourceIdentity") or {}),
+        "artifactVerification": json_safe(config.get("artifactVerification") or {}),
     }
 
 
@@ -2224,25 +2856,37 @@ def generated_detail(db: Session, generated_id: str, user: User) -> dict[str, An
         )
     )
     config = dict(job.config_json) if job else {}
+    detail_strict = (
+        strict_source_aligned_service.normalize_strategy(config)
+        == strict_source_aligned_service.STRATEGY_ID
+    )
     return {
         **to_generated_response(generated, registration).model_dump(),
         "generationJobId": job.id if job else "",
         "modelName": job.model_name if job else generated.generation_method,
         "generationMode": job.generation_mode if job else generated.generation_mode,
         "selectedModel": job.selected_model if job else generated.selected_model,
+        "modelSelection": json_safe(config.get("modelSelection") or {}),
         "trainingDurationSeconds": job.training_duration_seconds if job else None,
         "availableFormats": sorted((config.get("generatedPaths") or {}).keys()) or [generated.file_format],
         "reportTypes": sorted({report.report_type for report in reports}),
         "trainingConfig": {
             "model": job.selected_model if job else generated.selected_model,
-            "samplingStrategy": condition_service.CAPABILITIES[
-                condition_service.normalize_model(job.selected_model if job else generated.selected_model) or "CTGAN"
-            ].sampling_strategy,
+            "samplingStrategy": (
+                strict_source_aligned_service.ENGINE_LABEL
+                if detail_strict
+                else condition_service.CAPABILITIES[
+                    condition_service.normalize_model(job.selected_model if job else generated.selected_model)
+                    or "CTGAN"
+                ].sampling_strategy
+            ),
             "epochs": job.epochs if job and job.selected_model in {"CTGAN", "TVAE"} else None,
             "batchSize": job.batch_size if job and job.selected_model in {"CTGAN", "TVAE"} else None,
             "seed": job.seed if job else None,
             "preserveMissingness": config.get("preserveMissingness", True),
             "includedColumns": config.get("selectedColumns", []),
+            "generationStrategy": strict_source_aligned_service.normalize_strategy(config),
+            "generationStrategyLabel": str(config.get("generationStrategyLabel") or ""),
             "sourcePreservingMode": bool(config.get("sourcePreservingMode")),
             "ageToleranceYears": int(config.get("ageToleranceYears", 5)),
         },
@@ -2253,10 +2897,14 @@ def generated_detail(db: Session, generated_id: str, user: User) -> dict[str, An
         "generationProfile": str(config.get("generationProfile") or "Standard"),
         "clinicalValidation": json_safe(config.get("clinicalValidation") or {}),
         "schemaValidation": json_safe(config.get("schemaValidation") or {}),
+        "generationStrategy": strict_source_aligned_service.normalize_strategy(config),
+        "generationStrategyLabel": str(config.get("generationStrategyLabel") or ""),
         "sourcePreservingMode": bool(config.get("sourcePreservingMode")),
         "ageToleranceYears": int(config.get("ageToleranceYears", 5)),
         "validationStatus": str(config.get("validationStatus") or ""),
         "sourcePreservation": json_safe(config.get("sourcePreservation") or {}),
+        "sourceIdentity": json_safe(config.get("sourceIdentity") or {}),
+        "artifactVerification": json_safe(config.get("artifactVerification") or {}),
     }
 
 
@@ -2267,6 +2915,11 @@ def preview_generated(
 
     generated = get_generated(db, generated_id)
     ensure_generated_access(generated, user)
+    if not _generated_artifact_matches(generated.stored_path, generated_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Persisted generated artifact path does not match this dataset ID; preview was not served.",
+        )
     path = SynthMedStorageService(settings).resolve_generated(generated.stored_path)
     frame = pd.read_csv(path)
     start = (page - 1) * page_size
@@ -2344,10 +2997,14 @@ def dataset_columns_payload(
     )
     storage = SynthMedStorageService(settings)
     frame = read_source_dataframe(storage.resolve_source(source.stored_path), source.file_format)
+    raw_frame = read_raw_dataframe(storage.resolve_source(source.stored_path), source.file_format)
     analysis = analyse_dataframe(frame)
+    medical = medical_schema_service.profile_medical_schema(raw_frame)
     return {
         "sourceDatasetId": source.id,
         "totalColumns": int(len(frame.columns)),
+        "approvedOutputColumns": medical["approvedOutputColumns"],
+        "medicalFilter": medical["medicalFilter"],
         "eligibleColumns": validation["eligibleColumns"],
         "ineligibleColumns": validation["ineligibleColumns"],
         "numericalColumns": analysis["numericalColumns"],
@@ -2434,6 +3091,7 @@ def generation_metadata(db: Session, generated_id: str) -> dict[str, Any]:
     return {
         "model": job.selected_model,
         "modelName": job.model_name,
+        "modelSelection": json_safe(config.get("modelSelection") or {}),
         "generationMode": job.generation_mode,
         "requestedConditions": json_safe(
             job.normalized_conditions_json or config.get("normalizedConditions") or []
@@ -2450,6 +3108,8 @@ def generation_metadata(db: Session, generated_id: str) -> dict[str, Any]:
         "diseaseRules": json_safe(config.get("diseaseRules") or []),
         "approvedOutputColumns": json_safe(config.get("approvedOutputColumns") or []),
         "excludedOutputColumns": json_safe(config.get("excludedOutputColumns") or []),
+        "generationStrategy": strict_source_aligned_service.normalize_strategy(config),
+        "generationStrategyLabel": str(config.get("generationStrategyLabel") or ""),
         "sourcePreservingMode": bool(config.get("sourcePreservingMode")),
         "ageToleranceYears": int(config.get("ageToleranceYears", 5)),
         "sourcePreservation": json_safe(config.get("sourcePreservation") or {}),
@@ -2516,10 +3176,18 @@ def generated_download_path(db: Session, generated_id: str, file_format: str, se
     normalized = file_format.strip().upper()
     job = job_for_generated(db, generated_id)
     paths = dict((job.config_json if job else {}).get("generatedPaths") or {})
-    relative = paths.get(normalized)
-    if not relative and normalized == "CSV":
-        relative = generated.stored_path
+    candidates = [paths.get(normalized)]
+    if normalized == "CSV":
+        candidates.append(generated.stored_path)
+    relative = next(
+        (item for item in candidates if item and _generated_artifact_matches(item, generated_id)), None
+    )
     if not relative:
+        if any(candidates):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Persisted generated artifact path does not match this dataset ID; download was not served.",
+            )
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"{normalized} output has not been generated for this dataset.",

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from hashlib import sha256
+from pathlib import Path
 from uuid import uuid4
 
+import pandas as pd
 from fastapi import HTTPException, Request, status
 from sqlalchemy.orm import Session
 
@@ -14,7 +17,7 @@ from app.models.etl import ETLJob
 from app.models.user import User
 from app.services.audit_service import log_audit
 from app.services.dataset_version_service import create_processed_version
-from app.services.job_service import claim_job, fail_job, log_job
+from app.services.job_service import claim_job, fail_job, log_job, set_job_progress
 from app.services.quality_service import assess_quality, persist_quality_report
 from app.services.readiness_service import assess_readiness, persist_readiness_report
 from app.services.representativeness_service import (
@@ -34,6 +37,8 @@ def run_etl(
     research_task: str | None = None,
     request: Request | None = None,
 ) -> ETLJob:
+    if job.status == JobStatus.COMPLETED and job.dataset_version_id:
+        return job
     if job.status != JobStatus.APPROVED or not approved_mapping:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -70,7 +75,7 @@ def run_etl(
         expected={JobStatus.APPROVED},
         next_status=JobStatus.RUNNING,
         stage="extract",
-        progress=20,
+        progress=40,
         started=True,
     ):
         raise HTTPException(
@@ -87,18 +92,36 @@ def run_etl(
             storage=storage,
             dataset_id=dataset.id,
             version_id=processed_version_id,
+            source_checksum=version.checksum_sha256 or "",
         )
-        job.progress = 65
-        job.current_stage = "quality"
+        set_job_progress(db, job, stage="load", progress=75)
         log_job(
             db,
             job,
-            "transform",
-            "Processed output written. Original upload and preserved original columns remain available.",
-            rows_in=len(pipeline.extracted.dataframe),
-            rows_out=len(pipeline.transformed.dataframe),
+            "load",
+            "Processed output published atomically. Original upload remains available; "
+            "only approved medical columns are retained.",
+            rows_in=pipeline.transformation_log.get("rows_in", len(pipeline.extracted.dataframe)),
+            rows_out=pipeline.transformation_log.get("rows_out", len(pipeline.transformed.dataframe)),
+            duplicates_removed=pipeline.transformation_log.get("duplicates_removed", 0),
         )
-
+        set_job_progress(db, job, stage="verify", progress=95)
+        verification = verify_processed_output(
+            pipeline=pipeline,
+            processed_path=Path(pipeline.processed_path),
+            storage=storage,
+        )
+        pipeline.transformation_log["verification"] = verification
+        pipeline.transformation_log["etl_quality_report"]["verificationPassed"] = verification["passed"]
+        pipeline.transformation_log["etl_quality_report"]["verification"] = verification
+        log_job(
+            db,
+            job,
+            "verify",
+            "Post-load verification passed for processed output.",
+            **verification,
+        )
+        db.add(job)
         processed_version = create_processed_version(
             db,
             settings=settings,
@@ -157,8 +180,10 @@ def run_etl(
             f"Readiness verdict: {readiness.verdict} ({readiness.overall}/100) for '{readiness.task}'.",
         )
 
-        dataset.record_count = len(pipeline.extracted.dataframe)
-        dataset.column_count = len(pipeline.extracted.dataframe.columns)
+        output_rows = pipeline.transformation_log.get("rows_out", len(pipeline.transformed.dataframe))
+        output_cols = pipeline.transformation_log.get("columns_out", len(pipeline.transformed.dataframe.columns))
+        dataset.record_count = int(output_rows)
+        dataset.column_count = int(output_cols)
         dataset.missing_rate = pipeline.extracted.profile.missing_pct
         dataset.duplicate_rate = pipeline.extracted.profile.duplicate_pct
         dataset.status = DatasetStatus.PENDING_REVIEW
@@ -170,8 +195,8 @@ def run_etl(
         job.status = JobStatus.COMPLETED
         job.current_stage = "complete"
         job.progress = 100
-        job.rows_in = len(pipeline.extracted.dataframe)
-        job.rows_out = len(pipeline.transformed.dataframe)
+        job.rows_in = pipeline.transformation_log.get("rows_in", len(pipeline.extracted.dataframe))
+        job.rows_out = pipeline.transformation_log.get("rows_out", len(pipeline.transformed.dataframe))
         job.completed_at = datetime.now(UTC)
         log_job(
             db,
@@ -179,6 +204,9 @@ def run_etl(
             "complete",
             f"ETL completed as {processed_version.version_label}. Original and prior versions are retained; "
             "dataset is pending governance review.",
+            rows_in=job.rows_in,
+            rows_out=job.rows_out,
+            duplicates_removed=pipeline.transformation_log.get("duplicates_removed", 0),
         )
         log_audit(
             db,
@@ -195,6 +223,8 @@ def run_etl(
                 "quality": quality.overall,
                 "readiness": readiness.overall,
                 "verdict": readiness.verdict,
+                "duplicates_removed": pipeline.transformation_log.get("duplicates_removed", 0),
+                "verification_passed": verification.get("passed", False),
             },
             request=request,
         )
@@ -212,3 +242,64 @@ def run_etl(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"ETL processing failed: {exc}",
         ) from exc
+
+
+def verify_processed_output(*, pipeline, processed_path: Path, storage: StorageService) -> dict[str, object]:
+    from app.etl.duplicate_service import verify_no_exact_duplicates
+
+    if not processed_path.exists():
+        raise ValueError("Post-load verification failed: processed output file is missing")
+    expected = pipeline.transformed.dataframe
+    expected_columns = [str(column) for column in expected.columns]
+    try:
+        processed = pd.read_csv(processed_path, dtype=str, keep_default_na=False)
+    except (OSError, pd.errors.ParserError) as error:
+        raise ValueError(f"Post-load verification failed: processed output could not be read: {error}") from error
+
+    internal_columns = [column for column in processed.columns if str(column).startswith("_")]
+    if internal_columns:
+        raise ValueError(
+            f"Post-load verification failed: internal columns were written to the processed output: {internal_columns}"
+        )
+    if list(processed.columns) != expected_columns or len(processed) != len(expected):
+        raise ValueError(
+            "Post-load verification failed: processed output schema or row count does not match transformation result"
+        )
+
+    mismatches = 0
+    for row_index, (_, row) in enumerate(expected.iterrows()):
+        for column, value in row.items():
+            expected_value = "" if value is None or pd.isna(value) else str(value)
+            if str(processed.iloc[row_index][str(column)]) != expected_value:
+                mismatches += 1
+    if mismatches:
+        raise ValueError(
+            f"Post-load verification failed: {mismatches} processed value(s) "
+            "differ from the transformation result"
+        )
+
+    duplicate_count = verify_no_exact_duplicates(processed, expected_columns)
+    if duplicate_count:
+        raise ValueError("Post-load verification failed: exact duplicates remain in processed output")
+    resolved = storage.resolve(str(processed_path), kind="processed")
+    checksum = sha256(processed_path.read_bytes()).hexdigest()
+    return {
+        "passed": True,
+        "performedAt": datetime.now(UTC).isoformat(),
+        "processedExists": processed_path.exists(),
+        "storedPath": str(resolved),
+        "checksumSha256": checksum,
+        "rowCount": len(processed),
+        "columnCount": len(processed.columns),
+        "schemaMatches": list(processed.columns) == expected_columns,
+        "rowOrderAndValuesMatch": mismatches == 0,
+        "exactDuplicatesRemaining": duplicate_count,
+        "retainedColumnsVerified": expected_columns,
+        "internalColumnsFound": internal_columns,
+    }
+
+
+def _verify_normalized_value(value):
+    from app.etl.duplicate_service import normalize_duplicate_value
+
+    return normalize_duplicate_value(value)

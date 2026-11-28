@@ -94,12 +94,8 @@ export interface UploadInput {
   access: AccessLevel;
   tags: string[];
   ageRange: string;
-  geography: string;
   studyDesign: string;
   license: string;
-  ethicsApproved: boolean;
-  dataDictionaryAvailable: boolean;
-  intendedTasks: string[];
   labelColumn: string;
 }
 
@@ -132,7 +128,7 @@ interface DemoStore {
   notify: (type: ToastMessage['type'], title: string, message?: string) => void;
   dismissToast: (id: string) => void;
   logout: () => void;
-  updateProfile: (input: { fullName: string; phoneNumber?: string; organisation: string; title: string }) => Promise<void>;
+  updateProfile: (input: { fullName: string; phoneNumber?: string; bio?: string; organisation: string; title: string }) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
   requestPasswordReset: (email: string) => Promise<string>;
   verifyPasswordReset: (email: string, otp: string, newPassword: string) => Promise<void>;
@@ -505,6 +501,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       password: string;
       fullName: string;
       phoneNumber?: string;
+      bio?: string;
       organisation: string;
       title: string;
     }) => {
@@ -530,7 +527,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const updateProfile = useCallback(
-    async (input: { fullName: string; phoneNumber?: string; organisation: string; title: string }) => {
+    async (input: { fullName: string; phoneNumber?: string; bio?: string; organisation: string; title: string }) => {
       const updated = await api.updateProfile(input);
       setUser(updated);
       notify('success', 'Profile updated', 'Your account details were saved by the backend.');
@@ -594,17 +591,10 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
           access: input.access,
           tags: input.tags,
           ageRange: input.ageRange,
-          geography: input.geography
-            .split(',')
-            .map((item) => item.trim())
-            .filter(Boolean),
           studyDesign: input.studyDesign,
           license: input.license,
-          ethicsApproved: input.ethicsApproved,
-          dataDictionaryAvailable: input.dataDictionaryAvailable,
-          intendedTasks: input.intendedTasks,
           labelColumn: input.labelColumn,
-          researchTask: input.intendedTasks[0] ?? 'General clinical research',
+          researchTask: 'General clinical research',
         });
         setDatasets((prev) => [result.dataset, ...prev.filter((item) => item.id !== result.dataset.id)]);
         const job = await api.getJob(result.jobId);

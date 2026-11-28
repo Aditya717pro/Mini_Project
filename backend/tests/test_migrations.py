@@ -22,7 +22,9 @@ def test_alembic_revision_graph_has_single_expected_head(alembic_config: tuple[C
     config, _ = alembic_config
     directory = script.ScriptDirectory.from_config(config)
 
-    assert directory.get_heads() == ["d7f0a1b2c3e4"]
+    assert directory.get_heads() == ["b6d8e0f1a2c3"]
+    assert directory.get_revision("b6d8e0f1a2c3").down_revision == "9e4b7c2a1d6f"
+    assert directory.get_revision("9e4b7c2a1d6f").down_revision == "d7f0a1b2c3e4"
     assert directory.get_revision("d7f0a1b2c3e4").down_revision == "c4e8f1a2b3d9"
     assert directory.get_revision("c4e8f1a2b3d9").down_revision == "a7d9e1f3c5b7"
     assert directory.get_revision("a7d9e1f3c5b7").down_revision == "f1a2b3c4d5e6"
@@ -35,6 +37,8 @@ def test_alembic_revision_graph_has_single_expected_head(alembic_config: tuple[C
 
     chain = [revision.revision for revision in directory.walk_revisions()]
     assert chain == [
+        "b6d8e0f1a2c3",
+        "9e4b7c2a1d6f",
         "d7f0a1b2c3e4",
         "c4e8f1a2b3d9",
         "a7d9e1f3c5b7",
@@ -93,8 +97,13 @@ def test_schema_parity_for_p0_objects(alembic_config: tuple[Config, str]) -> Non
             "generation_model",
             "provenance_json",
         }.issubset(dataset_columns)
+        assert "is_public" in dataset_columns
         dataset_indexes = {item["name"] for item in inspector.get_indexes("datasets")}
         assert "uq_datasets_source_generated_dataset_id" in dataset_indexes
+        assert "ix_datasets_public_owner_created" in dataset_indexes
+
+        job_columns = {item["name"] for item in inspector.get_columns("synthmed_generation_jobs")}
+        assert {"progress_percent", "progress_operation"}.issubset(job_columns)
 
         job_indexes = {item["name"] for item in inspector.get_indexes("synthmed_generation_jobs")}
         assert "ix_synthmed_generation_jobs_status" in job_indexes
@@ -110,6 +119,23 @@ def test_schema_parity_for_p0_objects(alembic_config: tuple[Config, str]) -> Non
 
         user_columns = {item["name"]: item for item in inspector.get_columns("users")}
         assert user_columns["email"]["type"].length == 320
+        assert {"public_user_id", "bio"}.issubset(user_columns)
+        user_indexes = {item["name"]: item for item in inspector.get_indexes("users")}
+        assert user_indexes["ix_users_public_user_id"]["unique"] == 1
+
+        follow_columns = {item["name"] for item in inspector.get_columns("user_follows")}
+        assert {
+            "id",
+            "follower_user_id",
+            "followed_user_id",
+            "created_at",
+            "updated_at",
+        }.issubset(follow_columns)
+        follow_indexes = {item["name"] for item in inspector.get_indexes("user_follows")}
+        assert "ix_user_follows_follower_user_id" in follow_indexes
+        assert "ix_user_follows_followed_user_id" in follow_indexes
+        follow_uniques = inspector.get_unique_constraints("user_follows")
+        assert any(item.get("name") == "uq_user_follows_pair" for item in follow_uniques)
 
         source_columns = {item["name"]: item for item in inspector.get_columns("synthmed_source_datasets")}
         assert source_columns["upload_status"].get("default") is not None
@@ -158,6 +184,12 @@ def test_upgrade_downgrade_round_trip_preserves_existing_data(
             assert connection.scalar(
                 text("SELECT email FROM users WHERE id = 'migration-user'")
             ) == "migration@example.test"
+            public_user_id = connection.scalar(
+                text("SELECT public_user_id FROM users WHERE id = 'migration-user'")
+            )
+            assert isinstance(public_user_id, str)
+            assert public_user_id.startswith("MDB-")
+            assert len(public_user_id) == 12
             assert connection.scalar(
                 text("SELECT note FROM etl_mapping_decisions WHERE id = 'migration-decision'")
             ) == "Preserved row"

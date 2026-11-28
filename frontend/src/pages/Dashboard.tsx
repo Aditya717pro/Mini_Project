@@ -17,6 +17,7 @@ import {
   BadgeCheck,
   CheckCircle2,
   Database,
+  FlaskConical,
   TrendingUp,
   UploadCloud,
   Wand2,
@@ -44,6 +45,14 @@ const PRIMARY_OPTIONS = [
     description: 'Upload, extract, transform, validate and store datasets in My Repository.',
     foot: 'Start governed ingestion',
   },
+  {
+    testId: 'home-generated-card',
+    to: '/synthmed/generated',
+    icon: FlaskConical,
+    title: 'VIEW GENERATED SYNTHETIC DATA',
+    description: 'Review, preview and download synthetic datasets already generated in SynthMed.',
+    foot: 'Open generated datasets',
+  },
 ] as const;
 
 const tooltipStyle = {
@@ -64,6 +73,9 @@ export const Dashboard = () => {
   const uploadedDatasetId = searchParams.get('datasetId') || '';
   const uploadedJobId = searchParams.get('jobId') || '';
   const uploadedDataset = datasets.find((dataset) => dataset.id === uploadedDatasetId);
+  const uploadedJob = jobs.find((job) => job.id === uploadedJobId);
+  const uploadedQuality = uploadedJob?.etlQualityReport ?? uploadedJob?.transformationSummary?.etlQualityReport;
+  const uploadedDuplicates = uploadedQuality?.duplicatesRemoved ?? uploadedJob?.transformationSummary?.duplicatesRemoved ?? uploadedJob?.transformationSummary?.duplicates;
 
   const available = datasets.filter((dataset) => dataset.status === 'Available');
   const totalRecords = datasets.reduce((sum, dataset) => sum + dataset.records, 0);
@@ -118,7 +130,7 @@ export const Dashboard = () => {
         <p className="hero-subtitle">
           Generate governed synthetic cohorts, or upload and process datasets for My Repository.
         </p>
-        <div className="hero-actions" data-testid="home-primary-options" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+        <div className="hero-actions" data-testid="home-primary-options">
           {PRIMARY_OPTIONS.map((option) => {
             const Icon = option.icon;
             return (
@@ -143,12 +155,19 @@ export const Dashboard = () => {
               awaiting governance review. Dataset <strong>{uploadedDatasetId}</strong> · ETL job{' '}
               <strong>{uploadedJobId}</strong>.
             </p>
+            {uploadedJob ? (
+              <p className="muted small">
+                Final ETL summary: {formatNumber(uploadedJob.rowsIn)} rows in → {formatNumber(uploadedJob.rowsOut)} medical rows
+                out · {uploadedDuplicates == null ? '—' : formatNumber(uploadedDuplicates)} exact duplicates removed ·{' '}
+                {uploadedQuality?.verificationPassed ? 'post-load verification passed' : 'verification pending'}.
+              </p>
+            ) : null}
             <div className="success-actions">
               <Link to={`/datasets/${uploadedDatasetId}`}>
                 <Button icon={<ArrowRight size={16} />}>View uploaded dataset</Button>
               </Link>
-              <Link to="/etl">
-                <Button variant="secondary">Open ETL processing</Button>
+              <Link to={`/etl?job=${encodeURIComponent(uploadedJobId)}`}>
+                <Button variant="secondary">View final ETL summary</Button>
               </Link>
             </div>
           </div>

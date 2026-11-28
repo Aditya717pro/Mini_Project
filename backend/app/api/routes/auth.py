@@ -26,9 +26,18 @@ from app.schemas.auth import (
 from app.services.audit_service import log_audit
 from app.services.mail_service import send_password_reset_email
 from app.services.otp_service import issue_otp, verify_otp
+from app.services.public_identity import generate_public_user_id
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["authentication"])
+
+
+def _fresh_public_user_id(db: Session) -> str:
+    for _ in range(12):
+        candidate = generate_public_user_id()
+        if db.scalar(select(User.id).where(User.public_user_id == candidate)) is None:
+            return candidate
+    raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Could not allocate a public user ID")
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -54,8 +63,10 @@ def register(
     phone_number = payload.phone_number.strip() if payload.phone_number else None
     user = User(
         email=email,
+        public_user_id=_fresh_public_user_id(db),
         phone_number=phone_number or None,
         full_name=full_name,
+        bio=payload.bio.strip(),
         hashed_password=hash_password(payload.password),
         role=UserRole.CONTRIBUTOR,
         organisation=payload.organisation.strip() or "Independent",
@@ -115,6 +126,7 @@ def update_profile(
 ) -> User:
     user.full_name = payload.full_name.strip()
     user.phone_number = payload.phone_number.strip() if payload.phone_number else None
+    user.bio = payload.bio.strip()
     user.organisation = payload.organisation.strip() or "Independent"
     user.title = payload.title.strip() or "Researcher"
     log_audit(

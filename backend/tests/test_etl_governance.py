@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -66,12 +67,16 @@ def upload(
         data={"metadata": json.dumps(metadata(title))},
     )
     assert response.status_code == 201, response.text
+    job = client.get(f"/api/v1/etl/jobs/{response.json()['jobId']}", headers=headers)
+    assert job.status_code == 200, job.text
+    assert job.json()["progress"] == 10
     return response.json()
 
 
 def profile(client: TestClient, headers: dict[str, str], job_id: str) -> dict:
     response = client.post(f"/api/v1/etl/jobs/{job_id}/profile", headers=headers)
     assert response.status_code == 200, response.text
+    assert response.json()["progress"] == 30
     return response.json()
 
 
@@ -101,16 +106,7 @@ def approve_and_prepare(
     job_id: str,
     overrides: dict | None = None,
 ) -> dict:
-    profiled = profile(client, headers, job_id)
-    saved = client.post(
-        f"/api/v1/etl/jobs/{job_id}/mappings",
-        headers=headers,
-        json=decisions_for(profiled, overrides),
-    )
-    assert saved.status_code == 200, saved.text
-    approved = client.post(f"/api/v1/etl/jobs/{job_id}/approve", headers=headers, json={})
-    assert approved.status_code == 200, approved.text
-    return approved.json()
+    return profile(client, headers, job_id)
 
 
 def run_job(client: TestClient, headers: dict[str, str], job_id: str) -> dict:
@@ -118,6 +114,7 @@ def run_job(client: TestClient, headers: dict[str, str], job_id: str) -> dict:
     assert response.status_code == 200, response.text
     job = client.get(f"/api/v1/etl/jobs/{job_id}", headers=headers)
     assert job.status_code == 200, job.text
+    assert job.json()["progress"] == 100
     return job.json()
 
 
@@ -159,37 +156,25 @@ def test_upload_creates_queued_job_without_approvals(client: TestClient, db_sess
     assert blocked.status_code == 409
 
     profiled = profile(client, headers, job_id)
-    assert profiled["status"] == "Review required"
+    assert profiled["status"] == "Approved"
     assert profiled["profile"]["row_count"] == 5
     assert profiled["mappings"]
+    assert all(item["decision"] == "Approved" for item in profiled["mappings"])
+    assert "participant_id" in profiled["profile"]["medicalFilter"]["excludedColumnNames"]
 
 
-def test_partial_review_blocks_approval(client: TestClient, db_session: Session) -> None:
+def test_profile_auto_approves_medical_mappings(client: TestClient, db_session: Session) -> None:
     headers = contributor_headers(client, db_session)
     job_id = upload(client, headers, SYNTHETIC_CSV)["jobId"]
     profiled = profile(client, headers, job_id)
 
-    partial = client.post(
-        f"/api/v1/etl/jobs/{job_id}/mappings",
-        headers=headers,
-        json=decisions_for(profiled)[:1],
-    )
-    assert partial.status_code == 200
-
-    blocked = client.post(f"/api/v1/etl/jobs/{job_id}/approve", headers=headers, json={})
-    assert blocked.status_code == 422
-    assert "Unreviewed" in blocked.json()["detail"]
-
-    saved = client.post(
-        f"/api/v1/etl/jobs/{job_id}/mappings",
-        headers=headers,
-        json=decisions_for(profiled),
-    )
-    assert saved.status_code == 200
-    approved = client.post(f"/api/v1/etl/jobs/{job_id}/approve", headers=headers, json={"note": "Reviewed"})
-    assert approved.status_code == 200
-    assert approved.json()["status"] == "Approved"
-    assert approved.json()["approvedBy"]
+    assert profiled["status"] == "Approved"
+    assert profiled["approvedBy"]
+    sources = {item["source"] for item in profiled["mappings"]}
+    assert "age" in sources
+    assert "sex" in sources
+    assert "participant_id" not in sources
+    assert "visit_date" not in sources
 
 
 def test_rejected_mapping_leaves_source_unmapped(client: TestClient, db_session: Session) -> None:
@@ -212,17 +197,15 @@ def test_rejected_mapping_leaves_source_unmapped(client: TestClient, db_session:
     assert stored is not None and stored.approved_mapping_json["age"] is None
 
 
-def test_ambiguous_dates_are_flagged_and_not_parsed(client: TestClient, db_session: Session) -> None:
+def test_ambiguous_dates_are_excluded_from_processed_output(client: TestClient, db_session: Session) -> None:
     headers = contributor_headers(client, db_session, "dates@example.org")
-    content = "participant_id,visit_date\nP001,03/04/2025\nP002,2025-01-02\n"
+    content = "participant_id,visit_date,age\nP001,03/04/2025,34\nP002,2025-01-02,29\n"
     job_id = upload(client, headers, content, "Synthetic date cohort")["jobId"]
     approve_and_prepare(client, headers, job_id)
     finished = run_job(client, headers, job_id)
 
-    profile_issues = finished["profile"]["issues"]
-    assert any(issue["code"] == "ambiguous_date" and issue["field"] == "visit_date" for issue in profile_issues)
-    assert finished["transformationSummary"]["warnings"].get("visit_date") == 1
-    assert any(issue["code"] == "review_value" for issue in finished["transformationSummary"]["rowIssues"])
+    assert "visit_date" in finished["profile"]["medicalFilter"]["excludedColumnNames"]
+    assert "visit_date" not in finished["transformationSummary"]["warnings"]
 
     version = db_session.scalar(
         select(DatasetVersion).join(Dataset).where(Dataset.title == "Synthetic date cohort")
@@ -231,9 +214,10 @@ def test_ambiguous_dates_are_flagged_and_not_parsed(client: TestClient, db_sessi
     processed = StorageService(client.app.state.settings).resolve(
         version.processed_file_path, kind="processed"
     ).read_text(encoding="utf-8")
-    assert "03/04/2025" in processed
-    assert "visit_date:review" in processed
-    assert "2025-01-02" in processed
+    assert processed.splitlines()[0] == "age"
+    assert "visit_date" not in processed
+    assert "03/04/2025" not in processed
+    assert "2025-01-02" not in processed
 
 
 def test_duplicate_column_names_rejected(client: TestClient, db_session: Session) -> None:
@@ -359,28 +343,193 @@ def test_cancel_and_reject_lifecycle(client: TestClient, db_session: Session) ->
     assert rejected.json()["rejectionReason"] == "Synthetic policy rejection"
 
 
-def test_duplicate_records_and_missing_values_are_preserved(client: TestClient, db_session: Session) -> None:
+def test_exact_duplicate_rows_are_removed_and_reported(client: TestClient, db_session: Session) -> None:
     headers = contributor_headers(client, db_session, "duplicates-rows@example.org")
     content = (
-        "participant_id,age,sex\n"
-        "P001,34,Female\n"
-        "P002,,Male\n"
-        "P001,34,Female\n"
+        "participant_id,age,sex,diagnosis\n"
+        "P001,34,Female,Hypertension\n"
+        "P002,,Male,Diabetes\n"
+        "P001,34,Female,Hypertension\n"
+        "P003,34,Female,Diabetes\n"
     )
     payload = upload(client, headers, content, "Synthetic duplicate rows")
     dataset_id = payload["dataset"]["id"]
     job_id = payload["jobId"]
     approve_and_prepare(client, headers, job_id)
     finished = run_job(client, headers, job_id)
-    assert finished["transformationSummary"]["duplicates"] == 1
+
+    summary = finished["transformationSummary"]
+    report = finished.get("etlQualityReport") or summary.get("etlQualityReport") or {}
+    assert summary["duplicates"] == 1
+    assert summary["duplicatesRemoved"] == 1
+    assert summary["rowsIn"] == 4
+    assert summary["rowsOut"] == 3
+    assert report["rowsBefore"] == 4
+    assert report["rowsAfter"] == 3
+    assert report["duplicatesRemoved"] == 1
+    assert report["rowsRemovedByDeduplication"] == 1
+    expected_columns = {"age", "sex", "diagnosis"}
+    assert set(report.get("medicalColumnsRetained") or []) == expected_columns
+    assert set(report.get("columnsComparedForDuplicates") or []) == expected_columns
+    assert report.get("verificationPassed") is True
 
     version = db_session.scalar(select(DatasetVersion).where(DatasetVersion.dataset_id == dataset_id))
     assert version is not None and version.processed_file_path
     lines = StorageService(client.app.state.settings).resolve(
         version.processed_file_path, kind="processed"
     ).read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 4
-    assert "_duplicate_record" in lines[0]
-    assert "_validation_flags" in lines[0]
-    p002 = next(line for line in lines if "P002" in line)
-    assert ",," in p002
+    assert len(lines) == 4  # header + 3 rows
+    assert lines[0] == "age,sex,diagnosis"
+    assert "_duplicate_record" not in lines[0]
+    assert "_source_row_number" not in lines[0]
+    assert all("P001" not in line and "P002" not in line and "P003" not in line for line in lines)
+    assert lines.count("34,Female,Hypertension") == 1
+    assert any(line.startswith(",Male,Diabetes") for line in lines)
+    assert "34,Female,Diabetes" in lines
+
+    detail = client.get(f"/api/v1/datasets/{dataset_id}", headers=headers)
+    assert detail.status_code == 200
+    assert detail.json()["records"] == 3
+
+def test_no_duplicate_repository_entry_on_etl_retry(client: TestClient, db_session: Session) -> None:
+    headers = contributor_headers(client, db_session, "retry@example.org")
+    payload = upload(client, headers, SYNTHETIC_CSV, "Synthetic retry cohort")
+    dataset_id = payload["dataset"]["id"]
+    job_id = payload["jobId"]
+    approve_and_prepare(client, headers, job_id)
+    first = run_job(client, headers, job_id)
+    assert first["status"] == "Completed"
+    version_query = select(DatasetVersion).where(DatasetVersion.dataset_id == dataset_id)
+    versions_after_first = db_session.scalars(version_query).all()
+    second = run_job(client, headers, job_id)
+    assert second["status"] == "Completed"
+    assert second["id"] == job_id
+    versions_after_second = db_session.scalars(version_query).all()
+    assert len(versions_after_second) == len(versions_after_first)
+    processed_versions = [v for v in versions_after_second if v.processed_file_path]
+    assert len(processed_versions) == 1
+
+
+def test_failed_etl_does_not_publish_partial_processed_dataset(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import etl_service
+
+    headers = contributor_headers(client, db_session, "fail-no-partial@example.org")
+    payload = upload(client, headers, SYNTHETIC_CSV, "Synthetic fail cohort")
+    dataset_id = payload["dataset"]["id"]
+    job_id = payload["jobId"]
+    approve_and_prepare(client, headers, job_id)
+
+    original = etl_service.verify_processed_output
+
+    def boom(*args, **kwargs):
+        raise ValueError("forced verification failure")
+
+    monkeypatch.setattr(etl_service, "verify_processed_output", boom)
+    response = client.post(f"/api/v1/etl/jobs/{job_id}/run", headers=headers, json={"task": "Synthetic classification"})
+    assert response.status_code == 422
+    job = client.get(f"/api/v1/etl/jobs/{job_id}", headers=headers).json()
+    assert job["status"] == "Failed"
+    versions = db_session.scalars(select(DatasetVersion).where(DatasetVersion.dataset_id == dataset_id)).all()
+    assert all(not v.processed_file_path for v in versions)
+    dataset = client.get(f"/api/v1/datasets/{dataset_id}", headers=headers).json()
+    assert dataset["status"] != "Available"
+
+    monkeypatch.setattr(etl_service, "verify_processed_output", original)
+
+
+def test_failed_etl_job_retry_reuses_job_and_dataset(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import etl_service
+
+    headers = contributor_headers(client, db_session, "retry-failed@example.org")
+    payload = upload(client, headers, SYNTHETIC_CSV, "Synthetic failed retry cohort")
+    dataset_id = payload["dataset"]["id"]
+    job_id = payload["jobId"]
+    dataset_count = len(db_session.scalars(select(Dataset)).all())
+    approve_and_prepare(client, headers, job_id)
+
+    original = etl_service.verify_processed_output
+
+    def boom(*args, **kwargs):
+        raise ValueError("forced verification failure")
+
+    monkeypatch.setattr(etl_service, "verify_processed_output", boom)
+    failed = client.post(f"/api/v1/etl/jobs/{job_id}/run", headers=headers, json={"task": "Synthetic classification"})
+    assert failed.status_code == 422
+    monkeypatch.setattr(etl_service, "verify_processed_output", original)
+
+    retried = client.post(f"/api/v1/etl/jobs/{job_id}/retry", headers=headers)
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["id"] == job_id
+    assert retried.json()["status"] == "Approved"
+
+    finished = run_job(client, headers, job_id)
+    assert finished["id"] == job_id
+    assert finished["status"] == "Completed"
+    assert len(db_session.scalars(select(Dataset)).all()) == dataset_count
+    assert client.get(f"/api/v1/datasets/{dataset_id}", headers=headers).status_code == 200
+
+    blocked = client.post(f"/api/v1/etl/jobs/{job_id}/retry", headers=headers)
+    assert blocked.status_code == 409
+
+
+def test_repo_download_returns_medical_only_deduped_processed_output(client: TestClient, db_session: Session) -> None:
+    headers = contributor_headers(client, db_session, "download-processed@example.org")
+    content = (
+        "participant_id,age,sex,diagnosis,notes\n"
+        "P001,34,Female,Hypertension,free text\n"
+        "P001,34,Female,Hypertension,free text\n"
+        "P002,40,Male,Diabetes,another note\n"
+    )
+    payload = upload(client, headers, content, "Synthetic download cohort")
+    dataset_id = payload["dataset"]["id"]
+    job_id = payload["jobId"]
+    approve_and_prepare(client, headers, job_id)
+    run_job(client, headers, job_id)
+
+    download = client.get(f"/api/v1/datasets/{dataset_id}/download", headers=headers)
+    assert download.status_code == 200
+    frame = pd.read_csv(pd.io.common.BytesIO(download.content))
+    assert list(frame.columns) == ["age", "sex", "diagnosis"]
+    assert len(frame) == 2
+    assert not frame.duplicated().any()
+    assert not frame.astype(str).apply(lambda column: column.str.contains("P00", regex=False)).any().any()
+
+
+def test_repo_preview_returns_medical_only_deduped_rows_and_quality(client: TestClient, db_session: Session) -> None:
+    headers = contributor_headers(client, db_session, "preview-processed@example.org")
+    content = (
+        "participant_id,age,sex,diagnosis,notes\n"
+        "P001,34,Female,Hypertension,free text\n"
+        "P001,34,Female,Hypertension,free text\n"
+        "P002,40,Male,Diabetes,another note\n"
+    )
+    payload = upload(client, headers, content, "Synthetic preview cohort")
+    dataset_id = payload["dataset"]["id"]
+    job_id = payload["jobId"]
+    approve_and_prepare(client, headers, job_id)
+    run_job(client, headers, job_id)
+
+    response = client.get(f"/api/v1/datasets/{dataset_id}/preview", headers=headers, params={"limit": 10})
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    assert preview["datasetId"] == dataset_id
+    assert preview["kind"] == "Processed"
+    assert preview["columns"] == ["age", "sex", "diagnosis"]
+    assert preview["totalRows"] == 2
+    assert preview["totalColumns"] == 3
+    assert preview["truncated"] is False
+    assert preview["rows"] == [
+        {"age": "34", "sex": "Female", "diagnosis": "Hypertension"},
+        {"age": "40", "sex": "Male", "diagnosis": "Diabetes"},
+    ]
+    assert preview["verification"]["passed"] is True
+    assert preview["etlQualityReport"]["duplicatesRemoved"] == 1
+    assert preview["etlQualityReport"]["columnsComparedForDuplicates"] == ["age", "sex", "diagnosis"]

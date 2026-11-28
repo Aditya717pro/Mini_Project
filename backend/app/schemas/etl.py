@@ -53,6 +53,7 @@ class EtlJobResponse(BaseModel):
     approvedBy: str | None = None
     rejectionReason: str | None = None
     transformationSummary: dict = Field(default_factory=dict)
+    etlQualityReport: dict = Field(default_factory=dict)
 
 
 class MappingDecisionInput(BaseModel):

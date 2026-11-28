@@ -14,7 +14,7 @@ from app.models.etl import ETLJob, ETLJobLog, ETLMappingDecision
 from app.models.password_reset import PasswordResetOTP
 from app.models.reports import QualityReport, ReadinessReport, RepresentativenessReport
 from app.models.research_report import ResearchReport
-from app.models.user import User
+from app.models.user import User, UserFollow
 from app.synthmed.models import (
     SynthMedComparison,
     SynthMedDatasetLineage,
@@ -61,5 +61,6 @@ __all__ = [
     "SynthMedSourceDataset",
     "SynthMedUtilityEvaluation",
     "User",
+    "UserFollow",
     "UserRole",
 ]

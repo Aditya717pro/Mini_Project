@@ -1,20 +1,24 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.etl.extract import extract_dataset
+from app.etl.extract import build_profile, extract_dataset
 from app.etl.transform import suggest_mappings
 from app.models.dataset import DatasetVersion
 from app.models.enums import JobStatus
-from app.models.etl import ETLJob
+from app.models.etl import ETLJob, ETLMappingDecision
 from app.services.job_service import claim_job, fail_job, log_job
+from app.services.medical_column_service import filter_medical_columns
 from app.services.storage_service import StorageService
 
 
 def profile_job(db: Session, *, settings: Settings, job: ETLJob) -> ETLJob:
-    if job.status == JobStatus.AWAITING_REVIEW:
+    if job.status in {JobStatus.AWAITING_REVIEW, JobStatus.APPROVED}:
         return job
     if not claim_job(
         db,
@@ -22,7 +26,7 @@ def profile_job(db: Session, *, settings: Settings, job: ETLJob) -> ETLJob:
         expected={JobStatus.QUEUED},
         next_status=JobStatus.PROFILING,
         stage="extract",
-        progress=25,
+        progress=20,
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -36,14 +40,38 @@ def profile_job(db: Session, *, settings: Settings, job: ETLJob) -> ETLJob:
         storage = StorageService(settings)
         raw_path = storage.resolve(version.raw_file_path, kind="raw")
         extracted = extract_dataset(raw_path, job.dataset.format)
-        profile = extracted.profile.as_dict()
+        medical = filter_medical_columns(extracted.dataframe)
+        if len(medical.output_columns) == 0:
+            raise ValueError("No medical columns were detected after automatic privacy filtering")
+        sanitized_profile = build_profile(medical.frame, extracted.profile.sheet_name)
+        profile = sanitized_profile.as_dict()
+        profile["medicalFilter"] = medical.summary
+        suggestions = suggest_mappings([column.name for column in sanitized_profile.columns])
         job.profile_json = profile
-        job.suggested_mapping_json = suggest_mappings([column.name for column in extracted.profile.columns])
-        job.rows_in = extracted.profile.row_count
-        job.approved_mapping_json = {}
+        job.suggested_mapping_json = suggestions
+        job.rows_in = sanitized_profile.row_count
+        job.approved_mapping_json = medical.mapping
+        for decision in db.scalars(select(ETLMappingDecision).where(ETLMappingDecision.job_id == job.id)):
+            db.delete(decision)
+        for item in suggestions:
+            target = str(item.get("target") or "").strip() or None
+            decision = ETLMappingDecision(
+                job_id=job.id,
+                source=str(item.get("source")),
+                proposed_target=target or "",
+                target=target,
+                decision="Approved" if target else "Unmapped",
+                confidence=float(item.get("confidence") or 0.0),
+                note="Automatic medical-only review; no contributor action required.",
+                decided_by_id=job.initiated_by_id,
+                decided_at=datetime.now(UTC),
+            )
+            db.add(decision)
         job.current_stage = "review"
-        job.progress = 50
-        job.status = JobStatus.AWAITING_REVIEW
+        job.progress = 30
+        job.status = JobStatus.APPROVED
+        job.approved_at = datetime.now(UTC)
+        job.approved_by_id = job.initiated_by_id
         version.profile_json = profile
         log_job(
             db,
@@ -57,8 +85,9 @@ def profile_job(db: Session, *, settings: Settings, job: ETLJob) -> ETLJob:
             db,
             job,
             "transform",
-            "Mapping suggestions generated. Every decision requires explicit reviewer approval.",
+            "Automatic medical-only mapping decisions generated; non-medical columns were excluded.",
             suggestions=len(job.suggested_mapping_json),
+            excluded=medical.summary["columnsExcluded"],
             level="WARN",
         )
         db.commit()

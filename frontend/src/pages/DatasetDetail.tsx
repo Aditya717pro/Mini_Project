@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Download, FileText, FlaskConical, KeyRound, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Download, FileText, FlaskConical, Globe, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { AccessBadge, Alert, Badge, Button, Card, CardHeader, EmptyState, InfoRow, LoadingState, PageHeader, StatusBadge, Tabs } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
+import { api, type ApiDatasetPreview } from '../lib/api';
 import { formatDate, formatDateTime, formatNumber } from '../lib/format';
 import type { Dataset, SynthMedGeneratedEvaluationSummary, SynthMedVersionResponse } from '../types';
 
@@ -13,7 +14,10 @@ export const DatasetDetail = () => {
   const [searchParams] = useSearchParams();
   const justRegistered = searchParams.get('registered') === '1';
   const { datasets, requests, role, user, downloadDataset, getDatasetLineage, listSynthMedVersions, getSynthMedGeneratedEvaluation, getSynthMedQualityReport, getSynthMedPrivacyReport, getSynthMedClinicalReport, refresh } = useDemo();
-  const dataset = datasets.find((d) => d.id === datasetId);
+  const listedDataset = datasets.find((d) => d.id === datasetId);
+  const [fetchedDataset, setFetchedDataset] = useState<Dataset | null>(null);
+  const [detailError, setDetailError] = useState('');
+  const dataset = listedDataset ?? fetchedDataset;
   const [tab, setTab] = useState(() => searchParams.get('tab') || 'overview');
   const [lineage, setLineage] = useState<Record<string, unknown> | null>(null);
   const [synthVersions, setSynthVersions] = useState<SynthMedVersionResponse[]>([]);
@@ -21,18 +25,40 @@ export const DatasetDetail = () => {
   const [quality, setQuality] = useState<Record<string, unknown> | null>(null);
   const [privacy, setPrivacy] = useState<Record<string, unknown> | null>(null);
   const [clinical, setClinical] = useState<Record<string, unknown> | null>(null);
+  const [preview, setPreview] = useState<ApiDatasetPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [visibilitySaving, setVisibilitySaving] = useState(false);
+  const [visibilityError, setVisibilityError] = useState('');
 
-  const isOwner = dataset?.owner === user.name;
+  const isOwner = dataset?.ownerId ? dataset.ownerId === user.id : dataset?.owner === user.name;
   const isPublic = dataset?.access === 'Open';
+  const isPublished = dataset?.isPublic === true;
   const approvedRequest = useMemo(() => requests.some((r) => r.datasetId === dataset?.id && r.direction === 'Outgoing' && r.status === 'Approved'), [requests, dataset?.id]);
-  const hasAccess = isPublic || role === 'Administrator' || isOwner || approvedRequest;
+  const hasAccess = isPublic || isPublished || role === 'Administrator' || isOwner || approvedRequest;
   const canDownload = !!dataset && dataset.status === 'Available' && hasAccess;
   const isSynthetic = dataset?.origin === 'Synthetic';
   const sourceDataset = datasets.find((d) => d.id === dataset?.sourceRepositoryDatasetId);
   const relatedReports = requests.filter((r) => r.datasetId === dataset?.id);
 
   useEffect(() => { void refresh().catch(() => undefined); }, [refresh]);
+  useEffect(() => {
+    if (listedDataset) {
+      setFetchedDataset(null);
+      setDetailError('');
+      return;
+    }
+    let active = true;
+    setFetchedDataset(null);
+    setDetailError('');
+    api.getDataset(datasetId)
+      .then((result) => { if (active) setFetchedDataset(result); })
+      .catch((caught: unknown) => {
+        if (active) setDetailError(caught instanceof Error ? caught.message : 'Dataset could not be loaded.');
+      });
+    return () => { active = false; };
+  }, [datasetId, listedDataset]);
   useEffect(() => {
     const next = searchParams.get('tab');
     if (next) setTab(next);
@@ -57,8 +83,42 @@ export const DatasetDetail = () => {
     return () => { active = false; };
   }, [dataset, isSynthetic, getDatasetLineage, listSynthMedVersions, getSynthMedGeneratedEvaluation, getSynthMedQualityReport, getSynthMedPrivacyReport, getSynthMedClinicalReport]);
 
+  useEffect(() => {
+    if (tab !== 'preview' || !dataset || !hasAccess) return;
+    let active = true;
+    setPreviewLoading(true);
+    setPreviewError('');
+    api.getDatasetPreview(dataset.id, 10)
+      .then((result) => { if (active) setPreview(result); })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setPreview(null);
+        setPreviewError(error instanceof Error ? error.message : 'Preview could not be loaded.');
+      })
+      .finally(() => { if (active) setPreviewLoading(false); });
+    return () => { active = false; };
+  }, [tab, dataset?.id, hasAccess]);
+
+  const toggleVisibility = async () => {
+    if (!dataset) return;
+    setVisibilitySaving(true);
+    setVisibilityError('');
+    try {
+      await api.setDatasetVisibility(dataset.id, !isPublished);
+      await refresh();
+      if (!listedDataset) {
+        const updated = await api.getDataset(dataset.id);
+        setFetchedDataset(updated);
+      }
+    } catch (caught) {
+      setVisibilityError(caught instanceof Error ? caught.message : 'Visibility could not be updated.');
+    } finally {
+      setVisibilitySaving(false);
+    }
+  };
+
   if (!dataset) {
-    return <Card><EmptyState title="Dataset not found" description="The requested dataset is unavailable." action={<Link to="/repository"><Button variant="secondary">Back to repository</Button></Link>} /></Card>;
+    return <Card><EmptyState title="Dataset unavailable" description={detailError || 'The requested dataset is unavailable.'} action={<Link to="/repository"><Button variant="secondary">Back to repository</Button></Link>} /></Card>;
   }
 
   const tabs = [
@@ -78,7 +138,7 @@ export const DatasetDetail = () => {
         eyebrow="Dataset detail"
         title={dataset.title}
         description={dataset.description}
-        actions={<><Link to="/repository"><Button variant="secondary" icon={<ArrowLeft size={16} />}>Repository</Button></Link><Link to={`/synthmed/generate?datasetId=${encodeURIComponent(dataset.id)}`}><Button icon={<FlaskConical size={16} />} data-testid={`dataset-generate-${dataset.id}`}>Generate Synthetic Data</Button></Link>{canDownload ? <Button icon={<Download size={16} />} onClick={() => void downloadDataset(dataset)}>Download</Button> : null}</>}
+        actions={<><Link to="/repository"><Button variant="secondary" icon={<ArrowLeft size={16} />}>Repository</Button></Link><Link to={`/synthmed/generate?datasetId=${encodeURIComponent(dataset.id)}`}><Button icon={<FlaskConical size={16} />} data-testid={`dataset-generate-${dataset.id}`}>Generate Synthetic Data</Button></Link>{role === 'Administrator' || isOwner ? <Button variant="secondary" disabled={visibilitySaving} icon={<Globe size={16} />} onClick={() => { void toggleVisibility(); }}>{isPublished ? 'Make private' : 'Make public'}</Button> : null}{canDownload ? <Button icon={<Download size={16} />} onClick={() => void downloadDataset(dataset)}>Download</Button> : null}</>}
       />
       {isSynthetic && dataset?.sourceGeneratedDatasetId ? (
         <Alert
@@ -93,11 +153,13 @@ export const DatasetDetail = () => {
         <Badge tone={isSynthetic ? 'purple' : 'neutral'}>{getType(dataset)}</Badge>
         <StatusBadge status={dataset.status} />
         <AccessBadge access={dataset.access} />
+        <Badge tone={isPublished ? 'success' : 'warning'}>{isPublished ? 'Published publicly' : 'Private by default'}</Badge>
         <Badge tone="neutral">{dataset.format}</Badge>
         {dataset.domain ? <Badge tone="purple">{dataset.domain}</Badge> : null}
       </div>
 
-      {!isPublic ? (
+      {visibilityError ? <Alert tone="danger" title="Visibility update failed">{visibilityError}</Alert> : null}
+      {!isPublic && !isPublished ? (
         <div style={{
           display: 'flex',
           alignItems: 'center',
@@ -144,7 +206,7 @@ export const DatasetDetail = () => {
               <InfoRow label="Format">{dataset.format}</InfoRow>
               <InfoRow label="Date added">{formatDate(dataset.createdAt || dataset.updatedAt)}</InfoRow>
               <InfoRow label="Owner">{dataset.owner}</InfoRow>
-              <InfoRow label="Visibility">{isPublic ? 'Public (Open to everyone)' : 'Private (Owner & approved users only)'}</InfoRow>
+              <InfoRow label="Visibility">{isPublished || isPublic ? 'Public (Anyone can preview and download the processed dataset)' : 'Private (Owner & approved users only)'}</InfoRow>
               <InfoRow label="Status">{dataset.status}</InfoRow>
               <InfoRow label="Description">{dataset.description || '—'}</InfoRow>
             </div>
@@ -164,7 +226,7 @@ export const DatasetDetail = () => {
                 <>
                   <InfoRow label="Version">{dataset.version}</InfoRow>
                   <InfoRow label="Study design">{dataset.studyDesign || '—'}</InfoRow>
-                  <InfoRow label="Geography">{dataset.geography?.join(', ') || '—'}</InfoRow>
+
                   <InfoRow label="License">{dataset.license || '—'}</InfoRow>
                 </>
               )}
@@ -196,8 +258,42 @@ export const DatasetDetail = () => {
 
       {tab === 'preview' ? (
         <Card>
-          <CardHeader title="Data Preview" subtitle="Read-only preview" />
-          <EmptyState title="Preview unavailable in repository detail" description={isSynthetic && dataset.sourceGeneratedDatasetId ? 'Open the generated dataset detail to preview synthetic rows.' : 'Row preview is not exposed by the current repository dataset API.'} action={isSynthetic && dataset.sourceGeneratedDatasetId ? <Link to={`/synthmed/generated/${dataset.sourceGeneratedDatasetId}`}><Button variant="secondary">Open generated preview</Button></Link> : undefined} />
+          <CardHeader
+            title="Data Preview"
+            subtitle="Read-only preview of the current medical-only dataset version"
+            action={preview ? <Badge tone={preview.kind === 'Processed' ? 'success' : 'neutral'}>{preview.kind} · {preview.versionLabel}</Badge> : undefined}
+          />
+          {!hasAccess ? (
+            <EmptyState title="Access required" description="Request access to preview rows from this dataset." />
+          ) : previewLoading ? (
+            <LoadingState label="Loading preview..." />
+          ) : previewError ? (
+            <EmptyState title="Preview unavailable" description={previewError} />
+          ) : preview && preview.rows.length ? (
+            <>
+              <div className="job-facts">
+                <div><span>Rows returned</span><strong>{formatNumber(preview.rows.length)}</strong></div>
+                <div><span>Total rows</span><strong>{formatNumber(preview.totalRows)}</strong></div>
+                <div><span>Columns</span><strong>{formatNumber(preview.totalColumns)}</strong></div>
+                <div><span>Verification</span><strong>{preview.verification?.passed === true ? 'Passed' : 'Pending'}</strong></div>
+              </div>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr>{preview.columns.map((column) => <th key={column}><code className="code">{column}</code></th>)}</tr></thead>
+                  <tbody>
+                    {preview.rows.map((row, index) => (
+                      <tr key={index}>{preview.columns.map((column) => <td key={column}>{row[column] == null || row[column] === '' ? '—' : String(row[column])}</td>)}</tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="field-hint">
+                {preview.truncated ? 'Showing the first 10 rows. ' : ''}Preview values come from the staged processed output, not the original upload.
+              </p>
+            </>
+          ) : (
+            <EmptyState title="No preview rows" description="This dataset version has no rows to display." />
+          )}
         </Card>
       ) : null}
 

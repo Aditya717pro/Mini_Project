@@ -147,7 +147,7 @@ export const Representativeness = () => {
         <>
           <div className="stats-grid">
             <StatCard label="Age coverage" value={dataset.ageRange} hint="Declared age range" icon={<Users size={20} />} tone="info" />
-            <StatCard label="Recorded locations" value={geographyCount} hint={dataset.geography.join(', ')} icon={<MapPin size={20} />} tone="success" />
+            <StatCard label="Recorded locations" value={geographyCount} hint="—" icon={<MapPin size={20} />} tone="success" />
             <StatCard label="Paediatric analysis" value={paediatricApplicable ? 'Applicable' : 'Not applicable'} hint={paediatricApplicable ? 'Paediatric bands available' : 'No paediatric groups recorded'} icon={<Baby size={20} />} tone={paediatricApplicable ? 'purple' : 'neutral'} />
             <StatCard label="Unavailable attributes" value={report.missingAttributes.length} hint="Explicitly reported, not inferred" icon={<AlertTriangle size={20} />} tone={report.missingAttributes.length > 0 ? 'warning' : 'success'} />
           </div>

@@ -79,6 +79,7 @@ def generate(client: TestClient, headers: dict[str, str], source_id: str, name: 
     payload = {
         "sourceDatasetId": source_id,
         "datasetName": name,
+        "generationStrategy": "DistributionBased",
         "selectedColumns": ["patient_id", "age", "cholesterol", "diagnosis"],
         "categoricalColumns": ["diagnosis"],
         "numericalColumns": ["age", "cholesterol"],
@@ -122,10 +123,10 @@ def test_comparison_workflow_uses_real_data(app: FastAPI, client: TestClient, db
     assert summary["sourceRows"] == 20
     assert summary["syntheticRows"] == 8
     assert summary["rowDifference"] == -12
-    assert summary["sourceColumns"] == 6
+    assert summary["sourceColumns"] == 3
     assert summary["syntheticColumns"] == 3
     assert summary["sharedColumns"] == 3
-    assert summary["onlySourceColumns"] == ["patient_id", "visit_date", "smoker"]
+    assert summary["onlySourceColumns"] == []
     assert summary["onlySyntheticColumns"] == []
     assert 0 <= summary["overallSimilarity"] <= 1
     assert 0 <= summary["numericSimilarity"] <= 1

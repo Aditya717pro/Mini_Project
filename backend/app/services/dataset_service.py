@@ -81,7 +81,9 @@ def to_summary(dataset: Dataset) -> DatasetSummary:
         domain=dataset.domain,
         access=dataset.access_classification,
         status=dataset.status,
+        isPublic=bool(getattr(dataset, "is_public", False)),
         owner=dataset.owner.full_name if dataset.owner else "Unknown",
+        ownerId=dataset.owner_id,
         ownerOrganisation=dataset.owner.organisation if dataset.owner else "",
         format=dataset.format,
         records=dataset.record_count,
@@ -192,7 +194,7 @@ def dataset_report_context(dataset_id: str) -> dict[str, Any]:
     return {"dataset_id": dataset_id}
 
 
-def has_approved_access(db: Session, dataset: Dataset, user: User) -> bool:
+def has_direct_dataset_access(db: Session, dataset: Dataset, user: User) -> bool:
     from app.models.access import AccessRequest
 
     if user.role == UserRole.ADMINISTRATOR or dataset.owner_id == user.id:
@@ -207,3 +209,21 @@ def has_approved_access(db: Session, dataset: Dataset, user: User) -> bool:
         )
     )
     return request is not None
+
+
+def public_download_available(dataset: Dataset) -> bool:
+    version = current_version(dataset)
+    return bool(
+        getattr(dataset, "is_public", False)
+        and dataset.status == DatasetStatus.AVAILABLE
+        and version is not None
+        and version.processed_file_path
+    )
+
+
+def has_approved_access(db: Session, dataset: Dataset, user: User) -> bool:
+    return has_direct_dataset_access(db, dataset, user) or public_download_available(dataset)
+
+
+def is_public_only_access(db: Session, dataset: Dataset, user: User) -> bool:
+    return not has_direct_dataset_access(db, dataset, user) and public_download_available(dataset)

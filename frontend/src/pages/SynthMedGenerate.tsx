@@ -10,6 +10,7 @@ import {
   Field,
   InfoRow,
   LoadingState,
+  OperationProgressModal,
   PageHeader,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
@@ -18,9 +19,9 @@ import {
   conditionLabel,
   formatDateTime,
   formatNumber,
+  modelSelectionLabel,
 } from '../lib/format';
 import type {
-  SynthMedColumnAnalysis,
   SynthMedCondition,
   SynthMedConditionSatisfaction,
   SynthMedConditionValidationRequest,
@@ -30,11 +31,11 @@ import type {
   SynthMedGenerationAnalysis,
   SynthMedGenerationJob,
   SynthMedGenerationStatus,
+  SynthMedGenerationStrategy,
+  SynthMedModelChoice,
   SynthMedModelName,
   SynthMedModelsResponse,
 } from '../types';
-
-type ColumnRole = 'Auto' | 'Numerical' | 'Categorical' | 'Identifier';
 
 interface ConditionDraft {
   column: string;
@@ -42,17 +43,10 @@ interface ConditionDraft {
   numRows: number;
 }
 
-const MODEL_OPTIONS: SynthMedModelName[] = ['CTGAN', 'TVAE', 'GaussianCopula'];
+const MODEL_OPTIONS: SynthMedModelChoice[] = ['AUTO', 'CTGAN', 'TVAE', 'GaussianCopula'];
+const STRICT_ENGINE_LABEL = 'Medical Numerical Perturbation';
 const TERMINAL_STATUSES: SynthMedGenerationStatus[] = ['Completed', 'Failed'];
-const JOB_STAGES: SynthMedGenerationStatus[] = [
-  'Queued',
-  'Preprocessing',
-  'Training',
-  'Generating',
-  'Validating',
-  'Evaluating',
-  'Completed',
-];
+const GENERATION_JOB_STORAGE_KEY = 'meddatahub.synthmed.activeJob';
 
 const jobTone = (
   status: SynthMedGenerationStatus,
@@ -62,19 +56,6 @@ const jobTone = (
   if (status === 'Training' || status === 'Generating') return 'purple';
   if (status === 'Queued') return 'neutral';
   return 'info';
-};
-
-const kindLabel = (column: SynthMedColumnAnalysis): string => {
-  if (column.constant) return 'Constant';
-  if (column.potentialIdentifier) return 'Identifier';
-  return column.kind.charAt(0).toUpperCase() + column.kind.slice(1);
-};
-
-const defaultRole = (column: SynthMedColumnAnalysis): ColumnRole => {
-  if (column.potentialIdentifier) return 'Identifier';
-  if (column.kind === 'numerical') return 'Numerical';
-  if (column.kind === 'categorical') return 'Categorical';
-  return 'Auto';
 };
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : 'Unexpected API error');
@@ -179,6 +160,9 @@ export const SynthMedGenerate = () => {
   const querySourceId = searchParams.get('sourceId') || '';
   const repositoryDatasetId = searchParams.get('datasetId') || '';
   const repositoryVersionId = searchParams.get('versionId') || '';
+  const queryStrategy = searchParams.get('strategy');
+  const initialStrategy: SynthMedGenerationStrategy =
+    queryStrategy === 'DistributionBased' ? 'DistributionBased' : 'StrictSourceAligned';
   const [sourceId, setSourceId] = useState(querySourceId);
   const [sourcePreparing, setSourcePreparing] = useState(Boolean(repositoryDatasetId));
   const [sourcePrepareError, setSourcePrepareError] = useState('');
@@ -194,20 +178,22 @@ export const SynthMedGenerate = () => {
   const [analysis, setAnalysis] = useState<SynthMedGenerationAnalysis | null>(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState('');
-  const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
-  const [roles, setRoles] = useState<Record<string, ColumnRole>>({});
   const [datasetName, setDatasetName] = useState('');
   const [seed, setSeed] = useState('');
   const [epochs, setEpochs] = useState('20');
   const [batchSize, setBatchSize] = useState('100');
   const [recordCount, setRecordCount] = useState('1000');
   const [preserveMissingness, setPreserveMissingness] = useState(true);
-  const [sourcePreservingMode, setSourcePreservingMode] = useState(false);
-  const [ageToleranceYears, setAgeToleranceYears] = useState('5');
+  const [generationStrategy, setGenerationStrategy] = useState<SynthMedGenerationStrategy>(initialStrategy);
+  const strategyLabel =
+    generationStrategy === 'StrictSourceAligned' ? 'Medical Numerical Perturbation' : 'Distribution-Based';
+  const sourcePreservingMode = generationStrategy === 'StrictSourceAligned';
   const [models, setModels] = useState<SynthMedModelsResponse | null>(null);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsError, setModelsError] = useState('');
-  const [model, setModel] = useState<SynthMedModelName>('CTGAN');
+  const [model, setModel] = useState<SynthMedModelChoice>('AUTO');
+  const effectiveModel: SynthMedModelName =
+    model === 'AUTO' ? analysis?.automaticModel ?? 'CTGAN' : model;
   const [columnInfo, setColumnInfo] = useState<SynthMedDatasetColumns | null>(null);
   const [columnInfoLoading, setColumnInfoLoading] = useState(false);
   const [columnInfoError, setColumnInfoError] = useState('');
@@ -223,6 +209,11 @@ export const SynthMedGenerate = () => {
   const [formError, setFormError] = useState('');
   const [starting, setStarting] = useState(false);
   const [job, setJob] = useState<SynthMedGenerationJob | null>(null);
+  const [pollError, setPollError] = useState('');
+  const [modalDismissed, setModalDismissed] = useState(false);
+  const [peakProgress, setPeakProgress] = useState(0);
+  const peakProgressRef = useRef(0);
+  const recoveredJobRef = useRef(false);
   const [conditionReport, setConditionReport] = useState<SynthMedEvaluationReport | null>(null);
   const [conditionReportLoading, setConditionReportLoading] = useState(false);
 
@@ -284,7 +275,6 @@ export const SynthMedGenerate = () => {
 
   useEffect(() => {
     let active = true;
-    setJob(null);
     setFormError('');
     if (!sourceId) {
       setAnalysis(null);
@@ -297,18 +287,12 @@ export const SynthMedGenerate = () => {
         if (!active) return;
         setAnalysis(result);
         setDatasetName(`${result.datasetName} synthetic cohort`);
-        setSelectedColumns(
-          result.columns
-            .filter((column) => !column.potentialIdentifier && !column.constant)
-            .map((column) => column.name),
-        );
-        setRoles(Object.fromEntries(result.columns.map((column) => [column.name, defaultRole(column)])));
-        setRecordCount(String(Math.min(1000, Math.max(1, result.totalRecords * 2))));
         setConditions([]);
         setConditionalEnabled(false);
         setValidated(null);
         setValidation(null);
         setValidationError('');
+        setModel('AUTO');
       })
       .catch((error: unknown) => {
         if (active) setAnalysisError(errorMessage(error));
@@ -322,6 +306,17 @@ export const SynthMedGenerate = () => {
   }, [sourceId, analyseSynthMedGeneration]);
 
   useEffect(() => {
+    if (!analysis) return;
+    setRecordCount(
+      String(
+        sourcePreservingMode
+          ? analysis.totalRecords
+          : Math.min(1000, Math.max(1, analysis.totalRecords * 2)),
+      ),
+    );
+  }, [analysis, sourcePreservingMode]);
+
+  useEffect(() => {
     if (!sourceId) {
       setColumnInfo(null);
       return;
@@ -329,7 +324,7 @@ export const SynthMedGenerate = () => {
     let active = true;
     setColumnInfoLoading(true);
     setColumnInfoError('');
-    void getSynthMedDatasetColumns(sourceId, model)
+    void getSynthMedDatasetColumns(sourceId, effectiveModel)
       .then((result) => {
         if (active) setColumnInfo(result);
       })
@@ -342,7 +337,7 @@ export const SynthMedGenerate = () => {
     return () => {
       active = false;
     };
-  }, [sourceId, model, getSynthMedDatasetColumns]);
+  }, [sourceId, effectiveModel, getSynthMedDatasetColumns]);
 
   useEffect(() => {
     const value = Number(recordCount);
@@ -355,15 +350,37 @@ export const SynthMedGenerate = () => {
   }, [andMode, recordCount]);
 
   useEffect(() => {
+    if (recoveredJobRef.current) return;
+    recoveredJobRef.current = true;
+    const storedJobId = sessionStorage.getItem(GENERATION_JOB_STORAGE_KEY);
+    if (!storedJobId) return;
+    void getSynthMedGenerationJob(storedJobId)
+      .then((storedJob) => {
+        setJob(storedJob);
+        const progress = Math.max(peakProgressRef.current, storedJob.progressPercent || 0);
+        peakProgressRef.current = progress;
+        setPeakProgress(progress);
+      })
+      .catch(() => sessionStorage.removeItem(GENERATION_JOB_STORAGE_KEY));
+  }, [getSynthMedGenerationJob]);
+
+  useEffect(() => {
     if (!job || TERMINAL_STATUSES.includes(job.status)) return;
     let cancelled = false;
     const timer = window.setInterval(() => {
       void getSynthMedGenerationJob(job.id)
         .then((updated) => {
-          if (!cancelled) setJob(updated);
+          if (cancelled) return;
+          const progress = Math.max(peakProgressRef.current, updated.progressPercent || 0);
+          if (progress !== peakProgressRef.current) {
+            peakProgressRef.current = progress;
+            setPeakProgress(progress);
+          }
+          setJob(updated);
+          setPollError('');
         })
-        .catch((error: unknown) => {
-          if (!cancelled) setFormError(errorMessage(error));
+        .catch(() => {
+          if (!cancelled) setPollError('Connection interrupted. Retrying against the same generation job.');
         });
     }, 2000);
     return () => {
@@ -375,12 +392,6 @@ export const SynthMedGenerate = () => {
   useEffect(() => {
     if (job?.status === 'Completed') void refreshSynthMed().catch(() => undefined);
   }, [job?.status, job?.id, refreshSynthMed]);
-
-  useEffect(() => {
-    if (job?.status === 'Completed' && job.generatedDatasetId) {
-      navigate(`/synthmed/generated/${job.generatedDatasetId}`, { replace: true });
-    }
-  }, [job?.status, job?.generatedDatasetId, navigate]);
 
   useEffect(() => {
     const satisfaction = asConditionSatisfaction(job?.conditionSatisfaction);
@@ -424,12 +435,14 @@ export const SynthMedGenerate = () => {
     getSynthMedGenerationJobConditions,
   ]);
 
+  const selectedColumns = useMemo(() => analysis?.approvedOutputColumns ?? [], [analysis]);
+
   const identifierColumns = useMemo(
     () =>
-      analysis?.columns
-        .filter((column) => column.potentialIdentifier || roles[column.name] === 'Identifier')
-        .map((column) => column.name) ?? [],
-    [analysis, roles],
+      Array.from(
+        new Set([...(analysis?.potentialIdentifierColumns ?? []), ...(analysis?.excludedColumnNames ?? [])]),
+      ),
+    [analysis],
   );
 
   const includedColumns = useMemo(
@@ -437,18 +450,29 @@ export const SynthMedGenerate = () => {
     [selectedColumns, identifierColumns],
   );
 
-  const categoricalColumns = useMemo(
-    () => includedColumns.filter((column) => roles[column] === 'Categorical'),
-    [includedColumns, roles],
-  );
+  const categoricalColumns = useMemo(() => {
+    const categorical = new Set([
+      ...(columnInfo?.categoricalColumns ?? []),
+      ...(columnInfo?.booleanColumns ?? []),
+      ...(columnInfo?.eligibleColumns ?? [])
+        .filter((column) => column.sdtype === 'categorical' || column.sdtype === 'boolean')
+        .map((column) => column.name),
+    ]);
+    return includedColumns.filter((column) => categorical.has(column));
+  }, [columnInfo, includedColumns]);
 
-  const numericalColumns = useMemo(
-    () => includedColumns.filter((column) => roles[column] === 'Numerical'),
-    [includedColumns, roles],
-  );
+  const numericalColumns = useMemo(() => {
+    const numerical = new Set([
+      ...(columnInfo?.numericalColumns ?? []),
+      ...(columnInfo?.eligibleColumns ?? [])
+        .filter((column) => column.sdtype === 'numerical')
+        .map((column) => column.name),
+    ]);
+    return includedColumns.filter((column) => numerical.has(column));
+  }, [columnInfo, includedColumns]);
 
-  const capability = models?.models.find((item) => item.model === model) ?? null;
-  const modelOptions = models?.models.map((item) => item.model) ?? MODEL_OPTIONS;
+  const capability = models?.models.find((item) => item.model === effectiveModel) ?? null;
+  const modelOptions = MODEL_OPTIONS;
 
   const eligibleColumns = useMemo(
     () => (columnInfo?.eligibleColumns ?? []).filter((column) => includedColumns.includes(column.name)),
@@ -500,7 +524,8 @@ export const SynthMedGenerate = () => {
     () =>
       JSON.stringify({
         sourceId,
-        model,
+        model: effectiveModel,
+        generationStrategy,
         recordValue,
         includedColumns,
         identifierColumns,
@@ -508,12 +533,12 @@ export const SynthMedGenerate = () => {
         numericalColumns,
         preserveMissingness,
         sourcePreservingMode,
-        ageToleranceYears,
         conditionPayload,
       }),
     [
       sourceId,
-      model,
+      effectiveModel,
+      generationStrategy,
       recordValue,
       includedColumns,
       identifierColumns,
@@ -521,7 +546,6 @@ export const SynthMedGenerate = () => {
       numericalColumns,
       preserveMissingness,
       sourcePreservingMode,
-      ageToleranceYears,
       conditionPayload,
     ],
   );
@@ -529,40 +553,25 @@ export const SynthMedGenerate = () => {
   const validationStale = conditionalEnabled && validated?.signature !== signature;
   const displayedSatisfaction = conditionReport ? asConditionSatisfaction(conditionReport.report) : null;
 
-  const buildValidationPayload = (): SynthMedConditionValidationRequest => ({
+  const buildValidationPayload = (
+    strategy: SynthMedGenerationStrategy,
+  ): SynthMedConditionValidationRequest => ({
     sourceDatasetId: analysis?.sourceDatasetId ?? sourceId,
-    model,
+    model: effectiveModel,
+    generationStrategy: strategy,
     conditions: conditionPayload,
     recordCount: recordValue,
     selectedColumns: includedColumns,
     identifierColumns,
-    primaryKey: identifierColumns[0] ?? null,
+    primaryKey: null,
     categoricalColumns,
     numericalColumns,
     preserveMissingness,
+    approvedOutputColumns: includedColumns,
+    enforceStrictSchema: true,
     sourcePreservingMode,
-    ageToleranceYears: Number(ageToleranceYears),
+    ageToleranceYears: 0,
   });
-
-  const toggleColumn = (column: SynthMedColumnAnalysis) => {
-    if (column.potentialIdentifier) return;
-    setSelectedColumns((previous) =>
-      previous.includes(column.name) ? previous.filter((name) => name !== column.name) : [...previous, column.name],
-    );
-    setValidated(null);
-  };
-
-  const changeRole = (columnName: string, role: ColumnRole) => {
-    setRoles((previous) => ({ ...previous, [columnName]: role }));
-    setSelectedColumns((previous) =>
-      role === 'Identifier'
-        ? previous.filter((name) => name !== columnName)
-        : previous.includes(columnName)
-          ? previous
-          : [...previous, columnName],
-    );
-    setValidated(null);
-  };
 
   const toggleConditional = (enabled: boolean) => {
     setConditionalEnabled(enabled);
@@ -615,7 +624,7 @@ export const SynthMedGenerate = () => {
     }
     setValidationBusy(true);
     try {
-      const result = await validateSynthMedConditions(buildValidationPayload());
+      const result = await validateSynthMedConditions(buildValidationPayload(generationStrategy));
       setValidation(result);
       if (result.valid) setValidated({ signature, result });
     } catch (error) {
@@ -625,15 +634,16 @@ export const SynthMedGenerate = () => {
     }
   };
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async (event?: FormEvent) => {
+    event?.preventDefault();
     if (!analysis) return;
+    if (starting || (job && !TERMINAL_STATUSES.includes(job.status))) return;
     const epochsValue = Number(epochs);
     const batchValue = Number(batchSize);
     const seedValue = seed.trim() ? Number(seed) : null;
 
     if (includedColumns.length === 0) {
-      setFormError('Select at least one non-identifier column to train the model.');
+      setFormError('No medical columns were approved for generation.');
       return;
     }
     if (!Number.isInteger(epochsValue) || epochsValue < 1 || epochsValue > 10000) {
@@ -652,11 +662,6 @@ export const SynthMedGenerate = () => {
       setFormError('Seed must be a whole number or blank for a random seed.');
       return;
     }
-    const ageToleranceValue = Number(ageToleranceYears);
-    if (sourcePreservingMode && (!Number.isInteger(ageToleranceValue) || ageToleranceValue < 0 || ageToleranceValue > 120)) {
-      setFormError('Age tolerance must be a whole number between 0 and 120 years.');
-      return;
-    }
     if (conditionalEnabled) {
       if (conditions.length === 0) {
         setFormError('Conditional generation requires at least one condition.');
@@ -669,7 +674,7 @@ export const SynthMedGenerate = () => {
         setFormError(`Remove conditions on ineligible or unselected columns: ${ineligible.join(', ')}.`);
         return;
       }
-      if (cohortMismatch) {
+      if (cohortMismatch && !sourcePreservingMode) {
         setFormError(`Cohort numRows must sum to ${recordValue} (currently ${cohortSum}).`);
         return;
       }
@@ -686,22 +691,30 @@ export const SynthMedGenerate = () => {
         sourceDatasetId: analysis.sourceDatasetId,
         datasetName: datasetName.trim() || `${analysis.datasetName} synthetic`,
         model,
+        generationStrategy,
         generationMode: conditionalEnabled ? 'Conditional' : 'Unconditional',
         conditions: conditionalEnabled ? conditionPayload : [],
         selectedColumns: includedColumns,
         categoricalColumns,
         numericalColumns,
         identifierColumns,
-        primaryKey: identifierColumns[0] ?? null,
+        primaryKey: null,
         seed: seedValue,
         epochs: epochsValue,
         batchSize: batchValue,
         recordCount: recordValue,
         preserveMissingness,
+        approvedOutputColumns: includedColumns,
+        enforceStrictSchema: true,
         sourcePreservingMode,
-        ageToleranceYears: ageToleranceValue,
+        ageToleranceYears: 0,
       });
       setJob(created);
+      setPollError('');
+      setModalDismissed(false);
+      peakProgressRef.current = 0;
+      setPeakProgress(0);
+      sessionStorage.setItem(GENERATION_JOB_STORAGE_KEY, created.id);
       await refreshSynthMed().catch(() => undefined);
     } catch (error) {
       setFormError(errorMessage(error));
@@ -715,7 +728,7 @@ export const SynthMedGenerate = () => {
       <PageHeader
         eyebrow="Synthetic data"
         title="Generate Synthetic Data"
-        description="Train a real SDV CTGAN, TVAE or GaussianCopula model on an authorised source dataset, optionally with exact-value conditions, then review the reports before release."
+        description="Generate source-aligned rows with Medical Numerical Perturbation by default, or switch to Distribution-Based generation for CTGAN, TVAE and Gaussian Copula."
         actions={
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
             {selectedSource ? (
@@ -742,9 +755,9 @@ export const SynthMedGenerate = () => {
         }
       />
 
-              <Alert tone="info" title="Real SDV training on CPU">
-                The selected model, capabilities and conditional sampling API are read from the backend. Training runs as an
-                authenticated background job; the page polls genuine job states instead of showing simulated progress.
+              <Alert tone="info" title="Automatic generation">
+                The server profiles the medical-only schema, selects CTGAN, TVAE or Gaussian Copula, trains on CPU and
+                records the actual model used. Advanced model and condition settings are optional.
               </Alert>
 
               <form className="upload-layout" onSubmit={(event) => void submit(event)}>
@@ -818,116 +831,60 @@ export const SynthMedGenerate = () => {
                           </Alert>
                         ) : null}
 
-                        <div className="column-grid">
-                          {analysis.columns.map((column) => {
-                            const excluded = column.potentialIdentifier || column.constant;
-                            const checked = selectedColumns.includes(column.name) && !excluded;
-                            return (
-                              <div className={`column-option ${checked ? 'selected' : ''}`} key={column.name}>
-                                <div className="column-option-head">
-                                  <label>
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      disabled={excluded}
-                                      onChange={() => toggleColumn(column)}
-                                    />
-                                    <strong>{column.name}</strong>
-                                  </label>
-                                  <Badge tone={column.potentialIdentifier ? 'warning' : column.constant ? 'neutral' : 'info'}>
-                                    {kindLabel(column)}
-                                  </Badge>
-                                </div>
-                                <div className="column-option-meta">
-                                  <span>{formatNumber(column.uniqueCount)} unique</span>
-                                  <span>{column.missingPercentage}% missing</span>
-                                </div>
-                                {column.quasiIdentifier && !column.potentialIdentifier ? (
-                                  <span className="column-note">Possible quasi-identifier</span>
-                                ) : null}
-                                {column.potentialIdentifier ? (
-                                  <span className="column-note">Excluded and never reproduced</span>
-                                ) : null}
-                                {!excluded ? (
-                                  <select
-                                    className="input input-sm"
-                                    aria-label={`Role for ${column.name}`}
-                                    value={roles[column.name] ?? 'Auto'}
-                                    onChange={(event) => changeRole(column.name, event.target.value as ColumnRole)}
-                                  >
-                                    <option value="Auto">Auto</option>
-                                    <option value="Numerical">Numerical</option>
-                                    <option value="Categorical">Categorical</option>
-                                    <option value="Identifier">Treat as identifier</option>
-                                  </select>
-                                ) : null}
-                              </div>
-                            );
-                          })}
+                        <h3 className="section-title">Automatic medical-only selection</h3>
+                        <div className="profile-summary">
+                          <div>
+                            <span>Medical columns retained</span>
+                            <strong>
+                              {formatNumber(analysis.medicalFilter?.columnsRetained ?? analysis.approvedOutputColumns.length)}
+                            </strong>
+                          </div>
+                          <div>
+                            <span>Non-medical columns excluded</span>
+                            <strong>
+                              {formatNumber(analysis.medicalFilter?.columnsExcluded ?? analysis.excludedColumnNames.length)}
+                            </strong>
+                          </div>
                         </div>
+                        <div className="chip-grid">
+                          {selectedColumns.map((column) => (
+                            <span className="chip" key={column}>{column}</span>
+                          ))}
+                        </div>
+                        <p className="field-hint">
+                          Identifiers, dates, location, institution and administrative fields are excluded before generation.
+                        </p>
                       </>
                     ) : null}
                   </Card>
 
                   <Card>
                     <CardHeader
-                      title="2. Select a synthesis model"
-                      subtitle="Model capabilities come from the installed SDV runtime."
-                      action={<Badge tone="purple">SDV {models?.sdvVersion ?? '—'}</Badge>}
+                      title="2. Generate synthetic data"
+                      subtitle="One click profiles, generates, validates and saves the complete requested cohort."
+                      action={<Badge tone="purple">{sourcePreservingMode ? 'Strict' : 'Automatic'}</Badge>}
                     />
-                    {modelsLoading ? <LoadingState label="Loading model capabilities…" /> : null}
-                    {modelsError ? <Alert tone="danger" title="Capabilities unavailable">{modelsError}</Alert> : null}
-                    <Field
-                      label="Model"
-                      htmlFor="synthmed-generation-model"
-                      required
-                      hint="Every listed model supports unconditional sampling and exact equality conditions."
-                    >
-                      <select
-                        id="synthmed-generation-model"
-                        className="input"
-                        value={model}
-                        onChange={(event) => {
-                          setModel(event.target.value as SynthMedModelName);
-                          setValidated(null);
-                        }}
-                      >
-                        {modelOptions.map((name) => (
-                          <option key={name} value={name}>
-                            {name}{models?.models.find((item) => item.model === name)?.sdvClass ? ` · ${models.models.find((item) => item.model === name)?.sdvClass}` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    {capability ? (
-                      <>
-                        <div className="chip-grid">
-                          <Badge tone="info">{capability.samplingApi}</Badge>
-                          <Badge tone="purple">{capability.samplingStrategy}</Badge>
-                          <Badge tone={capability.conditionalSampling ? 'success' : 'neutral'}>
-                            {capability.conditionalSampling ? 'Conditional sampling' : 'No conditional sampling'}
-                          </Badge>
-                          <Badge tone={capability.exactEquality ? 'success' : 'neutral'}>
-                            {capability.exactEquality ? 'Exact equality' : 'No exact equality'}
-                          </Badge>
-                          <Badge tone={capability.rangeOperators ? 'info' : 'neutral'}>
-                            {capability.rangeOperators ? 'Range operators' : 'Equality only'}
-                          </Badge>
-                          <Badge tone={capability.implemented === false ? 'danger' : 'success'}>
-                            {capability.implemented === false ? 'Not implemented' : 'Implemented'}
-                          </Badge>
-                        </div>
-                        <ul className="checklist">
-                          {capability.notes.map((note, index) => (
-                            <li key={index}><Cpu size={14} />{note}</li>
-                          ))}
-                        </ul>
-                      </>
+                    <div className="profile-summary" data-testid="generate-automatic-summary">
+                      <div>
+                        <span>Generation engine</span>
+                        <strong>
+                          {sourcePreservingMode
+                            ? STRICT_ENGINE_LABEL
+                            : analysis?.automaticModel ?? 'Analysing…'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>Strategy</span>
+                        <strong>{strategyLabel}</strong>
+                      </div>
+                      <div>
+                        <span>{sourcePreservingMode ? 'Output rows' : 'Requested records'}</span>
+                        <strong>{formatNumber(Number(recordCount) || 0)}</strong>
+                      </div>
+                    </div>
+                    {analysis?.automaticModelReason && !sourcePreservingMode ? (
+                      <p className="muted small">{analysis.automaticModelReason}</p>
                     ) : null}
-                  </Card>
-
-                  <Card>
-                    <CardHeader title="3. Configure generation" subtitle={`Training settings and conditions for ${model}.`} />
                     <div className="review-grid">
                       <Field label="Generated dataset name" htmlFor="synthmed-generation-name" required>
                         <input
@@ -938,6 +895,130 @@ export const SynthMedGenerate = () => {
                           placeholder="Fictional synthetic cohort"
                         />
                       </Field>
+                      <Field
+                        label={sourcePreservingMode ? 'Source rows (one output per row)' : 'Synthetic records'}
+                        htmlFor="synthmed-generation-records"
+                        required
+                      >
+                        <input
+                          id="synthmed-generation-records"
+                          className="input"
+                          type="number"
+                          min={1}
+                          max={1000000}
+                          value={recordCount}
+                          disabled={sourcePreservingMode}
+                          onChange={(event) => setRecordCount(event.target.value)}
+                        />
+                      </Field>
+                    </div>
+                    <div className="button-row">
+                      <Button
+                        type="submit"
+                        data-testid="generate-primary-action"
+                        disabled={
+                          !analysis ||
+                          !analysis.generationReady ||
+                          starting ||
+                          Boolean(job && !TERMINAL_STATUSES.includes(job.status))
+                        }
+                        icon={<Wand2 size={16} />}
+                      >
+                        {starting ? 'Starting generation…' : 'Generate Synthetic Data'}
+                      </Button>
+                      <Link to="/synthmed/generated">
+                        <Button type="button" variant="secondary">View generated datasets</Button>
+                      </Link>
+                    </div>
+                  </Card>
+
+                  <details className="compact-details" data-testid="generate-advanced-settings">
+                    <summary>Advanced settings (optional)</summary>
+                    <div>
+                  {sourcePreservingMode ? (
+                    <Card>
+                      <CardHeader
+                        title="3. Strict generation engine"
+                        subtitle="No SDV synthesis model is used."
+                        action={<Badge tone="purple">Row-aligned</Badge>}
+                      />
+                      <p className="field-hint">
+                        Each output row is aligned to one source row. Age, gender, diagnosis, disease level and
+                        protected fields are copied exactly; approved numerical measurements are perturbed within
+                        ±5 and validated before the artifact is saved.
+                      </p>
+                    </Card>
+                  ) : (
+                    <Card>
+                      <CardHeader
+                        title="3. Select a synthesis model"
+                        subtitle="Model capabilities come from the installed SDV runtime."
+                        action={<Badge tone="purple">SDV {models?.sdvVersion ?? '—'}</Badge>}
+                      />
+                      {modelsLoading ? <LoadingState label="Loading model capabilities…" /> : null}
+                      {modelsError ? <Alert tone="danger" title="Capabilities unavailable">{modelsError}</Alert> : null}
+                      <Field
+                        label="Model"
+                        htmlFor="synthmed-generation-model"
+                        required
+                        hint="Automatic is recommended; the server chooses and records the actual model."
+                      >
+                        <select
+                          id="synthmed-generation-model"
+                          className="input"
+                          value={model}
+                          onChange={(event) => {
+                            setModel(event.target.value as SynthMedModelChoice);
+                            setValidated(null);
+                          }}
+                        >
+                          {modelOptions.map((name) => (
+                            <option key={name} value={name}>
+                              {name === 'AUTO'
+                                ? 'Automatic (server selects CTGAN, TVAE or Gaussian Copula)'
+                                : `${name}${models?.models.find((item) => item.model === name)?.sdvClass ? ` · ${models.models.find((item) => item.model === name)?.sdvClass}` : ''}`}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      {capability ? (
+                        <>
+                          <div className="chip-grid">
+                            <Badge tone="info">{capability.samplingApi}</Badge>
+                            <Badge tone="purple">{capability.samplingStrategy}</Badge>
+                            <Badge tone={capability.conditionalSampling ? 'success' : 'neutral'}>
+                              {capability.conditionalSampling ? 'Conditional sampling' : 'No conditional sampling'}
+                            </Badge>
+                            <Badge tone={capability.exactEquality ? 'success' : 'neutral'}>
+                              {capability.exactEquality ? 'Exact equality' : 'No exact equality'}
+                            </Badge>
+                            <Badge tone={capability.rangeOperators ? 'info' : 'neutral'}>
+                              {capability.rangeOperators ? 'Range operators' : 'Equality only'}
+                            </Badge>
+                            <Badge tone={capability.implemented === false ? 'danger' : 'success'}>
+                              {capability.implemented === false ? 'Not implemented' : 'Implemented'}
+                            </Badge>
+                          </div>
+                          <ul className="checklist">
+                            {capability.notes.map((note, index) => (
+                              <li key={index}><Cpu size={14} />{note}</li>
+                            ))}
+                          </ul>
+                        </>
+                      ) : null}
+                    </Card>
+                  )}
+
+                  <Card>
+                    <CardHeader
+                      title="4. Fine-tune generation"
+                      subtitle={
+                        sourcePreservingMode
+                          ? `Settings for ${STRICT_ENGINE_LABEL}.`
+                          : `Training settings and conditions for ${effectiveModel}.`
+                      }
+                    />
+                    <div className="review-grid">
                       <Field
                         label="Seed"
                         htmlFor="synthmed-generation-seed"
@@ -952,49 +1033,43 @@ export const SynthMedGenerate = () => {
                           placeholder="e.g. 42"
                         />
                       </Field>
-                      <Field
-                        label="Epochs"
-                        htmlFor="synthmed-generation-epochs"
-                        hint="CTGAN and TVAE use epochs; GaussianCopula ignores them."
-                      >
-                        <input
-                          id="synthmed-generation-epochs"
-                          className="input"
-                          type="number"
-                          min={1}
-                          max={10000}
-                          value={epochs}
-                          onChange={(event) => setEpochs(event.target.value)}
-                        />
-                      </Field>
-                      <Field
-                        label="Batch size"
-                        htmlFor="synthmed-generation-batch"
-                        hint="CTGAN and TVAE require a multiple of 10 between 20 and 10000."
-                      >
-                        <input
-                          id="synthmed-generation-batch"
-                          className="input"
-                          type="number"
-                          min={20}
-                          max={10000}
-                          step={10}
-                          value={batchSize}
-                          onChange={(event) => setBatchSize(event.target.value)}
-                        />
-                      </Field>
-                      <Field label="Synthetic records" htmlFor="synthmed-generation-records" required>
-                        <input
-                          id="synthmed-generation-records"
-                          className="input"
-                          type="number"
-                          min={1}
-                          max={1000000}
-                          value={recordCount}
-                          onChange={(event) => setRecordCount(event.target.value)}
-                        />
-                      </Field>
-                      <div className="field">
+                      {sourcePreservingMode ? null : (
+                        <>
+                          <Field
+                            label="Epochs"
+                            htmlFor="synthmed-generation-epochs"
+                            hint="CTGAN and TVAE use epochs; GaussianCopula ignores them."
+                          >
+                            <input
+                              id="synthmed-generation-epochs"
+                              className="input"
+                              type="number"
+                              min={1}
+                              max={10000}
+                              value={epochs}
+                              onChange={(event) => setEpochs(event.target.value)}
+                            />
+                          </Field>
+                          <Field
+                            label="Batch size"
+                            htmlFor="synthmed-generation-batch"
+                            hint="CTGAN and TVAE require a multiple of 10 between 20 and 10000."
+                          >
+                            <input
+                              id="synthmed-generation-batch"
+                              className="input"
+                              type="number"
+                              min={20}
+                              max={10000}
+                              step={10}
+                              value={batchSize}
+                              onChange={(event) => setBatchSize(event.target.value)}
+                            />
+                          </Field>
+                        </>
+                      )}
+                       <div className="field">
+
                         <span className="field-label">Missing values</span>
                         <label className="check-row">
                           <input
@@ -1002,40 +1077,34 @@ export const SynthMedGenerate = () => {
                             checked={preserveMissingness}
                             onChange={(event) => setPreserveMissingness(event.target.checked)}
                           />
-                          Preserve missingness for SDV handling
+                          Preserve missing values
                         </label>
                         <div className="field-hint">Missing values are never replaced with zero or a medical default.</div>
                       </div>
                       <div className="field">
-                        <span className="field-label">Source-preserving mode</span>
-                        <label className="check-row">
-                          <input
-                            type="checkbox"
-                            checked={sourcePreservingMode}
-                            onChange={(event) => setSourcePreservingMode(event.target.checked)}
-                          />
-                          Preserve every source row in source order
-                        </label>
-                        <div className="field-hint">
-                          Strict mode aligns each output row to its source row and validates record-level values.
-                        </div>
-                        {sourcePreservingMode ? (
-                          <Field
-                            label="Age tolerance (years)"
-                            htmlFor="synthmed-generation-age-tolerance"
-                            hint="Generated ages must stay within this range of the aligned source row."
+                        <Field
+                          label="Generation mode"
+                          htmlFor="synthmed-generation-strategy"
+                          hint="Source-aligned generation uses Medical Numerical Perturbation by default. Select Distribution-Based for CTGAN, TVAE or Gaussian Copula."
+                        >
+                          <select
+                            id="synthmed-generation-strategy"
+                            className="input"
+                            value={generationStrategy}
+                            onChange={(event) => {
+                              setGenerationStrategy(event.target.value as SynthMedGenerationStrategy);
+                              setValidated(null);
+                            }}
                           >
-                            <input
-                              id="synthmed-generation-age-tolerance"
-                              className="input"
-                              type="number"
-                              min={0}
-                              max={120}
-                              value={ageToleranceYears}
-                              onChange={(event) => setAgeToleranceYears(event.target.value)}
-                            />
-                          </Field>
-                        ) : null}
+                            <option value="StrictSourceAligned">Source-Aligned Generation (Medical Numerical Perturbation, default)</option>
+                            <option value="DistributionBased">Distribution-Based Synthetic Generation (CTGAN / TVAE / Gaussian Copula)</option>
+                          </select>
+                        </Field>
+                        <div className="field-hint">
+                          {sourcePreservingMode
+                            ? 'One output row per eligible source row in original order; age and protected values are exact, and approved numerical measurements stay within ±5.'
+                            : 'SDV learns the source distribution and samples new records; strict one-to-one alignment is disabled.'}
+                        </div>
                       </div>
                     </div>
 
@@ -1074,7 +1143,7 @@ export const SynthMedGenerate = () => {
                         {columnInfoError ? <Alert tone="danger" title="Condition columns unavailable">{columnInfoError}</Alert> : null}
                         {!columnInfoLoading && eligibleColumns.length === 0 ? (
                           <Alert tone="warning" title="No eligible columns">
-                            Select modelable, non-identifier columns first. Identifier and constant columns cannot be conditioned on.
+                            No approved medical columns are eligible for exact-value conditions.
                           </Alert>
                         ) : null}
 
@@ -1206,49 +1275,110 @@ export const SynthMedGenerate = () => {
                       </>
                     ) : null}
 
-                    {formError ? <Alert tone="danger" title="Generation not started">{formError}</Alert> : null}
-                    <div className="button-row">
-                      <Button
-                        type="submit"
-                        disabled={!analysis || !analysis.generationReady || starting}
-                        icon={<Wand2 size={16} />}
-                      >
-                        {starting ? 'Starting job…' : `Start ${model} generation`}
-                      </Button>
-                      <Link to="/synthmed/generated">
-                        <Button type="button" variant="secondary">View generated datasets</Button>
-                      </Link>
-                    </div>
                   </Card>
+                    </div>
+                  </details>
 
+                  {formError ? <Alert tone="danger" title="Generation not started">{formError}</Alert> : null}
+                  <OperationProgressModal
+                    open={Boolean(job) && !modalDismissed}
+                    testId="synthmed-progress-modal"
+                    variant={
+                      job?.status === 'Completed'
+                        ? 'success'
+                        : job?.status === 'Failed'
+                          ? 'error'
+                          : 'running'
+                    }
+                    title={
+                      job?.status === 'Completed'
+                        ? 'Synthetic data generated successfully!'
+                        : job?.status === 'Failed'
+                          ? 'Generation could not be completed'
+                          : 'Generating synthetic data'
+                    }
+                    subtitle={
+                      job?.status === 'Completed'
+                        ? 'Your synthetic dataset is ready.'
+                        : job?.status === 'Failed'
+                          ? 'The source dataset and previous outputs were retained.'
+                          : 'Please wait while we generate your synthetic dataset...'
+                    }
+                    percent={
+                      job?.status === 'Completed'
+                        ? 100
+                        : Math.max(peakProgress, job?.progressPercent ?? 0)
+                    }
+                    stage={job?.progressOperation || job?.status || 'Starting generation'}
+                    detail={
+                      job
+                        ? `${job.modelName} · ${formatNumber(job.generatedRecordCount || job.requestedRecordCount)} records · job ${job.id}`
+                        : 'The generation job is being created.'
+                    }
+                    notice={pollError}
+                    error={job?.status === 'Failed' ? job.error || 'The generation job failed.' : undefined}
+                    onClose={() => {
+                      sessionStorage.removeItem(GENERATION_JOB_STORAGE_KEY);
+                      setModalDismissed(true);
+                    }}
+                    dismissible={!job || TERMINAL_STATUSES.includes(job.status)}
+                    footer={
+                      job?.status === 'Completed' ? (
+                        <>
+                          <Button onClick={() => {
+                            sessionStorage.removeItem(GENERATION_JOB_STORAGE_KEY);
+                            setModalDismissed(true);
+                            navigate(`/synthmed/generated/${encodeURIComponent(job.generatedDatasetId)}`, {
+                              replace: true,
+                            });
+                          }}>
+                            View generated dataset
+                          </Button>
+                          <Button variant="ghost" onClick={() => {
+                            sessionStorage.removeItem(GENERATION_JOB_STORAGE_KEY);
+                            setModalDismissed(true);
+                          }}>
+                            Close
+                          </Button>
+                        </>
+                      ) : job?.status === 'Failed' ? (
+                        <>
+                          <Button onClick={() => {
+                            sessionStorage.removeItem(GENERATION_JOB_STORAGE_KEY);
+                            setJob(null);
+                            setModalDismissed(false);
+                            setPollError('');
+                            void submit();
+                          }}>
+                            Retry generation
+                          </Button>
+                          <Button variant="ghost" onClick={() => {
+                            sessionStorage.removeItem(GENERATION_JOB_STORAGE_KEY);
+                            setModalDismissed(true);
+                            navigate('/synthmed/generated');
+                          }}>
+                            View generated datasets
+                          </Button>
+                        </>
+                      ) : (
+                        <span className="muted small">Keep this window open until validation finishes.</span>
+                      )
+                    }
+                  />
                   {job ? (
                     <>
                       <Card>
                         <CardHeader
-                          title="4. Generation job"
+                          title="5. Generation job"
                           subtitle={`${job.modelName} · ${job.generationMode} · ${formatNumber(job.requestedRecordCount)} requested records`}
                           action={<Badge tone={jobTone(job.status)}>{job.status}</Badge>}
                         />
-                        <div className="pipeline-steps compact-steps">
-                          {JOB_STAGES.map((stage) => {
-                            const currentIndex = JOB_STAGES.indexOf(job.status === 'Failed' ? 'Completed' : job.status);
-                            const stageIndex = JOB_STAGES.indexOf(stage);
-                            const done = job.status === 'Completed' || stageIndex < currentIndex;
-                            const active = job.status !== 'Completed' && stageIndex === currentIndex;
-                            return (
-                              <li key={stage}>
-                                <span>{done ? <CheckCircle2 size={14} /> : stageIndex + 1}</span>
-                                <div>
-                                  <strong>{stage}</strong>
-                                  <p>{active ? 'Currently running on the server' : done ? 'Finished' : 'Waiting'}</p>
-                                </div>
-                              </li>
-                            );
-                          })}
-                        </div>
                         <div className="info-list">
                           <InfoRow label="Job ID"><code className="code small">{job.id}</code></InfoRow>
                           <InfoRow label="Model">{job.selectedModel} · {job.modelName}</InfoRow>
+                          {modelSelectionLabel(job.modelSelection) ? (
+                            <InfoRow label="Selection">{modelSelectionLabel(job.modelSelection)}</InfoRow>
+                          ) : null}
                           <InfoRow label="Mode">{job.generationMode}</InfoRow>
                           <InfoRow label="Requested conditions">{formatNumber(job.conditions.length)}</InfoRow>
                           <InfoRow label="Requested records">{formatNumber(job.requestedRecordCount)}</InfoRow>

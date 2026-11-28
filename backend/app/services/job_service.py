@@ -43,7 +43,7 @@ def claim_job(
     values: dict[str, object] = {
         "status": next_status,
         "current_stage": stage,
-        "progress": progress,
+        "progress": max(int(job.progress or 0), int(progress)),
         "error_message": None,
     }
     if started:
@@ -56,6 +56,27 @@ def claim_job(
     return True
 
 
+def set_job_progress(db: Session, job: ETLJob, *, stage: str, progress: int) -> None:
+    job.current_stage = stage
+    job.progress = max(int(job.progress or 0), int(progress))
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+
+def retry_job(db: Session, job: ETLJob) -> ETLJob:
+    if job.status != JobStatus.FAILED:
+        raise conflict("Only failed ETL jobs can be retried")
+    job.status = JobStatus.APPROVED
+    job.current_stage = "extract"
+    job.error_message = None
+    job.completed_at = None
+    log_job(db, job, "retry", "Retry requested; the original upload and existing repository record are retained.")
+    db.commit()
+    db.refresh(job)
+    return job
+
+
 def fail_job(db: Session, job: ETLJob, error: Exception, *, message: str | None = None) -> None:
     db.rollback()
     failed = db.get(ETLJob, job.id)
@@ -63,7 +84,6 @@ def fail_job(db: Session, job: ETLJob, error: Exception, *, message: str | None 
         return
     failed.status = JobStatus.FAILED
     failed.current_stage = "failed"
-    failed.progress = 100
     failed.error_message = str(error)[:2000]
     failed.completed_at = datetime.now(UTC)
     failed_dataset = failed.dataset

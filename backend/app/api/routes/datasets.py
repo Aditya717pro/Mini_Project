@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 from typing import Annotated
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import FileResponse
+import pandas as pd
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_app_settings, require_roles
 from app.core.config import Settings
 from app.db.session import get_db
+from app.etl.extract import json_value
 from app.models.dataset import Dataset
 from app.models.enums import AccessClassification, DatasetStatus, UserRole
 from app.models.user import User
@@ -17,12 +19,14 @@ from app.schemas.dataset import (
     DatasetDetailResponse,
     DatasetLineageResponse,
     DatasetMetadataInput,
+    DatasetPreviewResponse,
     DatasetSummary,
     DatasetVersionCompareInput,
     DatasetVersionCompareResponse,
     DatasetVersionCreateInput,
     DatasetVersionHistoryResponse,
     DatasetVersionItemResponse,
+    DatasetVisibilityInput,
     UploadResponse,
 )
 from app.services import dataset_version_service
@@ -34,7 +38,9 @@ from app.services.dataset_service import (
     current_version,
     get_dataset,
     has_approved_access,
+    is_public_only_access,
     list_datasets,
+    public_download_available,
     to_detail,
     to_summary,
 )
@@ -42,6 +48,7 @@ from app.services.dataset_service import (
     reject_dataset as reject_service,
 )
 from app.services.generated_ingestion_service import ingest_generated_dataset
+from app.services.medical_column_service import read_medical_frame, serialize_filtered_frame
 from app.services.storage_service import StorageService
 from app.services.upload_service import create_upload
 
@@ -270,7 +277,23 @@ def download_dataset_version(
         request=request,
     )
     db.commit()
-    return FileResponse(path=path, media_type=media_type, filename=filename)
+    file_format = str(getattr(dataset.format, "value", dataset.format)).upper()
+    if version.processed_file_path:
+        content = path.read_bytes()
+        media = media_type
+    else:
+        try:
+            frame = read_medical_frame(path, file_format)
+        except (ValueError, OSError) as error:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+        content, media = serialize_filtered_frame(frame, file_format)
+    safe_name = f"medical-only-{filename}"
+    quoted = quote(safe_name, safe="")
+    return Response(
+        content=content,
+        media_type=media,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quoted}"},
+    )
 
 
 @router.post("/{dataset_id}/approve", response_model=DatasetSummary)
@@ -317,6 +340,97 @@ def reject_dataset_endpoint(
     return to_summary(dataset)
 
 
+@router.patch("/{dataset_id}/visibility", response_model=DatasetSummary)
+def update_dataset_visibility(
+    dataset_id: str,
+    payload: DatasetVisibilityInput,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+) -> DatasetSummary:
+    dataset = get_dataset(db, dataset_id)
+    if user.role != UserRole.ADMINISTRATOR and dataset.owner_id != user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot change this dataset's visibility")
+    if payload.is_public and dataset.status != DatasetStatus.AVAILABLE:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only available datasets can be made public",
+        )
+    dataset.is_public = payload.is_public
+    log_audit(
+        db,
+        action="dataset.visibility_changed",
+        resource_type="dataset",
+        resource_id=dataset.id,
+        actor_id=user.id,
+        details={"isPublic": payload.is_public},
+        request=request,
+    )
+    db.commit()
+    db.refresh(dataset)
+    return to_summary(dataset)
+
+
+@router.get("/{dataset_id}/preview", response_model=DatasetPreviewResponse)
+def preview_dataset_endpoint(
+    dataset_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+) -> DatasetPreviewResponse:
+    dataset = get_dataset(db, dataset_id)
+    if not has_approved_access(db, dataset, user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have access to preview this dataset. Please request access.",
+        )
+    version = current_version(dataset)
+    if version is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dataset has no versions")
+    public_only = is_public_only_access(db, dataset, user)
+    if public_only and not public_download_available(dataset):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Public preview is available only for sanitised processed datasets.",
+        )
+    processed = bool(version.processed_file_path) or public_only
+    file_path = version.processed_file_path if processed else version.raw_file_path
+    try:
+        path = StorageService(settings).resolve(file_path, kind="processed" if processed else "raw")
+    except (ValueError, FileNotFoundError) as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dataset file not found on disk") from error
+    try:
+        if processed:
+            frame = pd.read_csv(path, dtype=str, keep_default_na=False)
+        else:
+            file_format = str(getattr(dataset.format, "value", dataset.format)).upper()
+            frame = read_medical_frame(path, file_format)
+    except (ValueError, OSError, pd.errors.ParserError) as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    columns = [str(column) for column in frame.columns]
+    rows = [
+        {column: json_value(row[column]) for column in columns}
+        for _, row in frame.head(limit).iterrows()
+    ]
+    log = version.transformation_log_json or {}
+    quality = log.get("etl_quality_report") or {}
+    verification = log.get("verification") or quality.get("loadVerification") or {}
+    return DatasetPreviewResponse(
+        datasetId=dataset.id,
+        versionId=version.id,
+        versionLabel=version.version_label,
+        kind="Processed" if processed else "Original",
+        columns=columns,
+        rows=rows,
+        totalRows=len(frame),
+        totalColumns=len(columns),
+        truncated=len(frame) > len(rows),
+        etlQualityReport=quality,
+        verification=verification,
+    )
+
+
 @router.get("/{dataset_id}/download")
 def download_dataset_endpoint(
     dataset_id: str,
@@ -333,9 +447,15 @@ def download_dataset_endpoint(
     version = current_version(dataset)
     if not version:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dataset has no versions")
+    public_only = is_public_only_access(db, dataset, user)
+    if public_only and not public_download_available(dataset):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Public downloads are available only for sanitised processed datasets.",
+        )
 
-    file_path = version.processed_file_path or version.raw_file_path
-    kind = "processed" if version.processed_file_path else "raw"
+    file_path = version.processed_file_path or (None if public_only else version.raw_file_path)
+    kind = "processed" if file_path == version.processed_file_path else "raw"
     try:
         path = StorageService(settings).resolve(file_path, kind=kind)
     except (ValueError, FileNotFoundError) as error:
@@ -357,9 +477,23 @@ def download_dataset_endpoint(
     )
     db.commit()
 
-    media_type = "text/csv" if dataset.format.value == "CSV" else "application/octet-stream"
-    filename = f"{dataset.title.replace(' ', '_')}_{version.version_label}.{dataset.format.value.lower()}"
-    return FileResponse(path=path, media_type=media_type, filename=filename)
+    file_format = "CSV" if kind == "processed" else str(getattr(dataset.format, "value", dataset.format)).upper()
+    if kind == "processed":
+        content = path.read_bytes()
+        media = "text/csv"
+    else:
+        try:
+            frame = read_medical_frame(path, file_format)
+        except (ValueError, OSError) as error:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+        content, media = serialize_filtered_frame(frame, file_format)
+    filename = f"medical-only-{dataset.title.replace(' ', '_')}_{version.version_label}.{file_format.lower()}"
+    quoted = quote(filename, safe="")
+    return Response(
+        content=content,
+        media_type=media,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quoted}"},
+    )
 
 
 @router.post("/", response_model=UploadResponse, status_code=status.HTTP_201_CREATED)

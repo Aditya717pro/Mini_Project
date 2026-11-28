@@ -207,6 +207,7 @@ def test_condition_validation_api_endpoint(client: TestClient, db_session: Sessi
     payload = {
         "sourceDatasetId": source_id,
         "model": "TVAE",
+        "generationStrategy": "DistributionBased",
         "recordCount": 4,
         "conditions": [{"column": "diagnosis", "operator": "eq", "value": "stable", "numRows": 4}],
         "selectedColumns": SELECTED,
@@ -228,11 +229,33 @@ def test_condition_validation_api_endpoint(client: TestClient, db_session: Sessi
     assert any("patient identifier" in error for error in invalid.json()["errors"])
 
 
+def test_condition_validation_api_defaults_to_medical_perturbation(client: TestClient, db_session: Session) -> None:
+    source_id, headers, _ = _source(client, db_session, "conditions-strict-default@example.test")
+    payload = {
+        "sourceDatasetId": source_id,
+        "model": "AUTO",
+        "recordCount": 4,
+        "conditions": [{"column": "diagnosis", "operator": "eq", "value": "stable", "numRows": 4}],
+        "selectedColumns": SELECTED,
+        "identifierColumns": ["patient_id"],
+        "primaryKey": "patient_id",
+    }
+    response = client.post(f"{API}/generation/validate-conditions", headers=headers, json=payload)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["model"] == "MedicalNumericalPerturbation"
+    assert body["capabilities"]["samplingStrategy"] == "row_by_row_medical_numerical_perturbation"
+    assert body["modelSelection"]["selectedModel"] == "MedicalNumericalPerturbation"
+    assert body["modelSelection"]["mode"] == "Deterministic"
+
+
 def _start_payload(source_id: str, model: str = "CTGAN", conditions: list[dict] | None = None) -> dict:
     return {
         "sourceDatasetId": source_id,
         "datasetName": f"{model} generation",
         "model": model,
+        "generationStrategy": "DistributionBased",
         "generationMode": "Conditional" if conditions else "Unconditional",
         "conditions": conditions or [],
         "selectedColumns": SELECTED,

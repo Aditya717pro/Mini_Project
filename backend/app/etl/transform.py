@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
 import pandas as pd
 
+from app.etl.duplicate_service import detect_exact_duplicates
 from app.etl.extract import AMBIGUOUS_DATE_PATTERN, is_missing
 
 COMMON_SCHEMA: dict[str, dict[str, Any]] = {
@@ -16,6 +18,7 @@ COMMON_SCHEMA: dict[str, dict[str, Any]] = {
     "age_years": {"aliases": ["age_years", "age", "ageyrs", "age_year"], "dtype": "numeric"},
     "weight_kg": {"aliases": ["weight_kg", "weight", "wt_kg", "wt"], "dtype": "numeric"},
     "height_cm": {"aliases": ["height_cm", "height", "ht_cm", "ht"], "dtype": "numeric"},
+    "bmi": {"aliases": ["bmi", "body_mass_index"], "dtype": "numeric"},
     "sex_at_birth": {
         "aliases": ["sex_at_birth", "sex", "gender", "sex_at_delivery"],
         "dtype": "category",
@@ -60,6 +63,7 @@ REVIEW_RANGES: dict[str, tuple[float, float]] = {
     "weight_kg": (1, 300),
     "height_cm": (30, 250),
     "gestational_age_weeks": (0, 45),
+    "bmi": (10, 60),
 }
 
 INVALID_RANGES: dict[str, tuple[float, float]] = {
@@ -67,6 +71,7 @@ INVALID_RANGES: dict[str, tuple[float, float]] = {
     "weight_kg": (0, 500),
     "height_cm": (0, 300),
     "gestational_age_weeks": (0, 50),
+    "bmi": (5, 100),
 }
 
 DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d")
@@ -77,13 +82,19 @@ class TransformResult:
     dataframe: pd.DataFrame
     logs: list[dict[str, Any]] = field(default_factory=list)
     missing_counts: dict[str, int] = field(default_factory=dict)
+    column_missing_counts: dict[str, int] = field(default_factory=dict)
     duplicate_count: int = 0
+    duplicates_removed: int = 0
     invalid_counts: dict[str, int] = field(default_factory=dict)
     error_counts: dict[str, int] = field(default_factory=dict)
     warning_counts: dict[str, int] = field(default_factory=dict)
     review_count: int = 0
     mapped_columns: list[str] = field(default_factory=list)
     row_issues: list[dict[str, Any]] = field(default_factory=list)
+    deduplication_report: dict[str, Any] = field(default_factory=dict)
+    normalization_summary: list[dict[str, Any]] = field(default_factory=list)
+    derived_checks: list[dict[str, Any]] = field(default_factory=list)
+    validation_summary: dict[str, Any] = field(default_factory=dict)
 
 
 def normalize_column_name(name: str) -> str:
@@ -96,6 +107,10 @@ def normalize_column_name(name: str) -> str:
 
 def _tokens(name: str) -> set[str]:
     return {token for token in normalize_column_name(name).split("_") if len(token) > 2}
+
+
+def _all_tokens(name: str) -> set[str]:
+    return {token for token in normalize_column_name(name).split("_") if token}
 
 
 def suggest_mappings(columns: list[str]) -> list[dict[str, Any]]:
@@ -153,58 +168,158 @@ def parse_unambiguous_date(value: Any) -> str | None:
     return None
 
 
-def _convert_units(series: pd.Series, source: str, target: str) -> tuple[pd.Series, str | None, str | None]:
-    tokens = _tokens(source)
-    numeric = pd.to_numeric(series.map(lambda value: str(value).replace(",", "")), errors="coerce")
+def _safe_number(value: Any) -> float | None:
+    if is_missing(value):
+        return None
+    text = str(value).strip().replace(",", "")
+    try:
+        number = float(text)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
+
+
+def _strip_scalar(value: Any) -> Any:
+    return value.strip() if isinstance(value, str) else value
+
+
+def _unit_factor(source: str, target: str) -> tuple[float, str | None, str | None]:
+    tokens = _all_tokens(source)
     if target == "age_years" and tokens & {"month", "months", "mo"}:
-        return numeric / 12, "Converted age from months to years (unit stated in the source column name)", None
+        return 1 / 12, "Converted age from months to years (unit stated in the source column name)", None
     if target == "weight_kg" and tokens & {"lb", "lbs", "pound", "pounds"}:
-        return numeric * 0.45359237, "Converted weight from pounds to kilograms (unit stated in the source name)", None
-    if target == "height_cm" and tokens & {"meter", "meters", "metre", "metres"}:
-        return numeric * 100, "Converted height from metres to centimetres (unit stated in the source name)", None
+        return 0.45359237, "Converted weight from pounds to kilograms (unit stated in the source name)", None
+    if target in {"height_cm"} and tokens & {"meter", "meters", "metre", "metres", "m"}:
+        return 100, "Converted height from metres to centimetres (unit stated in the source name)", None
+    if target == "height_cm" and tokens & {"in", "inch", "inches"}:
+        return 2.54, "Converted height from inches to centimetres (unit stated in the source name)", None
     if target == "gestational_age_weeks" and tokens & {"day", "days"}:
-        return numeric / 7, "Converted gestational age from days to weeks (unit stated in the source name)", None
-    if COMMON_SCHEMA.get(target, {}).get("dtype") == "numeric" and target in REVIEW_RANGES:
-        return series, None, "No unit was stated in the source column name; no unit conversion was applied"
-    return series, None, None
+        return 1 / 7, "Converted gestational age from days to weeks (unit stated in the source name)", None
+    if COMMON_SCHEMA.get(target, {}).get("dtype") == "numeric":
+        return 1, None, "No unit was stated in the source column name; no unit conversion was applied"
+    return 1, None, None
 
 
-def _normalise_categories(series: pd.Series, target: str) -> tuple[pd.Series, str | None]:
-    rules = CATEGORY_RULES.get(target)
-    if not rules:
-        return series, None
-    converted = series.map(lambda value: rules.get(str(value).strip().lower(), value))
-    return converted, f"Normalised known {target} category values; unknown values were left unchanged"
-
-
-def _validate_target(series: pd.Series, target: str) -> tuple[pd.Series, pd.Series, pd.Series]:
+def _normalize_series(series: pd.Series, source: str, target: str) -> tuple[pd.Series, list[dict[str, str]]]:
     dtype = COMMON_SCHEMA.get(target, {}).get("dtype", "string")
-    missing = series.map(is_missing)
-    errors = pd.Series(False, index=series.index)
-    warnings = pd.Series(False, index=series.index)
-    converted = series.copy()
+    notes: list[dict[str, str]] = []
+    factor = 1
 
     if dtype == "numeric":
-        numeric = pd.to_numeric(series.map(lambda value: str(value).replace(",", "")), errors="coerce")
-        errors = numeric.isna() & ~missing
-        converted = pd.Series([None if is_missing(value) else value for value in numeric], index=series.index)
+        factor, conversion_note, unit_warning = _unit_factor(source, target)
+        if conversion_note:
+            notes.append({"action": "unit_conversion", "level": "INFO", "detail": conversion_note})
+        if unit_warning:
+            notes.append({"action": "unit_not_stated", "level": "WARN", "detail": unit_warning})
+
+    values: list[Any] = []
+    for value in series:
+        if is_missing(value):
+            values.append(None)
+            continue
+        if dtype == "numeric":
+            number = _safe_number(value)
+            if number is None:
+                values.append(_strip_scalar(value))
+                continue
+            converted = number * factor
+            rounded = round(converted, 10)
+            values.append(int(rounded) if float(rounded).is_integer() else rounded)
+        elif dtype == "date":
+            parsed = parse_unambiguous_date(value)
+            values.append(parsed if parsed is not None else _strip_scalar(value))
+        else:
+            values.append(_strip_scalar(value))
+
+    if dtype == "date":
+        notes.append(
+            {
+                "action": "date_standardisation",
+                "level": "INFO",
+                "detail": (
+                    "Only ISO and year-first dates were standardised; "
+                    "ambiguous values were preserved and flagged."
+                ),
+            }
+        )
+    rules = CATEGORY_RULES.get(target)
+    if rules:
+        values = [rules.get(str(value).strip().lower(), value) if value is not None else None for value in values]
+        notes.append(
+            {
+                "action": "category_normalisation",
+                "level": "INFO",
+                "detail": f"Known {target} category representations were canonicalised; unknown values were preserved.",
+            }
+        )
+    if dtype not in COMMON_SCHEMA:
+        notes.append(
+            {
+                "action": "unpublished_target",
+                "level": "WARN",
+                "detail": f"No published validation rule exists for target '{target}'; values were only trimmed.",
+            }
+        )
+    return pd.Series(values, index=series.index, dtype=object), notes
+
+
+def _representation_warnings(series: pd.Series) -> pd.Series:
+    groups: dict[str, set[str]] = {}
+    keys: dict[Any, str] = {}
+    for index, value in series.items():
+        if is_missing(value):
+            continue
+        key = " ".join(str(value).split()).casefold()
+        keys[index] = key
+        groups.setdefault(key, set()).add(str(value).strip())
+    warnings = pd.Series(False, index=series.index)
+    for index, key in keys.items():
+        warnings.at[index] = len(groups[key]) > 1
+    return warnings
+
+
+def _validate_values(series: pd.Series, target: str) -> tuple[pd.Series, pd.Series]:
+    dtype = COMMON_SCHEMA.get(target, {}).get("dtype", "string")
+    errors = pd.Series(False, index=series.index)
+    warnings = pd.Series(False, index=series.index)
+
+    if dtype == "numeric":
+        numbers: dict[Any, float | None] = {}
+        for index, value in series.items():
+            numbers[index] = None if is_missing(value) else _safe_number(value)
+        errors = pd.Series(
+            [not is_missing(value) and numbers[index] is None for index, value in series.items()],
+            index=series.index,
+        )
         if target in REVIEW_RANGES:
             lower, upper = REVIEW_RANGES[target]
             hard_lower, hard_upper = INVALID_RANGES.get(target, (lower, upper))
-            warnings = ((numeric < lower) | (numeric > upper)) & ~errors & ~missing
-            errors = errors | (((numeric <= hard_lower) | (numeric >= hard_upper)) & ~missing)
-            warnings = warnings & ~errors
+            for index, number in numbers.items():
+                if number is None:
+                    continue
+                if number <= hard_lower or number >= hard_upper:
+                    errors.at[index] = True
+                elif number < lower or number > upper:
+                    warnings.at[index] = True
     elif dtype == "date":
-        parsed = series.map(lambda value: None if is_missing(value) else parse_unambiguous_date(value))
-        ambiguous = series.map(lambda value: bool(AMBIGUOUS_DATE_PATTERN.fullmatch(str(value).strip())))
-        errors = parsed.isna() & ~missing & ~ambiguous
-        warnings = ambiguous & ~missing
-        converted = pd.Series(parsed, index=series.index)
+        for index, value in series.items():
+            if is_missing(value):
+                continue
+            if AMBIGUOUS_DATE_PATTERN.fullmatch(str(value).strip()):
+                warnings.at[index] = True
+            elif parse_unambiguous_date(value) is None:
+                errors.at[index] = True
     elif dtype == "category" and target in CATEGORY_RULES:
         allowed = set(CATEGORY_RULES[target].values())
-        warnings = ~series.map(lambda value: str(value) in allowed) & ~missing
+        for index, value in series.items():
+            if not is_missing(value) and str(value) not in allowed:
+                warnings.at[index] = True
+    elif dtype in {"string", "category"}:
+        warnings = _representation_warnings(series)
 
-    return converted, errors.fillna(False), warnings.fillna(False)
+    return errors.fillna(False).astype(bool), warnings.fillna(False).astype(bool)
 
 
 def _log(result: TransformResult, action: str, field: str, detail: str, level: str = "INFO") -> None:
@@ -213,45 +328,113 @@ def _log(result: TransformResult, action: str, field: str, detail: str, level: s
     )
 
 
+def _normalized_dedup_value(value: Any) -> Any:
+    return normalize_duplicate_value(value)
+
+
+def normalize_duplicate_value(value: Any) -> Any:
+    from app.etl.duplicate_service import normalize_duplicate_value as normalize
+
+    return normalize(value)
+
+
+def detect_and_remove_exact_duplicates(
+    dataframe: pd.DataFrame, retained_columns: list[str]
+) -> dict[str, Any]:
+    from app.etl.duplicate_service import remove_exact_duplicates as remove
+
+    return remove(dataframe, retained_columns)
+
+
+def _derived_measurement_checks(
+    frame: pd.DataFrame,
+    approved_mapping: dict[str, str | None],
+) -> tuple[list[dict[str, Any]], set[Any]]:
+    sources: dict[str, str] = {}
+    for source, target in approved_mapping.items():
+        if target and str(target) in {"weight_kg", "height_cm", "bmi"} and str(source) in frame.columns:
+            sources[str(target)] = str(source)
+    bmi_column = sources.get("bmi") or next(
+        (str(column) for column in frame.columns if "bmi" in normalize_column_name(column)), None
+    )
+    if "weight_kg" not in sources or "height_cm" not in sources or bmi_column is None:
+        return (
+            [
+                {
+                    "check": "bmi_consistency",
+                    "status": "not_assessable",
+                    "reason": "A recorded BMI column and mapped weight/height columns are required.",
+                    "mismatches": 0,
+                }
+            ],
+            set(),
+        )
+
+    weight_factor, _, _ = _unit_factor(sources["weight_kg"], "weight_kg")
+    height_factor, _, _ = _unit_factor(sources["height_cm"], "height_cm")
+    mismatches: set[Any] = set()
+    for index, row in frame.iterrows():
+        weight = _safe_number(row[sources["weight_kg"]])
+        height = _safe_number(row[sources["height_cm"]])
+        recorded = _safe_number(row[bmi_column])
+        if weight is None or height is None or recorded is None:
+            continue
+        height_metres = height * height_factor / 100
+        if height_metres <= 0:
+            continue
+        expected = weight * weight_factor / (height_metres**2)
+        if abs(expected - recorded) > 0.5:
+            mismatches.add(index)
+    units = f"weight factor {weight_factor:g}, height factor {height_factor:g}; height converted to metres"
+    return (
+        [
+            {
+                "check": "bmi_consistency",
+                "status": "assessed",
+                "reason": f"Derived from mapped weight and height using {units}.",
+                "mismatches": len(mismatches),
+                "columns": [sources["weight_kg"], sources["height_cm"], bmi_column],
+            }
+        ],
+        mismatches,
+    )
+
+
 def transform_dataset(
     dataframe: pd.DataFrame,
     approved_mapping: dict[str, str | None],
     *,
     mapping_notes: dict[str, str] | None = None,
+    medical_filter: dict[str, Any] | None = None,
 ) -> TransformResult:
-    result = TransformResult(dataframe=dataframe.copy())
+    result = TransformResult(dataframe=dataframe.copy().reset_index(drop=True))
     notes = mapping_notes or {}
-    original_columns: list[str] = []
+    frame = result.dataframe.copy()
+    original_rows = pd.Series(range(1, len(frame) + 1), index=frame.index)
+    original_columns = [str(column) for column in frame.columns]
+    validation_flags: list[list[str]] = [[] for _ in range(len(frame))]
+    row_issues: list[dict[str, Any]] = []
+    used_targets: set[str] = set()
+    mapped_sources: set[str] = set()
 
-    for index, column in enumerate(dataframe.columns):
-        original_name = f"original__{index}__{normalize_column_name(str(column))}"
-        result.dataframe[original_name] = dataframe[column]
-        original_columns.append(original_name)
-    result.dataframe = result.dataframe.drop(columns=list(dataframe.columns))
     _log(
         result,
         "preserve_originals",
         "",
-        f"Preserved {len(original_columns)} original columns without modification.",
+        f"Preserved {len(original_columns)} approved medical columns and their original order.",
     )
-
-    duplicate_mask = dataframe.duplicated(keep="first")
-    result.duplicate_count = int(duplicate_mask.sum())
-    result.dataframe["_source_row_number"] = range(1, len(dataframe) + 1)
-    result.dataframe["_duplicate_record"] = duplicate_mask.to_numpy()
-    _log(
-        result,
-        "duplicate_detection",
-        "",
-        f"Flagged {result.duplicate_count} duplicate record(s). No rows were removed.",
-    )
-
-    validation_flags: list[list[str]] = [[] for _ in range(len(dataframe))]
-    used_targets: set[str] = set()
+    if medical_filter:
+        _log(
+            result,
+            "medical_filter",
+            "",
+            f"Retained {medical_filter.get('columnsRetained', len(original_columns))} medical column(s); "
+            f"excluded {medical_filter.get('columnsExcluded', 0)} non-medical or identifying column(s).",
+        )
 
     for source, target in approved_mapping.items():
         source_name = str(source)
-        if not target or source_name not in dataframe.columns:
+        if not target or source_name not in frame.columns:
             _log(
                 result,
                 "mapping_skipped",
@@ -271,79 +454,179 @@ def transform_dataset(
             )
             continue
         used_targets.add(schema_target)
+        mapped_sources.add(source_name)
 
-        series = dataframe[source_name].copy()
+        series = frame[source_name].copy()
         result.missing_counts[schema_target] = int(series.map(is_missing).sum())
-        converted, conversion_note, unit_warning = _convert_units(series, source_name, schema_target)
-        if conversion_note:
-            _log(result, "unit_conversion", source_name, conversion_note)
-        if unit_warning:
-            _log(result, "unit_not_stated", source_name, unit_warning, level="WARN")
+        converted, normalization_notes = _normalize_series(series, source_name, schema_target)
+        frame[source_name] = converted
+        for note in normalization_notes:
+            _log(result, note["action"], source_name, note["detail"], note["level"])
+        result.normalization_summary.append(
+            {
+                "sourceColumn": source_name,
+                "targetColumn": schema_target,
+                "notes": normalization_notes,
+                "valuesChanged": int((converted.astype(str) != series.astype(str)).sum()),
+            }
+        )
 
-        if COMMON_SCHEMA.get(schema_target, {}).get("dtype") == "date":
-            _log(
-                result,
-                "date_standardisation",
-                source_name,
-                "Only ISO and year-first dates are standardised; ambiguous values are left unchanged and flagged.",
-            )
-        converted, category_note = _normalise_categories(converted, schema_target)
-        if category_note:
-            _log(result, "category_normalisation", source_name, category_note)
-
-        converted, errors, warnings = _validate_target(converted, schema_target)
+        errors, warnings = _validate_values(converted, schema_target)
         result.error_counts[schema_target] = int(errors.sum())
         result.invalid_counts[schema_target] = int(errors.sum())
         result.warning_counts[schema_target] = int(warnings.sum())
 
-        for position, (is_error, is_warning) in enumerate(zip(errors, warnings, strict=True)):
-            if is_error:
+        for index in frame.index:
+            position = int(index)
+            if bool(errors.at[index]):
                 validation_flags[position].append(f"{schema_target}:error")
-            if is_warning:
+                row_issues.append(
+                    {
+                        "originalRow": int(original_rows.at[index]),
+                        "row": int(original_rows.at[index]),
+                        "source": source_name,
+                        "target": schema_target,
+                        "severity": "error",
+                        "code": "invalid_value",
+                        "message": (
+                            f"Invalid value for {schema_target}; "
+                            "the approved medical value was preserved and flagged."
+                        ),
+                    }
+                )
+            if bool(warnings.at[index]):
                 validation_flags[position].append(f"{schema_target}:review")
-
-        for position, (is_error, is_warning) in enumerate(zip(errors, warnings, strict=True)):
-            severity = "error" if is_error else "warning" if is_warning else None
-            if severity is None:
-                continue
-            original = dataframe[source_name].iloc[position]
-            result.row_issues.append(
-                {
-                    "row": position + 1,
-                    "source": source_name,
-                    "target": schema_target,
-                    "severity": severity,
-                    "code": "invalid_value" if is_error else "review_value",
-                    "original": str(original),
-                    "converted": str(converted.iloc[position]),
-                    "message": (
-                        f"Invalid value for {schema_target}; original value preserved and flagged."
-                        if is_error
-                        else f"Value for {schema_target} requires manual review; no automatic correction was made."
-                    ),
-                }
-            )
-
-        mapped_target = f"mapped_{schema_target}" if schema_target in dataframe.columns else schema_target
-        result.dataframe[mapped_target] = converted
-        result.mapped_columns.append(mapped_target)
+                row_issues.append(
+                    {
+                        "originalRow": int(original_rows.at[index]),
+                        "row": int(original_rows.at[index]),
+                        "source": source_name,
+                        "target": schema_target,
+                        "severity": "warning",
+                        "code": "review_value",
+                        "message": f"Value for {schema_target} requires review; no automatic correction was made.",
+                    }
+                )
+        result.mapped_columns.append(source_name)
         _log(
             result,
             "common_schema_mapping",
             source_name,
-            f"Mapped to '{mapped_target}' with {result.missing_counts[schema_target]} missing value(s); "
-            f"{result.error_counts[schema_target]} error(s) and {result.warning_counts[schema_target]} warning(s).",
+            f"Validated as '{schema_target}' with {result.missing_counts[schema_target]} missing value(s); "
+            f"{result.error_counts[schema_target]} error(s) and {result.warning_counts[schema_target]} warning(s). "
+            "The original column name and approved values were preserved.",
         )
 
+    for column in frame.columns:
+        if str(column) in mapped_sources:
+            continue
+        warnings = _representation_warnings(frame[column])
+        for index in frame.index[warnings]:
+            position = int(index)
+            flag = "representation:inconsistent"
+            if flag not in validation_flags[position]:
+                validation_flags[position].append(flag)
+            row_issues.append(
+                {
+                    "originalRow": int(original_rows.at[index]),
+                    "row": int(original_rows.at[index]),
+                    "source": str(column),
+                    "target": "",
+                    "severity": "warning",
+                    "code": "inconsistent_representation",
+                    "message": "Equivalent text representations were detected; values were preserved.",
+                }
+            )
+
+    derived_checks, derived_mismatches = _derived_measurement_checks(frame, approved_mapping)
+    result.derived_checks = derived_checks
+    for check in derived_checks:
+        _log(
+            result,
+            "derived_measurement_check",
+            "",
+            f"{check['check']}: {check['status']} ({check['mismatches']} mismatch(es)).",
+            "WARN" if check["status"] == "not_assessable" else "INFO",
+        )
+    for index in derived_mismatches:
+        validation_flags[int(index)].append("derived_measurement:mismatch")
+        row_issues.append(
+            {
+                "originalRow": int(original_rows.at[index]),
+                "row": int(original_rows.at[index]),
+                "source": "derived_measurement",
+                "target": "bmi",
+                "severity": "warning",
+                "code": "derived_measurement_mismatch",
+                "message": "Recorded BMI disagrees with mapped weight/height; values were preserved and flagged.",
+            }
+        )
+
+    retained_columns = [str(column) for column in frame.columns]
+    detection = detect_exact_duplicates(frame, retained_columns)
+    duplicate_mask = detection["duplicateMask"]
+    deduped = frame.loc[~duplicate_mask].copy().reset_index(drop=True)
+    kept_original_rows = [int(original_rows.at[index]) for index in frame.index[~duplicate_mask]]
+    new_row_by_original = {original: position + 1 for position, original in enumerate(kept_original_rows)}
+
+    result.dataframe = deduped
+    result.duplicate_count = int(detection["duplicateCount"])
+    result.duplicates_removed = int(detection["duplicateCount"])
+    result.deduplication_report = {
+        "columnsCompared": detection["columnsCompared"],
+        "columnCount": len(detection["columnsCompared"]),
+        "duplicateCount": result.duplicate_count,
+        "duplicatesRemoved": result.duplicates_removed,
+        "rowsBeforeDedup": len(frame),
+        "rowsAfterDedup": len(deduped),
+        "duplicateSourceRows": detection["duplicateSourceRows"],
+        "keptSourceRows": detection["keptSourceRows"],
+        "policy": "Exact match across every retained medical column; first occurrence kept; original order preserved.",
+        "normalization": (
+            "Values were type-normalised and safe category representations canonicalised before comparison. "
+            "Missing tokens, numeric formatting, boolean tokens, dates and whitespace were compared consistently."
+        ),
+    }
+    result.row_issues = [
+        {**issue, "row": new_row_by_original[issue["originalRow"]]}
+        for issue in row_issues
+        if issue["originalRow"] in new_row_by_original
+    ]
     result.review_count = len(result.row_issues)
-    result.dataframe["_validation_flags"] = pd.Series(
-        [";".join(flags) for flags in validation_flags], index=dataframe.index
+    result.column_missing_counts = {
+        str(column): int(deduped[column].map(is_missing).sum()) for column in deduped.columns
+    }
+    result.validation_summary = {
+        "rowsWithFindings": len({issue["row"] for issue in result.row_issues}),
+        "errorFindings": sum(1 for issue in result.row_issues if issue["severity"] == "error"),
+        "warningFindings": sum(1 for issue in result.row_issues if issue["severity"] == "warning"),
+        "errorsByColumn": result.error_counts,
+        "warningsByColumn": result.warning_counts,
+        "missingByColumn": result.column_missing_counts,
+        "derivedChecks": derived_checks,
+        "preservedValues": True,
+    }
+
+    _log(
+        result,
+        "duplicate_detection",
+        "",
+        f"Compared {len(retained_columns)} retained medical column(s) after type normalisation and validation; "
+        f"found {result.duplicate_count} exact duplicate record(s).",
+    )
+    _log(
+        result,
+        "duplicate_removal",
+        "",
+        f"Removed {result.duplicates_removed} exact duplicate record(s); "
+        "kept the first occurrence and original row order.",
+        "WARN" if result.duplicates_removed else "INFO",
     )
     _log(
         result,
         "validation_summary",
         "",
-        f"Recorded {result.review_count} row-level finding(s). No values were imputed or rows removed; "
-        "source values remain in original__ columns.",
+        f"Recorded {result.review_count} row-level finding(s) after deduplication. No invalid value was changed, "
+        "imputed or discarded, and no excluded column was exposed.",
     )
     return result

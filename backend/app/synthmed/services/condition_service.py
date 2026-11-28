@@ -43,6 +43,21 @@ MODEL_LABELS = {
     "TVAE": "SDV TVAESynthesizer",
     "GaussianCopula": "SDV GaussianCopulaSynthesizer",
 }
+AUTO_MODEL = "AUTO"
+AUTO_MODEL_ALIASES = {"auto", "automatic", "automaticselection", "automaticallyselected"}
+MODEL_FALLBACK_ORDER = {
+    "CTGAN": ("TVAE", "GaussianCopula"),
+    "TVAE": ("CTGAN", "GaussianCopula"),
+    "GaussianCopula": ("CTGAN", "TVAE"),
+}
+AUTO_THRESHOLDS = {
+    "minimumRowsForDeepLearning": 20,
+    "minimumColumnsForDeepLearning": 3,
+    "minimumCategoricalVariety": 2,
+    "highMissingPercentage": 25.0,
+    "rareCategoryShare": 0.34,
+    "dominantCategoryShare": 0.85,
+}
 
 
 @dataclass(frozen=True)
@@ -140,6 +155,154 @@ def normalize_model(value: Any) -> str | None:
     if raw in CAPABILITIES:
         return raw
     return MODEL_ALIASES.get(raw.lower())
+
+
+def is_automatic_model(value: Any) -> bool:
+    if value is None:
+        return False
+    key = str(value).strip().lower().replace("_", "").replace("-", "").replace(" ", "")
+    return key in AUTO_MODEL_ALIASES
+
+
+def resolve_model_request(value: Any) -> str | None:
+    if is_automatic_model(value):
+        return AUTO_MODEL
+    return normalize_model(value)
+
+
+def automatic_candidates(model: str) -> tuple[str, ...]:
+    return (model, *MODEL_FALLBACK_ORDER.get(model, ("CTGAN", "TVAE", "GaussianCopula")))
+
+
+def select_automatic_model(prepared: dict[str, Any], config: dict[str, Any] | None = None) -> dict[str, Any]:
+    config = dict(config or {})
+    frame = prepared["frame"]
+    columns = [str(column) for column in frame.columns]
+    rows = int(len(frame))
+    analysis = prepared.get("analysis") or analyse_dataframe(frame)
+    column_stats = {
+        str(item["name"]): item
+        for item in analysis.get("columns", [])
+        if str(item["name"]) in columns
+    }
+    metadata_columns = (
+        (((prepared.get("metadataDict") or {}).get("tables") or {}).get(TABLE_NAME) or {}).get("columns") or {}
+    )
+    numerical: set[str] = set()
+    categorical: set[str] = set()
+    for column in columns:
+        metadata_sdtype = str((metadata_columns.get(column) or {}).get("sdtype") or "")
+        analysis_kind = str(column_stats.get(column, {}).get("kind") or "")
+        if metadata_sdtype == "numerical" or analysis_kind == "numerical":
+            numerical.add(column)
+        elif metadata_sdtype in {"categorical", "boolean"} or analysis_kind in {"categorical", "boolean"}:
+            categorical.add(column)
+    configured_numerical = {str(column) for column in (config.get("numericalColumns") or []) if column in columns}
+    configured_categorical = {str(column) for column in (config.get("categoricalColumns") or []) if column in columns}
+    if configured_numerical:
+        numerical = configured_numerical
+        categorical -= numerical
+    if configured_categorical:
+        categorical = configured_categorical
+        numerical -= categorical
+
+    missing_count = sum(int(column_stats.get(column, {}).get("missingCount") or 0) for column in columns)
+    total_cells = max(1, rows * max(1, len(columns)))
+    missing_percentage = round(missing_count / total_cells * 100, 2)
+    completeness_percentage = round(100 - missing_percentage, 2)
+    category_variety = max(
+        [int(column_stats.get(column, {}).get("uniqueCount") or 0) for column in categorical] or [0]
+    )
+    rare_categories = 0
+    total_categories = 0
+    dominant_category_share = 0.0
+    for column in categorical:
+        counts = frame[column].dropna().astype(str).value_counts()
+        if counts.empty:
+            continue
+        total_categories += int(len(counts))
+        rare_categories += int((counts <= max(2, rows * 0.05)).sum())
+        dominant_category_share = max(dominant_category_share, float(counts.iloc[0]) / max(1, rows))
+    rare_category_share = round(rare_categories / max(1, total_categories), 4)
+
+    rows_ok = rows >= int(AUTO_THRESHOLDS["minimumRowsForDeepLearning"])
+    columns_ok = len(columns) >= int(AUTO_THRESHOLDS["minimumColumnsForDeepLearning"])
+    variety_ok = category_variety >= int(AUTO_THRESHOLDS["minimumCategoricalVariety"])
+    mixed = bool(numerical and categorical)
+    deep_learning_suitable = rows_ok and columns_ok and variety_ok and mixed
+    high_missing = missing_percentage >= float(AUTO_THRESHOLDS["highMissingPercentage"])
+    rare_heavy = rare_category_share >= float(AUTO_THRESHOLDS["rareCategoryShare"])
+    dominant = dominant_category_share >= float(AUTO_THRESHOLDS["dominantCategoryShare"])
+
+    if not deep_learning_suitable:
+        model = "GaussianCopula"
+        reasons = []
+        if not rows_ok:
+            reasons.append(f"rows={rows} below {AUTO_THRESHOLDS['minimumRowsForDeepLearning']}")
+        if not columns_ok:
+            reasons.append(f"modelable columns={len(columns)} below {AUTO_THRESHOLDS['minimumColumnsForDeepLearning']}")
+        if not mixed:
+            reasons.append("the prepared schema is not a numerical/categorical mix")
+        if not variety_ok:
+            reasons.append(
+                f"maximum categorical variety={category_variety} below "
+                f"{AUTO_THRESHOLDS['minimumCategoricalVariety']}"
+            )
+        reason = (
+            "GaussianCopula selected because the prepared dataset is smaller or simpler for deep learning ("
+            + "; ".join(reasons or ["limited training signal"])
+            + "). "
+            "Its copula-based sampling is stable where CTGAN/TVAE training has too little signal."
+        )
+    elif high_missing or rare_heavy or dominant:
+        model = "TVAE"
+        reasons = []
+        if high_missing:
+            reasons.append(f"missing values={missing_percentage}%")
+        if rare_heavy:
+            reasons.append(f"rare-category share={rare_category_share}")
+        if dominant:
+            reasons.append(f"dominant-category share={round(dominant_category_share, 4)}")
+        reason = (
+            "TVAE selected because the prepared dataset has challenging categorical or missingness signal ("
+            + "; ".join(reasons)
+            + "). TVAE is the automatic alternative when CTGAN conditioning is less reliable."
+        )
+    else:
+        model = "CTGAN"
+        reason = (
+            f"CTGAN selected because the prepared dataset has rows={rows}, columns={len(columns)}, "
+            f"completeness={completeness_percentage}%, numerical columns={len(numerical)}, "
+            f"categorical columns={len(categorical)}, maximum categorical variety={category_variety}, "
+            f"rare-category share={rare_category_share} and dominant-category share="
+            f"{round(dominant_category_share, 4)}; it meets the deep-learning thresholds and is the default "
+            "for sufficiently mixed data."
+        )
+
+    return {
+        "requestedModel": AUTO_MODEL,
+        "mode": "Automatic",
+        "selectedModel": model,
+        "reason": reason,
+        "thresholds": dict(AUTO_THRESHOLDS),
+        "signals": {
+            "rows": rows,
+            "columns": len(columns),
+            "numericalColumns": sorted(numerical),
+            "categoricalColumns": sorted(categorical),
+            "missingPercentage": missing_percentage,
+            "completenessPercentage": completeness_percentage,
+            "categoryVariety": category_variety,
+            "rareCategoryShare": rare_category_share,
+            "dominantCategoryShare": round(dominant_category_share, 4),
+            "mixedTypes": mixed,
+            "deepLearningSuitable": deep_learning_suitable,
+        },
+        "compatibility": {name: True for name in CAPABILITIES},
+        "candidateOrder": list(automatic_candidates(model)),
+        "fallbackUsed": False,
+        "attempts": [],
+    }
 
 
 def get_capabilities(value: Any) -> ModelCapabilities:
@@ -264,12 +427,38 @@ def validate_conditions(
     normalized: list[dict[str, Any]] = []
     plan: list[dict[str, Any]] = []
 
+    requested_model = config.get("model")
+    prepared: dict[str, Any] | None = None
+    try:
+        storage = SynthMedStorageService(settings)
+        frame = read_source_dataframe(storage.resolve_source(source.stored_path), source.file_format)
+        prepared = prepare_dataframe(frame, dict(config))
+    except (HTTPException, ValueError, FileNotFoundError, OSError) as error:
+        detail = error.detail if isinstance(error, HTTPException) else str(error)
+        return {
+            "valid": False,
+            "model": str(requested_model or ""),
+            "capabilities": CAPABILITIES["CTGAN"].as_dict(),
+            "eligibleColumns": [],
+            "ineligibleColumns": [],
+            "normalizedConditions": [],
+            "samplingPlan": [],
+            "errors": [f"Source dataset could not be prepared for condition validation: {detail}"],
+            "warnings": [],
+        }
+
+    config = dict(config)
+    model_selection: dict[str, Any] | None = None
+    if is_automatic_model(requested_model):
+        model_selection = select_automatic_model(prepared, config)
+        config["model"] = model_selection["selectedModel"]
+        config["modelSelection"] = model_selection
     try:
         capabilities = get_capabilities(config.get("model"))
     except ValueError as error:
         return {
             "valid": False,
-            "model": str(config.get("model") or ""),
+            "model": str(requested_model or ""),
             "capabilities": CAPABILITIES["CTGAN"].as_dict(),
             "eligibleColumns": [],
             "ineligibleColumns": [],
@@ -280,29 +469,11 @@ def validate_conditions(
         }
     model = capabilities.model
 
-    try:
-        storage = SynthMedStorageService(settings)
-        frame = read_source_dataframe(storage.resolve_source(source.stored_path), source.file_format)
-        prepared = prepare_dataframe(frame, dict(config))
-    except (HTTPException, ValueError, FileNotFoundError, OSError) as error:
-        detail = error.detail if isinstance(error, HTTPException) else str(error)
-        return {
-            "valid": False,
-            "model": model,
-            "capabilities": capabilities.as_dict(),
-            "eligibleColumns": [],
-            "ineligibleColumns": [],
-            "normalizedConditions": [],
-            "samplingPlan": [],
-            "errors": [f"Source dataset could not be prepared for condition validation: {detail}"],
-            "warnings": [],
-        }
-
     prepared_frame = prepared["frame"]
     analysis = analyse_dataframe(frame)
     analysis_by_name = {item["name"]: item for item in analysis["columns"]}
     medical_approved = set(profile_medical_schema(frame)["approvedOutputColumns"])
-    selected = config.get("selectedColumns") or list(frame.columns)
+    selected = list(frame.columns)
     identifiers = set(config.get("identifierColumns") or []) | set(analysis["potentialIdentifierColumns"])
     primary_key = config.get("primaryKey")
     if primary_key:
@@ -518,6 +689,7 @@ def validate_conditions(
     return {
         "valid": not errors,
         "model": model,
+        "modelSelection": model_selection or {},
         "capabilities": capabilities.as_dict(),
         "eligibleColumns": eligible,
         "ineligibleColumns": ineligible,

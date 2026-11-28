@@ -1,0 +1,1001 @@
+Age,Gender,Height_cm,Weight_kg,BMI,Systolic_BP_mmHg,Diastolic_BP_mmHg,Heart_Rate_bpm,Body_Temperature_C,SpO2_Percentage,Respiratory_Rate_bpm,Haemoglobin_g_dL,Total_Cholesterol_mg_dL,HDL_Cholesterol_mg_dL,LDL_Cholesterol_mg_dL,Triglycerides_mg_dL,Diagnosis,Risk_Level
+21,Female,144,46.6,22.5,119,71,82,36.4,96,17,14.1,184,43,82,84,Eczema review,Moderate
+49,Female,166,40.4,14.7,104,67,72,37.1,99,17,15.5,184,46,86,120,Routine health check-up,Low
+37,Male,169,44.4,15.5,108,72,90,36.7,95,14,14.7,169,47,88,50,Chronic lower back pain review,Moderate
+29,Female,156,69.4,28.5,109,66,90,36.6,97,12,13.4,159,51,118,140,Abdominal discomfort evaluation,Low
+51,Female,175,40.4,13.2,115,65,61,36.6,96,16,15.2,196,53,105,122,Knee pain evaluation,Moderate
+45,Female,166,53.3,19.3,98,60,60,36.9,99,12,14.3,195,49,99,96,Lower back pain,Low
+48,Male,154,51.0,21.5,117,63,60,36.6,97,16,16.2,145,45,92,149,Functional dyspepsia,Low
+42,Female,158,74.2,29.8,112,76,72,36.7,97,16,16.4,184,60,73,53,Lower back pain,Low
+59,Male,165,56.7,20.8,113,65,92,37.1,100,13,15.0,165,45,83,95,Routine health check-up,Low
+40,Female,167,46.3,16.6,102,65,97,36.3,97,16,15.5,127,55,107,124,Mild sinusitis,Moderate
+56,Male,180,63.8,19.7,100,64,65,36.6,97,17,14.5,174,47,113,124,Gastro-oesophageal reflux review,Low
+34,Female,159,44.4,17.6,112,69,65,36.6,97,18,15.6,182,40,106,122,Palpitation evaluation,Low
+61,Female,167,88.2,31.6,98,64,76,36.7,98,17,14.6,149,63,107,72,Knee pain evaluation,Low
+30,Female,159,57.3,22.7,110,64,70,36.6,96,14,16.0,186,40,99,63,Hair fall evaluation,Moderate
+18,Male,163,79.7,30.0,108,60,81,36.8,99,15,13.5,148,56,127,66,Mild contact dermatitis,Moderate
+36,Female,179,42.4,13.2,113,60,74,37.0,97,15,16.6,191,44,95,106,Palpitation evaluation,Low
+32,Male,171,40.4,13.8,119,64,73,36.6,97,17,15.8,183,48,117,79,Routine health check-up,Low
+26,Male,167,65.0,23.3,111,66,60,37.1,97,17,15.0,199,48,91,78,Mild sinusitis,High
+36,Female,156,56.5,23.2,108,69,66,36.7,99,16,15.2,157,50,92,136,Seasonal cold symptoms,Low
+46,Female,171,59.8,20.5,104,65,71,36.6,99,12,14.8,167,52,108,81,Routine health check-up,Moderate
+38,Male,170,43.6,15.1,114,60,60,37.1,96,14,13.7,198,51,110,107,General fatigue evaluation,High
+41,Male,161,54.3,20.9,111,60,66,36.6,97,16,14.5,162,48,120,67,Lower back pain,Moderate
+31,Male,177,58.4,18.6,114,66,79,36.7,97,17,15.9,194,43,107,117,Allergic rhinitis review,Low
+29,Female,166,62.7,22.8,110,64,89,36.6,100,16,14.3,168,49,107,110,Fatigue and weight change evaluation,Low
+28,Female,155,45.3,18.9,108,76,68,36.6,98,17,15.9,155,44,91,132,Seasonal cold symptoms,Low
+23,Female,165,53.8,19.8,114,68,85,36.5,98,17,14.5,194,59,99,50,Mild asthma review,Moderate
+34,Female,155,54.2,22.6,118,60,71,36.6,97,16,14.9,168,47,87,126,Fatigue and weight change evaluation,Low
+45,Male,156,43.5,17.9,108,60,70,36.6,97,17,13.8,193,40,117,78,Abdominal discomfort evaluation,Moderate
+29,Male,171,46.0,15.7,91,69,68,36.2,96,16,13.1,183,40,128,105,General fatigue evaluation,Low
+31,Male,177,75.2,24.0,103,75,77,36.8,97,14,15.5,154,70,124,63,Fatigue and weight change evaluation,Low
+50,Male,165,65.0,23.9,117,64,74,36.5,97,18,13.9,186,40,128,50,Thyroid follow-up,Moderate
+29,Female,170,40.4,14.0,96,63,64,36.8,98,16,13.2,171,46,128,126,General fatigue evaluation,Low
+52,Male,157,47.0,19.1,118,64,75,36.8,97,16,14.1,172,44,72,121,General fatigue evaluation,Low
+31,Female,160,74.5,29.1,99,68,79,37.0,96,16,14.5,186,54,106,120,Mild acne,Low
+22,Male,163,58.0,21.8,114,68,70,36.8,97,17,13.0,168,57,108,121,Routine health check-up,Low
+65,Male,171,46.3,15.8,106,64,84,36.4,98,16,14.3,133,48,106,97,Allergic rhinitis review,Low
+42,Female,151,50.0,21.9,109,68,66,37.1,97,14,14.7,179,46,106,117,Mild constipation,High
+41,Male,153,58.4,24.9,118,68,74,36.1,96,17,14.3,179,44,103,149,Routine health check-up,Low
+40,Male,158,61.4,24.6,110,70,75,36.5,98,16,15.8,170,55,106,101,Seasonal cold symptoms,Low
+40,Male,157,54.2,22.0,119,67,92,36.8,98,17,14.9,188,55,84,87,Mild contact dermatitis,Low
+38,Male,163,50.4,19.0,114,72,84,36.6,97,14,13.7,195,48,96,118,Fatigue and weight change evaluation,Low
+40,Female,179,76.1,23.8,108,64,60,36.6,97,15,14.3,186,45,122,119,Dizziness evaluation,Low
+46,Female,183,69.0,20.6,113,62,72,36.8,97,17,14.8,161,65,63,86,Knee pain evaluation,Low
+24,Male,166,84.1,30.5,112,66,73,36.6,99,15,14.1,187,50,103,50,Lower back pain,Low
+30,Female,163,49.8,18.7,116,67,71,36.9,96,14,14.5,199,42,116,117,Chronic lower back pain review,Low
+35,Male,151,60.4,26.5,112,65,74,36.7,100,16,16.6,151,57,92,55,Sore throat,Low
+26,Female,168,48.1,17.0,110,70,60,36.5,97,17,14.0,179,44,115,107,Routine health check-up,Low
+31,Male,169,44.7,15.7,105,75,70,36.6,100,17,14.0,173,53,124,50,Seasonal cold symptoms,Low
+46,Female,168,40.4,14.3,107,60,96,36.6,100,15,13.2,145,44,112,103,Neck stiffness,Moderate
+46,Female,178,63.0,19.9,105,72,60,36.5,98,16,15.0,189,41,91,54,Routine health check-up,High
+44,Female,164,55.4,20.6,103,66,72,36.7,96,15,15.2,170,56,110,113,Cardiac wellness consultation,Low
+32,Female,162,42.4,16.2,116,69,73,36.5,96,16,14.1,186,62,96,92,Chest discomfort evaluation,Low
+41,Female,150,66.0,29.3,91,60,82,36.5,97,18,14.2,185,40,108,116,Palpitation evaluation,Moderate
+28,Male,171,48.7,16.7,119,60,87,36.4,97,16,14.2,169,44,126,113,Routine health check-up,Low
+27,Male,175,48.1,15.7,112,65,82,36.2,98,16,13.6,188,53,102,107,General fatigue evaluation,High
+33,Male,157,58.2,23.6,119,64,66,37.1,98,17,16.5,185,52,116,56,General fatigue evaluation,High
+36,Female,147,67.0,31.0,113,60,89,36.3,97,20,13.0,167,62,119,115,Routine health check-up,Low
+18,Female,185,52.0,15.2,113,68,80,36.6,96,16,14.6,183,47,99,86,Routine health check-up,Moderate
+42,Female,188,44.8,12.7,104,67,70,36.6,97,13,13.8,197,47,97,121,Routine health check-up,Low
+39,Male,166,46.4,16.8,114,67,73,36.6,97,17,13.9,199,42,93,124,Routine health check-up,Low
+18,Male,157,72.8,29.5,101,73,80,36.6,96,16,15.4,176,49,100,111,Lower back pain,Low
+21,Female,151,68.0,29.8,113,67,82,36.7,100,15,12.8,183,57,112,75,Eczema review,Low
+42,Female,155,52.5,21.9,113,73,75,36.8,100,16,13.8,198,43,87,131,Dry skin and itching,Low
+48,Female,178,55.2,17.4,110,61,79,36.6,97,14,12.5,175,43,83,118,Neck stiffness,Low
+36,Female,142,42.6,21.1,115,67,82,36.6,97,17,14.7,174,40,74,107,Chronic lower back pain review,Moderate
+37,Male,146,64.6,30.3,106,71,80,36.6,98,16,14.7,171,50,93,100,Chronic lower back pain review,Low
+34,Male,148,60.9,27.8,100,63,70,36.9,98,15,16.6,157,54,75,119,Dizziness evaluation,Low
+58,Male,163,45.9,17.3,102,60,76,36.7,99,16,13.2,199,46,104,89,Seasonal cough,Low
+29,Male,157,55.7,22.6,116,67,74,36.6,99,17,16.0,188,43,95,123,Sore throat,Low
+19,Male,152,57.4,24.8,111,60,64,36.5,96,12,14.1,171,46,75,102,Routine health check-up,Low
+32,Female,149,64.0,28.8,116,68,60,36.8,99,15,13.4,158,48,125,125,Allergic rhinitis symptoms,Low
+40,Male,145,40.4,19.2,113,67,67,36.9,96,17,14.4,188,40,102,132,Cardiac wellness consultation,High
+35,Female,185,59.9,17.5,107,67,60,36.8,96,17,12.7,184,47,108,120,Routine health check-up,Low
+45,Female,166,40.4,14.7,107,71,78,36.8,100,12,14.5,193,50,97,112,Mild asthma review,Low
+42,Female,158,56.1,22.5,114,67,68,36.6,97,16,15.7,189,53,107,122,Seasonal cough,Low
+28,Female,172,55.2,18.7,100,69,79,36.7,97,14,16.0,187,53,128,110,Routine health check-up,High
+41,Male,166,47.1,17.1,105,66,80,36.8,96,16,16.2,178,43,127,120,Routine health check-up,High
+46,Male,155,49.5,20.6,119,66,84,36.7,97,13,14.6,196,45,79,94,Allergic rhinitis symptoms,Moderate
+25,Female,159,53.9,21.3,107,63,64,37.1,97,16,14.7,190,44,112,146,Chronic lower back pain review,Low
+48,Female,160,46.3,18.1,105,67,64,36.6,96,16,14.1,152,56,93,104,Chronic lower back pain review,Low
+45,Male,159,66.2,26.2,112,66,80,36.7,96,16,15.5,196,40,77,101,Fatigue and weight change evaluation,Low
+23,Male,168,50.1,17.8,107,69,73,36.7,96,16,14.2,199,40,96,106,Palpitation evaluation,High
+45,Male,164,66.6,24.8,97,66,70,36.4,97,14,16.3,173,42,94,140,Routine health check-up,Low
+60,Male,159,52.7,20.8,111,60,66,36.6,97,16,14.3,127,52,112,50,General fatigue evaluation,Low
+45,Female,157,47.6,19.3,119,61,79,36.7,97,13,15.1,194,53,93,111,General fatigue evaluation,High
+18,Male,171,54.5,18.6,102,73,70,36.8,98,17,14.1,199,55,111,54,Lower back pain,Low
+50,Female,156,48.0,19.7,114,69,66,36.8,96,18,14.8,199,56,108,124,Cardiac wellness consultation,Low
+49,Female,155,40.6,16.9,111,67,69,36.4,96,17,15.9,195,46,118,149,Mild body ache,High
+38,Female,157,40.6,16.5,111,68,65,36.4,97,17,16.0,182,49,115,120,Mild musculoskeletal strain,Low
+27,Female,165,45.2,16.6,115,60,71,36.5,97,15,12.9,195,73,97,62,Allergic rhinitis symptoms,Low
+43,Male,189,87.7,24.6,113,64,71,36.4,99,17,15.6,186,53,104,126,Ear wax removal,Low
+47,Female,169,50.1,17.5,107,60,64,36.3,97,17,15.2,160,45,127,87,Mild body ache,Low
+36,Female,155,46.8,19.5,104,63,75,36.6,97,16,12.2,177,50,125,144,Seasonal cold symptoms,Moderate
+20,Female,165,54.5,20.0,119,71,82,36.9,97,15,14.6,186,40,124,103,Ear wax removal,High
+25,Female,166,59.6,21.6,114,64,70,36.3,100,16,13.9,197,61,128,105,Migraine review,Moderate
+33,Female,150,48.4,21.5,115,66,62,36.1,99,17,15.8,146,52,99,123,Fatigue and weight change evaluation,Low
+37,Male,166,48.9,17.7,115,68,69,36.6,100,17,13.1,188,44,85,84,Seasonal cough,Low
+42,Male,179,74.6,23.3,119,65,73,36.8,97,17,16.6,178,42,119,50,Mild asthma review,Low
+37,Female,167,62.7,22.5,111,66,64,36.7,96,17,12.2,186,45,76,110,Mild asthma review,Moderate
+65,Male,167,41.6,14.9,109,67,62,36.5,98,12,13.3,157,64,115,90,Mild musculoskeletal strain,Low
+18,Male,165,75.2,27.6,112,71,69,36.9,96,17,12.1,185,54,128,92,Mild sinusitis,Low
+33,Female,163,56.6,21.3,112,64,67,36.8,97,16,16.4,165,40,72,139,Dry skin and itching,Low
+35,Female,165,81.4,29.9,104,62,77,36.8,97,18,15.9,188,60,79,139,Allergic rhinitis symptoms,Low
+49,Female,165,56.2,20.6,99,71,77,37.1,96,17,13.6,185,48,126,57,Palpitation evaluation,Low
+27,Female,177,61.0,19.5,114,64,67,36.4,96,17,13.3,178,44,111,149,Mild musculoskeletal strain,Low
+46,Female,152,46.7,20.2,110,61,64,36.4,97,16,14.8,169,48,128,85,Chronic lower back pain review,Low
+39,Male,175,56.4,18.4,103,63,71,37.1,97,17,13.3,179,49,123,98,Eczema review,Low
+31,Male,155,77.6,32.3,113,62,84,36.6,99,16,16.6,158,48,88,131,Chronic cough evaluation,Low
+33,Female,170,45.2,15.6,109,70,71,36.6,97,14,14.1,184,47,62,129,Allergic rhinitis review,Low
+22,Male,166,56.9,20.6,117,61,87,36.6,97,18,13.6,164,43,109,85,General fatigue evaluation,Low
+44,Female,188,40.7,11.5,116,68,61,36.6,100,16,14.6,162,49,79,116,Dizziness evaluation,Moderate
+28,Female,163,53.6,20.2,109,63,65,36.8,97,19,13.9,132,49,122,118,Mild asthma review,Low
+59,Male,164,46.5,17.3,114,64,68,36.6,98,17,13.9,191,45,90,96,Mild musculoskeletal strain,Low
+36,Male,149,74.3,33.5,106,67,66,36.6,96,17,16.3,199,44,122,149,General fatigue evaluation,Low
+47,Female,155,58.1,24.2,116,60,87,36.6,97,16,12.3,154,48,79,60,Chronic lower back pain review,Low
+43,Female,171,57.2,19.6,108,78,90,36.6,97,15,12.5,173,54,112,51,Mild wheeze evaluation,Moderate
+36,Male,165,67.7,24.9,116,65,78,36.7,99,15,14.8,192,49,84,132,Dizziness evaluation,Low
+52,Female,182,56.7,17.1,119,64,74,36.6,98,16,15.6,174,43,100,131,Ear wax removal,Low
+42,Female,158,55.6,22.3,107,68,81,36.9,96,16,14.3,181,76,103,66,Chest discomfort evaluation,High
+18,Male,163,77.2,29.1,96,68,66,36.8,98,14,16.6,185,48,120,69,Knee pain evaluation,Moderate
+36,Female,162,66.3,25.3,119,70,70,36.6,97,16,13.5,174,49,91,70,Sleep disturbance evaluation,Moderate
+48,Male,181,58.5,17.9,105,67,69,36.8,98,17,13.9,165,51,106,137,Palpitation evaluation,High
+43,Female,151,51.8,22.7,110,74,60,36.6,98,12,14.7,199,48,82,79,Routine health check-up,Moderate
+35,Female,157,58.7,23.8,107,61,76,37.0,97,16,15.0,176,56,109,104,Cardiac wellness consultation,Low
+22,Female,175,62.1,20.3,117,64,83,36.6,97,17,14.2,193,43,113,123,Hair fall evaluation,Low
+39,Female,169,91.2,31.9,105,70,67,36.7,100,16,12.9,180,58,128,139,Routine health check-up,Low
+37,Male,145,63.7,30.3,116,68,77,36.6,97,17,13.4,180,58,128,52,Mild musculoskeletal strain,Moderate
+56,Male,172,67.8,22.9,111,63,87,36.6,97,16,13.5,160,52,120,50,Cardiac wellness consultation,Low
+26,Male,151,46.3,20.3,117,71,70,36.7,97,17,12.6,179,47,126,101,Thyroid follow-up,Low
+46,Female,170,62.6,21.7,119,66,79,36.5,99,13,12.9,193,45,98,113,Sleep disturbance evaluation,Low
+61,Male,160,48.4,18.9,110,66,66,36.8,97,16,15.9,185,49,100,109,Routine health check-up,Low
+44,Male,173,53.8,18.0,108,73,97,36.6,99,17,14.4,189,59,128,66,Routine health check-up,High
+19,Female,183,77.5,23.1,112,67,97,36.8,98,18,14.8,158,62,106,57,Mild indigestion,Low
+23,Female,163,53.4,20.1,104,69,73,36.8,98,16,16.0,182,40,110,90,Seasonal cold symptoms,Moderate
+42,Male,167,56.4,20.2,111,65,74,36.8,100,15,15.2,152,40,110,115,Chronic lower back pain review,Low
+25,Male,152,44.5,19.3,112,63,68,36.6,96,16,12.6,173,48,85,148,Mild constipation,Low
+44,Female,163,51.3,19.3,106,62,89,36.8,97,16,13.3,177,44,76,89,Routine health check-up,Low
+19,Male,175,68.4,22.3,116,63,73,36.6,96,17,14.3,167,44,112,78,General fatigue evaluation,Moderate
+38,Female,158,64.7,25.9,109,74,65,36.5,97,12,14.0,184,53,101,86,Chronic lower back pain review,Low
+33,Male,183,47.9,14.3,106,65,70,36.7,99,17,14.4,171,56,98,102,Allergic rhinitis review,Moderate
+29,Male,157,71.1,28.8,95,77,63,36.7,97,16,14.7,192,52,107,95,Dry skin and itching,High
+37,Female,154,64.2,27.1,111,70,73,36.7,97,12,15.1,172,48,128,89,Mild contact dermatitis,Low
+46,Female,168,48.4,17.1,111,60,77,36.7,97,16,14.9,194,41,118,58,Lower back pain,Moderate
+32,Male,162,40.4,15.4,110,62,64,36.8,96,15,13.3,150,47,94,91,Chronic lower back pain review,Low
+26,Male,172,40.4,13.7,119,64,76,36.3,96,16,13.7,178,48,96,115,Chronic lower back pain review,Low
+64,Male,175,40.4,13.2,109,60,75,36.1,98,15,14.6,163,47,97,51,Neck stiffness,Low
+51,Male,159,40.4,16.0,101,70,94,37.0,97,16,14.9,147,45,113,132,Sleep disturbance evaluation,Low
+26,Female,154,40.4,17.0,119,67,65,36.6,97,12,15.6,191,48,107,112,Gastro-oesophageal reflux review,Low
+36,Female,149,48.1,21.7,92,60,78,36.9,97,14,12.7,188,54,101,141,Routine health check-up,High
+65,Male,164,50.3,18.7,114,60,88,36.7,97,15,11.7,192,50,86,105,Allergic rhinitis review,Moderate
+29,Male,160,42.7,16.7,115,62,73,36.7,99,15,14.4,180,46,113,145,Dry skin and itching,Moderate
+18,Male,152,63.9,27.7,104,67,67,36.8,96,17,14.4,169,50,123,94,Ear wax removal,Low
+41,Male,170,63.0,21.8,119,74,60,36.7,98,16,13.3,179,49,126,102,Gastro-oesophageal reflux review,Low
+18,Female,150,69.2,30.8,106,71,70,36.9,97,16,12.4,187,44,94,97,Mild asthma review,Low
+40,Male,172,50.0,16.9,115,77,73,36.7,99,16,14.1,186,40,97,124,Mild musculoskeletal strain,Moderate
+42,Female,159,54.8,21.7,113,62,86,36.5,96,18,15.6,166,49,115,123,Routine health check-up,Moderate
+27,Male,152,43.0,18.6,114,61,63,36.9,99,17,15.9,191,53,92,64,Mild indigestion,Low
+46,Female,162,59.3,22.6,109,65,60,37.0,98,15,15.4,183,48,86,51,Mild asthma review,Moderate
+46,Male,171,57.7,19.7,116,76,67,36.6,96,17,12.0,181,48,114,125,Mild wheeze evaluation,Moderate
+42,Male,156,48.6,20.0,110,71,61,36.7,99,16,13.6,157,54,114,86,Cardiac wellness consultation,Low
+45,Male,149,44.2,19.9,111,62,60,36.5,97,15,11.6,183,54,95,144,Mild sinusitis,Moderate
+52,Male,144,59.4,28.6,108,71,79,36.7,100,16,15.3,196,40,103,56,Routine health check-up,Low
+18,Female,175,49.6,16.2,111,65,63,36.8,97,18,16.1,191,54,60,142,Mild musculoskeletal strain,Low
+52,Female,145,51.2,24.4,102,67,67,36.5,96,16,16.3,189,45,111,100,Allergic rhinitis review,High
+41,Female,161,56.0,21.6,100,70,70,36.7,97,16,15.2,184,52,94,115,Seasonal cold symptoms,Low
+29,Male,154,50.3,21.2,93,73,68,36.6,97,15,13.4,199,44,60,149,Chronic lower back pain review,Low
+51,Male,163,40.4,15.2,101,70,79,36.6,99,15,12.2,174,40,94,149,Routine health check-up,Moderate
+62,Female,179,53.7,16.8,113,60,90,36.6,96,17,13.9,156,51,101,129,Allergic rhinitis review,Moderate
+65,Female,159,65.3,25.8,116,60,78,36.8,97,17,13.3,192,48,102,55,Ear wax removal,Low
+43,Male,168,64.1,22.7,108,71,75,36.8,98,17,14.5,190,53,112,96,Routine health check-up,Low
+50,Male,154,52.4,22.1,108,61,63,36.7,100,17,15.1,139,55,108,77,Chest discomfort evaluation,High
+38,Female,163,44.6,16.8,110,68,91,36.6,99,17,14.7,181,44,88,105,Routine health check-up,Low
+41,Male,159,53.7,21.2,107,64,79,36.3,97,16,13.2,170,44,115,119,Mild indigestion,Moderate
+25,Female,143,42.6,20.8,113,65,74,37.1,97,17,15.4,197,52,92,68,Seasonal cough,Low
+44,Male,163,54.5,20.5,110,65,86,36.7,97,16,15.1,191,46,128,116,Eczema review,Low
+42,Female,156,51.3,21.1,107,67,96,37.1,98,15,14.6,190,46,84,112,Eczema review,Low
+49,Female,170,60.4,20.9,113,63,69,36.7,99,17,16.6,187,50,90,58,Mild asthma review,Moderate
+26,Female,159,40.4,16.0,115,68,71,36.6,96,16,16.6,191,55,106,77,Mild acne,High
+47,Female,178,60.7,19.2,104,69,82,37.1,100,16,15.6,164,56,127,75,Palpitation evaluation,Moderate
+31,Female,160,53.1,20.7,117,75,71,36.6,96,16,13.9,152,49,128,122,Functional dyspepsia,Low
+32,Female,160,44.5,17.4,115,67,75,36.6,96,16,14.5,187,48,123,149,General fatigue evaluation,Moderate
+44,Male,159,43.1,17.0,106,69,88,36.6,97,16,14.2,193,45,69,60,General fatigue evaluation,Low
+65,Male,164,76.6,28.5,116,66,90,36.6,97,16,12.3,145,66,110,67,Routine health check-up,Low
+21,Female,151,54.7,24.0,110,71,78,36.6,99,16,15.8,190,46,128,63,Chest discomfort evaluation,Moderate
+31,Male,158,57.6,23.1,117,65,70,36.4,97,17,14.7,193,49,115,133,Seasonal cough,Moderate
+41,Male,158,45.9,18.4,115,69,82,36.3,96,16,15.8,138,55,104,115,Allergic rhinitis review,Low
+32,Female,162,50.5,19.2,107,64,81,36.8,97,17,14.7,196,40,116,107,Functional dyspepsia,High
+18,Female,160,40.4,15.8,110,67,69,36.1,96,16,14.6,164,55,128,122,Hair fall evaluation,Low
+19,Male,160,48.6,19.0,118,65,65,36.7,100,16,14.6,188,48,127,65,Routine health check-up,High
+21,Female,170,40.6,14.0,119,61,78,36.8,97,16,16.6,191,44,117,96,Cardiac wellness consultation,Low
+55,Male,142,53.5,26.5,113,69,86,36.8,97,17,14.9,196,57,92,62,Mild constipation,Low
+62,Female,166,51.9,18.8,112,67,66,36.7,100,16,15.0,194,45,76,139,Routine health check-up,Low
+30,Female,165,46.3,17.0,102,63,60,36.8,99,13,15.1,174,40,88,114,Ear wax removal,Low
+18,Female,172,51.7,17.5,100,66,78,36.8,100,16,15.0,173,49,101,59,Mild asthma review,Low
+30,Female,167,63.1,22.6,108,69,64,36.7,99,16,15.4,180,49,96,93,Allergic rhinitis review,Moderate
+32,Male,156,52.1,21.4,111,69,83,36.8,98,17,13.8,178,48,120,73,Sleep disturbance evaluation,Low
+34,Male,163,64.2,24.2,115,66,74,36.6,97,16,16.3,186,47,123,121,Allergic rhinitis review,Low
+56,Male,164,47.6,17.7,111,72,75,36.8,98,15,14.5,198,44,124,107,General fatigue evaluation,Low
+18,Female,161,53.0,20.4,114,64,69,36.6,100,17,14.0,198,70,111,95,Allergic rhinitis symptoms,Moderate
+42,Male,177,49.0,15.6,102,64,73,36.7,97,13,15.5,199,61,88,83,Mild asthma review,Low
+45,Female,165,56.5,20.8,106,65,68,36.8,97,16,14.8,182,46,97,76,Chronic cough evaluation,High
+53,Female,167,67.6,24.2,114,60,93,36.6,96,16,12.4,184,47,66,65,Seasonal cold symptoms,High
+41,Female,159,40.4,16.0,98,65,66,36.8,100,15,14.3,199,47,84,97,Dry skin and itching,Low
+28,Male,181,42.6,13.0,116,71,84,36.3,97,17,12.8,188,60,113,89,Functional dyspepsia,Low
+33,Female,176,53.3,17.2,118,68,87,37.0,100,16,14.7,197,49,63,83,Mild asthma review,Low
+35,Male,161,63.9,24.7,117,60,65,36.6,97,15,13.3,199,46,79,114,Eczema review,Low
+60,Male,173,73.8,24.7,101,62,70,37.1,98,15,16.6,188,51,64,122,Chronic lower back pain review,Low
+28,Female,153,46.3,19.8,107,63,86,36.7,97,12,13.9,197,43,115,100,Functional dyspepsia,Low
+42,Female,169,52.9,18.5,114,66,75,36.7,98,17,16.3,163,49,73,94,General fatigue evaluation,Low
+49,Male,168,45.6,16.2,108,66,86,36.7,97,15,14.0,191,61,81,69,Chest discomfort evaluation,Moderate
+44,Female,153,48.8,20.8,102,66,80,36.8,97,16,15.6,173,46,107,90,Mild asthma review,Low
+51,Male,158,60.2,24.1,111,65,75,36.7,98,17,15.3,170,67,100,131,Routine health check-up,Low
+50,Male,164,53.5,19.9,101,64,72,36.7,99,16,14.5,182,58,122,55,Routine health check-up,Low
+22,Male,172,73.9,25.0,104,77,71,36.6,99,15,15.3,182,45,84,122,Migraine review,Low
+50,Male,167,51.3,18.4,98,71,73,36.8,96,16,13.0,187,66,125,92,Acid reflux symptoms,Moderate
+41,Female,181,49.1,15.0,115,62,75,37.0,100,16,13.6,184,46,96,92,Migraine review,Low
+25,Male,167,46.8,16.8,104,64,72,36.3,96,17,13.3,194,54,66,133,Thyroid follow-up,Low
+28,Female,154,52.5,22.1,107,70,68,36.6,100,15,14.8,186,54,128,84,Functional dyspepsia,Low
+20,Male,161,82.7,31.9,119,69,65,36.8,97,16,14.7,171,52,91,141,Allergic rhinitis symptoms,Low
+34,Male,158,73.6,29.5,119,77,94,36.8,99,17,12.7,198,48,128,94,Routine health check-up,Low
+35,Female,165,45.4,16.7,113,63,69,36.6,98,18,15.8,147,47,86,79,Mild musculoskeletal strain,Moderate
+42,Male,151,82.3,36.1,112,64,69,36.7,100,17,14.2,196,44,101,102,Chronic lower back pain review,Low
+18,Male,165,40.4,14.8,100,70,61,36.6,100,16,15.8,181,57,88,135,Chest discomfort evaluation,Moderate
+35,Female,177,48.3,15.4,119,65,71,36.7,97,16,15.3,185,67,101,68,General fatigue evaluation,Moderate
+58,Male,171,67.6,23.1,109,63,77,36.6,98,12,14.2,153,59,94,80,Mild indigestion,Low
+31,Male,175,43.8,14.3,105,66,68,36.8,100,16,16.6,190,55,97,117,Routine health check-up,Low
+41,Female,161,47.0,18.1,112,66,70,36.8,96,16,12.6,199,48,121,115,Routine health check-up,Low
+62,Male,163,47.4,17.8,100,70,73,36.4,95,17,14.5,192,52,99,135,Cardiac wellness consultation,Low
+31,Male,170,50.6,17.5,119,64,77,36.8,100,15,13.2,187,42,101,80,Dizziness evaluation,High
+57,Male,155,46.9,19.5,109,61,66,36.6,100,16,13.6,187,40,112,131,Functional dyspepsia,High
+46,Female,151,47.3,20.7,114,62,68,36.7,99,13,13.1,199,44,125,114,Chronic lower back pain review,Low
+40,Male,164,86.6,32.2,106,61,66,36.6,96,19,16.6,176,57,62,122,Fatigue and weight change evaluation,Low
+27,Female,156,50.0,20.5,110,67,63,37.0,100,17,15.9,182,51,90,69,General fatigue evaluation,Moderate
+18,Female,171,40.4,13.8,119,68,74,36.4,96,17,14.3,162,50,102,72,Cardiac wellness consultation,Low
+29,Male,167,44.2,15.8,116,68,80,36.7,97,17,16.6,148,54,85,50,Seasonal cough,Moderate
+25,Male,181,50.1,15.3,115,60,72,36.6,97,17,15.0,150,48,94,120,Routine health check-up,High
+41,Female,161,40.4,15.6,115,64,67,37.1,99,16,14.2,191,40,106,90,Routine health check-up,Low
+27,Female,142,58.2,28.9,91,66,76,36.7,97,17,14.1,191,43,62,76,Mild indigestion,Moderate
+28,Male,150,43.6,19.4,115,70,71,36.6,98,17,16.6,189,41,119,63,Routine health check-up,Low
+34,Female,145,55.0,26.2,110,61,74,36.8,100,14,16.2,186,50,73,124,Hair fall evaluation,Moderate
+18,Female,179,41.9,13.1,97,70,61,36.6,98,17,15.3,170,45,97,115,Tension-type headache,Low
+37,Male,156,61.9,25.4,103,62,83,36.7,97,15,12.3,164,47,111,149,Mild constipation,Low
+21,Female,162,43.7,16.7,113,63,72,36.6,97,16,13.8,180,40,118,73,Lower back pain,Low
+37,Female,165,49.2,18.1,101,64,73,36.6,96,18,14.8,199,45,97,90,Weight management consultation,Moderate
+23,Male,166,67.1,24.4,106,66,83,36.6,97,20,13.0,186,58,88,89,Lower back pain,Moderate
+29,Male,170,59.9,20.7,110,76,60,36.7,97,16,14.4,184,47,105,137,Dry skin and itching,Moderate
+48,Male,185,68.4,20.0,109,76,61,36.6,98,18,14.9,193,40,78,81,Mild sinusitis,Moderate
+49,Male,175,48.9,16.0,116,61,76,36.6,98,17,13.4,189,69,100,118,Knee pain evaluation,Low
+32,Male,142,48.3,24.0,110,70,77,37.1,97,16,16.5,193,55,116,70,Mild body ache,High
+27,Female,160,40.4,15.8,114,62,82,37.0,95,18,15.8,190,52,117,89,Mild body ache,Moderate
+29,Male,147,47.9,22.2,106,68,70,36.8,97,17,14.8,155,44,60,51,Chest discomfort evaluation,Low
+43,Male,170,57.4,19.9,106,64,82,36.7,100,19,14.7,175,40,82,68,Routine health check-up,Low
+20,Female,176,60.7,19.6,104,63,76,36.8,100,14,12.9,154,52,99,112,Mild asthma review,Low
+59,Male,176,58.1,18.8,109,69,97,36.2,99,17,13.4,192,60,126,92,Fungal skin infection,Low
+41,Female,156,54.2,22.3,99,62,83,36.8,97,17,15.5,185,52,113,109,Functional dyspepsia,Moderate
+18,Female,164,72.9,27.1,96,64,68,37.0,95,16,13.8,189,53,107,51,Chronic cough evaluation,Moderate
+37,Male,169,56.2,19.7,114,70,67,36.6,100,18,14.9,162,56,101,136,Mild asthma review,Low
+31,Female,148,47.6,21.7,114,60,60,36.7,98,14,15.9,170,46,127,60,Sore throat,Moderate
+42,Male,166,60.1,21.8,112,62,62,36.6,97,17,15.3,199,52,81,106,Eczema review,Moderate
+35,Male,164,55.6,20.7,119,67,84,36.6,96,17,14.4,191,48,106,61,Seasonal cough,Low
+53,Female,171,52.9,18.1,111,61,62,36.8,100,17,14.6,192,53,116,101,Functional dyspepsia,Low
+25,Male,166,68.0,24.7,117,64,74,37.1,100,16,15.8,158,54,102,59,Acid reflux symptoms,Low
+44,Male,142,75.0,37.2,111,60,82,36.6,97,16,14.9,168,44,128,107,Seasonal cold symptoms,Low
+22,Female,164,65.5,24.4,115,66,60,36.7,97,18,14.3,172,51,103,73,Mild indigestion,High
+33,Female,168,43.8,15.5,117,62,71,36.5,98,18,15.1,161,52,100,96,General fatigue evaluation,High
+25,Female,168,59.5,21.1,113,66,68,36.6,99,17,15.4,185,67,75,107,Seasonal cold symptoms,Low
+64,Female,162,55.0,21.0,103,68,83,36.9,97,17,12.9,176,56,107,126,Mild acne,Low
+49,Male,180,57.7,17.8,118,65,70,37.1,100,17,13.2,199,66,88,132,Mild body ache,Moderate
+18,Female,159,62.7,24.8,103,78,64,36.2,97,14,16.6,195,50,110,87,Gastro-oesophageal reflux review,Low
+43,Female,163,50.7,19.1,105,72,63,36.8,97,15,16.6,178,47,122,87,Routine health check-up,Low
+20,Female,181,68.7,21.0,112,61,88,36.3,97,16,13.1,185,43,117,77,Mild asthma review,Moderate
+46,Male,159,51.3,20.3,111,64,69,37.1,97,17,14.3,180,52,110,124,Routine health check-up,Low
+35,Female,179,54.0,16.9,111,62,65,36.6,97,17,14.9,177,44,95,112,Hair fall evaluation,Moderate
+26,Male,168,42.5,15.1,108,70,70,37.0,98,15,16.0,199,44,60,111,Mild sinusitis,Low
+55,Female,173,40.4,13.5,111,62,81,36.8,100,18,14.8,136,44,122,131,Mild contact dermatitis,Low
+48,Male,169,50.5,17.7,115,73,74,36.5,97,17,13.2,197,47,73,63,Hair fall evaluation,Moderate
+43,Female,150,53.9,24.0,119,62,90,36.5,97,17,15.4,185,55,107,117,Dizziness evaluation,Low
+27,Female,174,40.4,13.3,102,60,64,36.8,96,12,15.1,178,51,110,83,Mild body ache,Low
+30,Female,145,64.2,30.5,104,60,79,36.8,100,13,13.4,196,54,108,72,Eczema review,Moderate
+54,Female,169,66.5,23.3,103,69,72,36.7,98,17,13.2,180,45,112,74,Mild musculoskeletal strain,High
+52,Male,161,40.4,15.6,117,72,67,36.7,97,15,15.8,180,40,117,123,Mild musculoskeletal strain,Low
+24,Female,171,55.2,18.9,105,65,69,36.6,97,17,14.5,190,52,112,129,Routine health check-up,Low
+32,Male,160,50.9,19.9,109,73,73,36.4,99,17,12.5,196,57,69,143,Fatigue and weight change evaluation,High
+43,Male,185,76.2,22.3,111,60,66,36.6,99,12,16.6,199,49,127,87,Chest discomfort evaluation,Low
+19,Male,164,67.2,25.0,118,72,74,36.7,97,15,15.6,199,60,111,50,Allergic rhinitis symptoms,Low
+34,Female,159,40.4,16.0,119,68,60,36.6,97,18,14.6,178,53,86,117,Fatigue and weight change evaluation,Low
+40,Female,162,55.7,21.2,104,65,80,36.5,97,12,16.6,176,52,103,128,Allergic rhinitis review,Low
+33,Female,168,61.4,21.8,100,64,60,37.0,96,17,13.7,189,42,105,95,Mild acne,Moderate
+42,Male,162,46.7,17.8,119,60,65,36.6,97,17,14.4,188,51,72,128,Routine health check-up,Low
+34,Female,153,49.9,21.3,119,67,64,36.6,97,17,14.2,187,52,120,74,Eczema review,Low
+22,Male,164,71.3,26.5,106,67,72,36.8,96,16,15.4,169,49,111,126,General fatigue evaluation,Low
+40,Male,166,66.4,24.1,98,61,76,36.8,96,16,14.9,159,47,107,133,Routine health check-up,Low
+40,Female,183,61.0,18.2,115,74,69,37.0,97,15,16.1,190,57,102,56,Eczema review,Moderate
+29,Male,152,44.3,19.2,105,62,79,36.6,98,16,12.3,149,44,109,117,Routine health check-up,Moderate
+28,Male,157,72.8,29.5,110,76,74,36.8,97,17,14.0,173,43,84,54,Gastro-oesophageal reflux review,Low
+39,Female,166,70.5,25.6,111,60,76,36.6,97,19,13.3,141,67,97,114,Thyroid follow-up,High
+24,Male,173,60.9,20.3,113,74,67,36.6,99,16,16.6,199,46,105,116,Migraine-type headache,High
+22,Male,145,54.4,25.9,95,60,71,36.8,97,16,14.2,137,50,88,119,Lower back pain,Low
+25,Female,154,54.4,22.9,119,65,78,36.7,96,17,14.9,195,46,97,66,Chronic lower back pain review,Low
+29,Male,151,40.4,17.7,113,64,68,36.6,97,16,16.5,182,57,118,113,Palpitation evaluation,High
+18,Male,155,63.1,26.3,115,64,71,36.6,99,17,12.4,171,46,104,104,Chronic cough evaluation,Low
+21,Female,168,56.8,20.1,119,71,79,36.5,96,18,15.1,198,51,101,51,Routine health check-up,Low
+57,Female,163,43.7,16.4,97,67,80,36.6,96,16,15.8,194,48,115,116,Routine health check-up,Low
+36,Female,148,70.8,32.3,108,65,63,36.7,97,17,14.7,195,60,103,50,Routine health check-up,Moderate
+38,Female,181,53.3,16.3,117,69,70,36.8,99,16,13.1,198,44,123,98,Gastro-oesophageal reflux review,Low
+52,Female,157,54.7,22.2,103,60,97,36.2,97,14,15.2,169,65,89,91,Routine health check-up,High
+25,Female,166,68.8,25.0,119,71,68,36.6,98,14,15.0,174,46,107,110,Migraine-type headache,Low
+41,Male,168,60.3,21.4,117,66,60,36.8,98,16,14.0,163,47,124,68,Seasonal cough,Low
+27,Male,161,44.4,17.1,108,70,63,36.7,97,16,16.4,185,43,95,115,Fungal skin infection,Low
+53,Male,155,40.4,16.8,98,65,68,36.6,96,12,14.5,183,66,107,113,Routine health check-up,Low
+60,Female,165,51.1,18.8,95,64,68,36.6,97,17,14.5,199,45,116,59,Acid reflux symptoms,Low
+42,Male,181,51.6,15.8,115,64,90,36.8,98,16,15.5,188,44,123,115,Routine health check-up,Low
+46,Female,161,43.7,16.9,117,60,82,36.3,97,15,14.3,168,51,104,114,Routine health check-up,Low
+23,Female,166,44.2,16.0,108,67,75,36.6,96,17,14.4,187,41,111,69,Knee pain evaluation,Low
+33,Male,161,53.3,20.6,109,70,65,36.5,99,16,14.2,163,51,120,117,Gastro-oesophageal reflux review,Low
+24,Female,165,40.4,14.8,115,60,62,36.7,100,16,14.4,156,47,128,103,Mild body ache,High
+31,Male,176,60.5,19.5,110,60,73,37.1,100,17,13.7,172,48,112,94,Mild indigestion,Moderate
+18,Female,165,48.7,17.9,110,66,73,36.7,97,17,14.2,186,49,100,115,Seasonal cough,Low
+51,Male,159,53.2,21.0,106,63,70,36.9,98,17,15.4,173,43,76,111,Mild acne,Low
+24,Male,154,58.6,24.7,116,71,84,36.6,97,17,15.6,194,43,112,82,Migraine review,Moderate
+39,Female,158,53.3,21.4,104,77,65,36.6,98,15,14.0,177,46,85,87,Migraine-type headache,Moderate
+37,Male,142,53.0,26.3,105,66,70,36.8,97,16,15.9,189,50,101,50,Routine health check-up,Low
+31,Male,160,61.0,23.8,97,70,79,36.8,97,16,16.1,165,49,88,71,Weight management consultation,Low
+46,Female,168,76.8,27.2,107,71,70,36.8,97,15,16.6,169,46,111,127,Hair fall evaluation,Moderate
+39,Female,167,72.6,26.0,92,60,73,36.6,97,16,14.6,199,61,84,106,Chronic lower back pain review,Moderate
+61,Female,168,62.2,22.0,107,66,95,36.9,97,17,13.3,161,47,97,75,Allergic rhinitis symptoms,Low
+39,Male,156,55.7,22.9,97,65,75,36.8,100,17,15.4,168,54,124,147,Routine health check-up,Low
+42,Female,170,64.2,22.2,118,64,63,37.1,96,16,13.7,151,48,116,112,Mild indigestion,High
+23,Male,174,68.3,22.6,113,65,78,36.6,100,16,15.9,176,55,104,70,Cardiac wellness consultation,Low
+30,Male,147,52.1,24.1,103,67,61,36.8,97,12,14.1,199,42,75,106,Routine health check-up,Low
+55,Male,170,49.1,17.0,108,72,74,36.6,97,14,15.2,180,53,128,101,Routine health check-up,Low
+47,Male,166,40.4,14.7,113,67,70,36.5,98,14,15.0,148,56,96,123,Sore throat,Low
+30,Female,165,84.3,31.0,116,68,90,37.0,97,16,14.1,173,60,128,115,Seasonal cough,Low
+48,Female,142,56.7,28.1,119,60,77,36.6,97,16,15.0,186,61,113,109,Routine health check-up,Low
+29,Female,162,48.0,18.3,111,61,91,36.6,98,15,15.3,188,52,112,143,Routine health check-up,Low
+46,Male,171,49.2,16.8,109,66,60,36.6,97,16,14.8,186,43,69,110,Chest discomfort evaluation,Low
+56,Female,171,65.5,22.4,105,60,65,37.0,97,15,14.8,179,45,108,60,Routine health check-up,Low
+26,Female,154,58.4,24.6,116,68,69,36.9,96,17,14.8,198,46,109,68,Gastro-oesophageal reflux review,Low
+23,Female,166,49.0,17.8,107,63,77,36.6,98,17,14.0,187,47,92,139,Abdominal discomfort evaluation,Low
+38,Female,162,55.4,21.1,98,74,87,37.0,97,16,14.0,143,61,91,130,Chronic cough evaluation,Low
+31,Female,160,44.2,17.3,119,61,86,36.6,97,19,12.5,186,47,111,50,Thyroid follow-up,Low
+41,Female,163,47.2,17.8,110,67,75,36.6,97,15,14.8,182,52,110,50,Functional dyspepsia,Low
+39,Male,184,72.1,21.3,103,78,72,36.6,97,17,14.0,170,48,114,132,Mild constipation,Moderate
+27,Female,161,49.3,19.0,109,66,66,36.7,97,17,14.1,171,42,116,144,Thyroid follow-up,Moderate
+33,Male,149,44.0,19.8,104,64,86,36.7,100,17,12.8,197,57,81,75,Hair fall evaluation,High
+21,Female,177,54.7,17.5,107,63,67,36.3,97,17,15.4,150,40,118,64,Mild musculoskeletal strain,Low
+35,Male,155,58.6,24.4,115,72,89,36.7,97,17,14.1,158,55,128,71,Ear wax removal,Low
+28,Female,151,52.4,23.0,114,66,80,36.8,97,15,14.0,190,47,93,59,Mild acne,Low
+35,Male,161,49.2,19.0,118,68,74,36.6,97,16,14.5,190,57,95,149,Allergic rhinitis review,Low
+38,Male,168,64.5,22.9,100,68,73,36.7,99,16,15.6,185,48,83,123,Gastro-oesophageal reflux review,Low
+21,Female,147,49.5,22.9,116,68,74,36.6,98,15,14.1,190,42,119,67,Routine health check-up,Low
+48,Female,153,47.2,20.2,119,61,73,36.6,100,16,15.0,142,54,119,97,Neck stiffness,Low
+40,Male,163,70.1,26.4,101,70,69,36.8,98,12,14.4,197,47,88,114,Mild wheeze evaluation,High
+47,Female,144,40.4,19.5,107,66,60,36.8,97,17,13.8,135,45,71,141,Mild sinusitis,Low
+37,Female,161,44.1,17.0,114,62,76,36.6,99,16,13.8,127,55,93,126,Mild asthma review,Moderate
+65,Male,150,41.1,18.3,112,65,70,36.8,96,16,13.7,164,53,117,143,Gastro-oesophageal reflux review,Low
+31,Female,166,64.3,23.3,118,68,81,36.4,99,16,15.7,184,55,113,122,Migraine review,Low
+35,Female,182,44.7,13.5,119,60,64,36.6,96,17,15.5,156,60,128,101,Mild wheeze evaluation,Low
+41,Female,164,40.4,15.0,105,61,78,36.9,97,15,14.4,183,47,68,75,Eczema review,Low
+33,Female,157,60.8,24.7,104,70,81,36.7,96,15,15.8,151,54,110,115,Mild asthma review,Moderate
+29,Female,165,48.9,18.0,115,78,91,36.7,98,16,16.6,178,52,128,68,Routine health check-up,Low
+28,Male,174,57.3,18.9,115,66,80,36.8,97,17,15.8,186,51,115,101,Mild asthma review,Low
+23,Female,175,62.6,20.4,100,60,82,36.8,97,16,12.7,195,56,112,122,Chronic lower back pain review,Low
+27,Male,153,58.7,25.1,103,65,82,36.8,96,12,15.1,177,45,101,50,Seasonal cold symptoms,Low
+40,Male,149,62.1,28.0,96,64,81,36.5,97,17,11.7,197,46,113,102,Sleep disturbance evaluation,Moderate
+38,Male,157,53.6,21.7,115,71,66,36.6,97,16,14.7,199,46,91,134,Sore throat,Moderate
+38,Male,165,68.0,25.0,119,62,94,36.2,97,16,14.7,186,40,124,88,Chronic cough evaluation,Low
+46,Female,157,40.4,16.4,114,74,66,37.0,97,15,14.9,127,48,95,131,Dizziness evaluation,Moderate
+24,Male,156,58.2,23.9,119,64,84,36.6,97,16,16.6,196,47,115,93,Routine health check-up,High
+38,Female,157,48.4,19.6,109,67,66,36.9,97,17,15.9,184,44,63,58,Acid reflux symptoms,High
+54,Female,167,46.9,16.8,112,71,77,36.8,98,13,16.2,191,49,119,50,Migraine-type headache,Low
+45,Female,168,40.4,14.3,108,66,75,36.9,100,15,15.6,190,44,95,103,Migraine review,Low
+38,Male,170,49.5,17.1,114,67,69,36.8,99,16,15.4,197,57,119,123,Mild musculoskeletal strain,High
+28,Male,181,50.5,15.4,109,64,78,36.6,97,16,12.7,185,44,95,101,Routine health check-up,Low
+47,Female,178,51.1,16.1,109,70,71,36.6,97,17,16.4,166,49,77,98,Mild contact dermatitis,Moderate
+34,Male,168,45.2,16.0,103,60,79,36.9,99,16,13.4,194,45,87,131,Palpitation evaluation,Moderate
+46,Male,154,41.2,17.4,118,69,65,36.4,96,16,16.6,184,51,120,101,Abdominal discomfort evaluation,Low
+22,Female,157,61.2,24.8,116,67,84,36.9,100,17,16.1,182,42,106,132,Ear wax removal,Low
+42,Female,171,43.7,14.9,102,65,74,36.6,97,15,11.6,194,45,103,70,Seasonal cold symptoms,Low
+42,Female,158,53.6,21.5,103,66,70,37.1,96,17,15.7,181,53,87,130,Routine health check-up,Low
+18,Male,187,57.3,16.4,113,62,63,36.8,96,16,14.5,193,42,83,96,Routine health check-up,Moderate
+43,Female,166,56.8,20.6,119,67,85,36.9,99,17,16.4,187,45,108,58,Fatigue and weight change evaluation,Low
+30,Male,164,55.5,20.6,103,61,86,36.8,97,16,14.2,179,51,102,127,Mild asthma review,Low
+46,Female,150,48.8,21.7,112,72,60,36.6,97,17,15.6,180,47,111,121,Routine health check-up,Moderate
+61,Male,165,73.1,26.9,119,66,62,36.6,98,15,14.3,180,53,79,72,Mild sinusitis,High
+31,Male,166,49.9,18.1,105,71,70,37.0,97,17,16.5,199,45,101,119,Fungal skin infection,High
+45,Male,156,71.8,29.5,96,68,66,36.6,98,16,13.6,156,57,103,133,Ear wax removal,Low
+27,Female,154,40.4,17.0,112,69,69,36.2,97,14,15.6,190,47,77,96,Migraine review,Low
+29,Female,155,75.7,31.5,108,60,72,37.0,96,16,16.1,188,57,106,111,Seasonal cold symptoms,Low
+56,Female,163,51.7,19.5,111,65,84,36.7,98,17,14.1,198,40,82,145,Chronic lower back pain review,Low
+40,Female,159,70.3,27.8,109,64,82,36.7,97,17,13.1,198,50,120,57,Chronic lower back pain review,Low
+24,Female,161,57.1,22.0,110,60,97,36.5,97,18,15.2,176,52,114,50,General fatigue evaluation,Low
+26,Female,152,74.3,32.2,110,68,66,36.6,96,15,15.5,167,48,115,107,Acid reflux symptoms,Low
+35,Male,157,61.2,24.8,116,64,71,36.8,98,16,11.8,176,54,120,76,Weight management consultation,Low
+33,Male,162,40.4,15.4,111,60,76,36.8,97,17,14.5,194,44,115,124,Thyroid follow-up,Low
+33,Male,176,58.4,18.9,107,65,73,36.6,98,13,15.2,187,40,107,83,Tension-type headache,Low
+25,Female,182,52.2,15.8,119,60,74,36.6,97,16,15.0,154,55,128,99,Migraine-type headache,Low
+32,Female,160,49.3,19.3,105,60,78,36.8,97,16,14.8,153,54,99,107,Seasonal cough,Moderate
+37,Female,189,56.6,15.8,113,70,81,36.8,99,16,13.6,183,58,104,134,Mild body ache,Low
+45,Female,165,55.3,20.3,111,66,81,36.7,97,17,15.0,166,49,73,110,Knee pain evaluation,Moderate
+29,Male,166,45.3,16.4,116,71,66,36.6,98,17,13.7,148,49,89,58,Mild constipation,Moderate
+29,Male,148,70.7,32.3,119,68,65,36.6,98,17,14.0,199,49,115,112,Routine health check-up,Low
+54,Female,164,42.9,16.0,102,62,72,36.8,97,16,13.8,158,53,81,116,Functional dyspepsia,Low
+30,Female,152,45.2,19.6,111,67,63,36.6,99,17,15.5,190,44,89,123,Mild indigestion,Moderate
+48,Female,163,61.1,23.0,110,68,66,36.6,98,14,13.4,192,43,102,120,Migraine-type headache,Low
+34,Male,183,57.1,17.1,112,69,75,36.7,99,16,13.1,181,50,96,50,Lower back pain,Low
+34,Male,181,68.5,20.9,106,64,63,36.6,98,15,13.9,189,42,60,139,Routine health check-up,Low
+50,Female,177,40.4,12.9,99,72,80,36.3,96,12,14.5,199,50,110,108,Routine health check-up,Low
+30,Female,154,55.7,23.5,118,66,67,36.7,100,17,15.8,160,57,90,133,Allergic rhinitis symptoms,Low
+22,Male,165,66.7,24.5,103,63,68,36.5,100,17,14.7,186,46,105,67,Lower back pain,Low
+38,Female,169,42.7,15.0,119,72,74,36.6,100,16,15.4,178,52,89,139,Dizziness evaluation,Low
+42,Male,151,49.9,21.9,113,60,85,36.4,100,14,14.4,178,45,113,132,Routine health check-up,High
+39,Male,183,42.9,12.8,113,72,84,36.6,100,15,13.0,199,42,108,87,Routine health check-up,Low
+34,Male,160,40.4,15.8,111,66,80,37.0,99,17,16.0,199,50,128,83,Cardiac wellness consultation,High
+41,Female,163,64.0,24.1,112,66,63,36.7,98,14,14.9,188,48,88,76,Routine health check-up,Low
+29,Female,162,40.4,15.4,112,60,69,36.5,97,17,16.6,137,47,87,96,Neck stiffness,Low
+52,Female,158,45.7,18.3,117,66,79,37.1,97,16,13.4,198,50,99,95,Mild acne,High
+25,Male,165,54.1,19.9,114,60,72,36.4,97,17,14.9,180,50,81,50,Allergic rhinitis review,Moderate
+42,Male,153,50.7,21.7,115,60,69,37.1,97,16,14.1,159,44,81,146,Migraine review,Low
+42,Female,164,44.1,16.4,115,61,88,36.7,100,15,15.8,156,40,111,91,Dizziness evaluation,High
+46,Female,156,65.1,26.8,116,69,78,36.6,98,18,15.5,192,41,116,88,Hair fall evaluation,Moderate
+33,Female,155,57.5,23.9,102,66,62,36.8,97,17,16.0,189,49,104,104,Mild contact dermatitis,Low
+46,Male,161,69.5,26.8,113,71,77,36.6,100,15,11.9,199,57,99,96,Sore throat,High
+27,Male,146,57.2,26.8,119,60,78,36.3,99,17,15.1,194,50,105,134,Mild constipation,Moderate
+52,Male,158,41.7,16.7,119,61,92,36.9,96,17,14.2,197,48,113,77,Allergic rhinitis symptoms,Moderate
+18,Female,168,48.5,17.2,110,72,87,36.6,100,16,14.1,144,45,128,114,Mild constipation,Low
+42,Female,157,50.1,20.3,98,60,60,36.8,97,17,14.1,145,44,124,131,Mild sinusitis,Low
+33,Female,156,76.9,31.6,101,64,65,36.9,97,15,13.9,160,54,99,90,Mild body ache,High
+36,Female,169,40.4,14.1,109,66,72,36.5,97,16,15.2,164,53,76,101,Thyroid follow-up,Moderate
+35,Female,166,79.6,28.9,104,71,60,36.8,97,17,13.4,167,54,118,76,Mild musculoskeletal strain,High
+29,Female,168,56.7,20.1,119,65,71,36.6,98,12,15.2,178,50,115,108,Thyroid follow-up,Low
+22,Female,161,48.9,18.9,107,61,63,36.8,97,15,14.1,179,43,114,91,Acid reflux symptoms,Moderate
+39,Male,165,52.3,19.2,111,73,77,36.6,95,18,15.3,161,43,110,85,Weight management consultation,Low
+56,Female,163,79.2,29.8,118,71,80,36.6,98,15,15.2,159,46,103,91,Seasonal cold symptoms,Moderate
+45,Female,157,65.0,26.4,99,64,72,36.6,96,16,14.4,192,44,89,129,Mild acne,Low
+60,Male,189,44.0,12.3,107,62,83,36.7,97,17,14.5,197,46,98,105,Acid reflux symptoms,Moderate
+45,Male,166,40.4,14.7,114,68,74,36.6,97,17,12.9,198,59,77,74,Migraine review,Low
+34,Female,149,58.0,26.1,109,64,73,36.5,96,16,14.2,159,49,81,63,Mild asthma review,High
+42,Male,157,40.4,16.4,118,62,68,36.4,97,15,14.2,184,49,128,70,Palpitation evaluation,Low
+30,Female,144,48.0,23.1,110,63,69,36.6,97,16,11.6,199,58,104,141,Routine health check-up,Moderate
+42,Female,144,40.7,19.6,113,71,72,36.8,97,18,13.1,196,46,128,119,Fungal skin infection,Low
+38,Male,157,53.0,21.5,116,68,86,36.7,97,16,13.2,189,57,97,115,Mild wheeze evaluation,Low
+39,Male,160,50.0,19.5,113,72,66,36.8,97,16,14.7,172,45,128,60,Mild constipation,Low
+21,Female,159,47.9,18.9,115,68,70,36.8,98,15,14.9,190,44,118,95,Migraine review,Moderate
+45,Female,159,40.4,16.0,102,62,87,36.7,98,16,13.0,147,45,108,130,Lower back pain,Low
+18,Female,157,46.5,18.9,117,74,80,37.0,98,17,14.7,189,47,128,99,Chronic lower back pain review,Low
+39,Male,161,61.9,23.9,106,63,71,36.7,100,17,15.2,159,42,98,126,Routine health check-up,Low
+42,Male,157,56.9,23.1,111,68,74,36.6,97,16,15.6,185,70,85,108,Chest discomfort evaluation,Low
+36,Female,154,62.7,26.4,100,66,79,36.7,97,15,14.7,162,46,82,130,Mild contact dermatitis,Low
+19,Female,155,53.1,22.1,110,63,62,36.3,98,17,15.8,188,46,115,69,Thyroid follow-up,Low
+18,Male,153,41.4,17.7,119,62,77,36.6,100,16,15.1,169,49,112,149,Routine health check-up,Moderate
+26,Male,160,57.8,22.6,115,65,75,36.7,99,16,15.0,178,48,85,52,Lower back pain,Low
+43,Female,171,53.4,18.3,101,66,82,36.8,98,13,15.2,186,42,84,67,Routine health check-up,Moderate
+56,Female,150,44.6,19.8,115,63,79,36.6,98,15,13.5,180,53,117,92,Routine health check-up,High
+28,Female,154,47.2,19.9,119,64,69,36.4,96,16,15.7,196,46,111,120,Routine health check-up,Low
+26,Female,179,40.4,12.6,103,71,62,36.6,99,15,15.6,187,56,81,109,Routine health check-up,Low
+42,Female,153,43.2,18.5,119,74,62,36.7,100,17,16.0,183,50,112,76,Breathlessness on exertion evaluation,Moderate
+40,Male,169,46.4,16.2,113,65,60,36.8,97,16,15.0,172,43,96,61,Seasonal cough,Low
+30,Female,158,43.7,17.5,109,68,67,36.8,100,16,14.1,144,54,100,100,Routine health check-up,Low
+25,Male,155,40.4,16.8,116,64,66,36.6,99,14,14.4,194,42,112,104,Routine health check-up,Low
+29,Female,155,43.8,18.2,114,69,68,36.6,97,17,15.1,157,47,61,58,Routine health check-up,Low
+39,Male,156,44.0,18.1,111,63,64,36.7,100,16,15.3,199,46,92,104,Mild contact dermatitis,Low
+35,Male,165,46.5,17.1,119,60,60,36.6,97,16,14.7,178,45,105,78,Migraine review,Moderate
+59,Female,157,48.3,19.6,112,76,73,37.1,97,16,14.0,179,40,123,50,Eczema review,Low
+47,Female,153,41.6,17.8,104,74,68,36.8,97,17,14.7,176,63,76,50,Routine health check-up,Moderate
+20,Male,183,60.5,18.1,111,64,67,36.7,97,16,14.0,187,47,86,103,Mild sinusitis,Low
+52,Female,153,40.4,17.3,99,60,73,36.9,96,16,13.5,127,42,105,85,Mild sinusitis,Low
+28,Female,145,51.8,24.6,113,62,77,36.8,97,17,14.2,199,44,103,142,Mild sinusitis,Low
+48,Male,164,40.4,15.0,95,66,60,36.7,98,15,16.6,183,50,89,105,Routine health check-up,Low
+41,Male,175,55.3,18.1,119,67,79,36.8,97,18,15.1,176,50,83,85,Routine health check-up,Low
+25,Female,157,43.7,17.7,119,63,89,36.5,97,17,13.5,199,40,107,65,Acid reflux symptoms,Low
+24,Male,176,71.5,23.1,111,78,82,36.6,97,16,13.7,199,47,118,130,Migraine-type headache,Moderate
+51,Male,176,57.1,18.4,108,65,97,36.6,100,14,16.6,182,45,103,100,Lower back pain,Low
+18,Male,186,60.7,17.5,112,63,86,36.9,97,15,16.6,178,44,104,111,Hair fall evaluation,Low
+39,Male,181,42.3,12.9,97,68,85,36.8,98,18,16.2,166,53,82,112,Seasonal cold symptoms,Low
+39,Male,159,53.6,21.2,114,69,72,36.8,97,16,14.3,153,55,105,58,General fatigue evaluation,Low
+29,Female,157,47.6,19.3,112,67,76,36.7,97,16,14.8,196,45,93,139,Knee pain evaluation,Low
+59,Male,154,56.3,23.7,113,67,77,36.7,96,17,14.8,171,56,96,113,Mild sinusitis,Moderate
+41,Female,166,51.4,18.7,115,63,82,36.8,97,17,14.5,151,46,89,111,Routine health check-up,Low
+29,Female,178,48.7,15.4,114,64,60,37.0,99,17,12.4,131,48,128,126,Routine health check-up,Moderate
+37,Male,154,47.4,20.0,118,68,80,37.0,96,17,11.6,169,49,109,143,Mild acne,Moderate
+55,Male,171,68.0,23.3,100,62,71,37.0,97,14,16.1,156,45,123,123,Mild musculoskeletal strain,Low
+19,Male,159,48.1,19.0,102,69,78,36.6,97,13,15.3,182,48,108,97,Chest discomfort evaluation,High
+33,Female,159,85.2,33.7,108,63,65,36.5,96,12,14.2,180,52,116,63,Ear wax removal,Low
+55,Male,164,43.2,16.1,94,63,90,36.4,97,16,13.0,171,54,96,50,Migraine review,Moderate
+64,Male,149,44.5,20.0,109,66,60,36.6,96,17,15.0,175,44,98,100,Fatigue and weight change evaluation,Low
+49,Male,183,57.9,17.3,116,69,75,36.8,99,17,12.4,169,53,64,114,Eczema review,Low
+33,Male,146,58.5,27.4,108,63,68,36.8,99,16,14.7,184,40,94,126,Hair fall evaluation,Low
+46,Male,157,40.4,16.4,111,69,79,36.8,98,16,15.0,199,49,78,88,Allergic rhinitis review,Low
+18,Female,161,46.2,17.8,107,64,62,36.5,100,14,13.7,190,43,125,59,Routine health check-up,Low
+30,Male,145,80.5,38.3,109,63,78,36.5,95,17,14.2,187,57,126,113,Migraine review,Moderate
+54,Female,161,49.0,18.9,106,70,71,36.7,97,16,15.6,175,58,109,90,Allergic rhinitis review,Low
+41,Female,161,40.4,15.6,100,72,76,37.0,95,16,15.2,190,52,93,123,Mild sinusitis,High
+20,Female,167,50.7,18.2,114,65,73,36.9,97,16,14.5,131,50,116,73,Sleep disturbance evaluation,Low
+28,Male,167,70.0,25.1,105,60,69,36.6,96,17,14.4,199,57,92,73,Mild wheeze evaluation,Low
+36,Male,163,59.5,22.4,109,60,65,36.5,98,17,13.5,134,40,112,63,Thyroid follow-up,High
+37,Female,177,60.1,19.2,102,60,89,36.7,99,17,16.3,176,49,119,76,Mild sinusitis,Low
+23,Female,175,53.4,17.4,112,67,81,36.5,98,17,16.3,167,50,100,68,Abdominal discomfort evaluation,High
+27,Female,144,93.5,45.1,118,74,73,36.9,98,17,15.5,184,49,102,72,Chronic lower back pain review,High
+39,Female,170,60.3,20.9,114,63,79,36.4,98,17,15.1,167,50,109,105,Sleep disturbance evaluation,Low
+46,Male,169,48.4,16.9,111,68,75,36.8,100,15,15.1,199,54,75,123,Chronic cough evaluation,Low
+51,Male,165,47.5,17.4,118,60,80,36.8,97,16,13.8,147,54,104,84,Ear wax removal,Low
+22,Female,179,41.1,12.8,117,69,71,36.6,98,14,16.6,198,50,109,63,Knee pain evaluation,Low
+22,Male,162,42.0,16.0,99,67,73,36.6,97,14,14.4,188,60,106,50,Mild indigestion,Moderate
+22,Female,166,75.8,27.5,105,65,64,36.5,99,16,14.0,183,55,102,132,Abdominal discomfort evaluation,Low
+46,Female,167,40.4,14.5,104,66,76,36.8,99,16,15.6,166,53,100,134,General fatigue evaluation,Low
+49,Male,168,51.3,18.2,108,65,72,36.6,98,15,13.9,190,42,95,84,Routine health check-up,Low
+48,Male,168,49.5,17.5,109,72,72,36.3,98,17,16.3,199,46,85,87,Mild body ache,Low
+35,Male,173,52.8,17.6,110,67,65,36.8,99,17,15.7,197,59,92,141,Routine health check-up,Low
+23,Female,142,57.7,28.6,98,68,68,36.5,97,16,13.3,168,46,125,98,Seasonal cough,High
+62,Male,149,58.0,26.1,110,65,95,36.6,97,17,14.7,199,45,60,89,Allergic rhinitis review,Low
+44,Female,161,40.4,15.6,114,66,71,36.8,97,17,14.2,179,47,83,146,Mild wheeze evaluation,Low
+54,Male,164,52.6,19.6,111,71,64,36.6,100,18,15.1,171,54,64,54,Mild acne,Low
+51,Female,166,77.5,28.1,109,69,66,36.8,100,19,16.6,171,55,101,119,Chronic lower back pain review,High
+23,Female,166,47.6,17.3,112,61,75,36.6,96,17,16.3,167,44,103,78,Sleep disturbance evaluation,Low
+19,Female,157,48.0,19.5,119,67,72,37.0,99,16,16.1,178,43,80,122,Seasonal cold symptoms,High
+35,Female,173,52.4,17.5,104,63,60,37.0,100,18,15.0,193,45,108,125,Thyroid follow-up,Low
+21,Female,159,70.1,27.8,109,63,74,36.6,97,16,14.4,152,54,112,149,Sleep disturbance evaluation,Low
+36,Male,161,54.9,21.2,107,64,68,36.6,98,16,12.8,184,50,117,66,Acid reflux symptoms,Low
+24,Female,162,48.6,18.5,108,72,68,36.8,96,15,16.4,190,57,117,67,Routine health check-up,Moderate
+46,Male,142,49.5,24.5,117,71,86,36.9,100,16,12.9,192,55,76,98,Mild body ache,Moderate
+37,Male,169,40.6,14.2,112,71,85,36.6,100,17,12.7,167,42,114,98,Gastro-oesophageal reflux review,Low
+65,Female,184,63.5,18.8,106,69,87,36.9,97,17,15.6,165,47,80,110,Thyroid follow-up,Low
+38,Male,152,73.0,31.6,106,66,93,36.8,98,16,13.3,187,54,89,54,Routine health check-up,Low
+30,Female,170,71.6,24.8,111,66,70,36.7,97,17,14.4,178,47,85,135,Routine health check-up,Low
+48,Male,160,52.9,20.7,109,63,71,36.8,97,14,14.5,158,60,96,109,Fungal skin infection,Moderate
+33,Male,155,50.0,20.8,105,66,74,36.4,96,17,13.2,170,45,96,74,Weight management consultation,Low
+28,Male,150,40.4,18.0,119,64,75,36.7,100,18,14.4,184,48,98,52,Seasonal cold symptoms,Low
+44,Male,159,57.0,22.5,113,63,63,36.7,100,17,14.7,176,45,114,138,Gastro-oesophageal reflux review,Low
+18,Male,183,77.1,23.0,101,68,80,36.9,98,16,13.9,155,49,117,103,General fatigue evaluation,High
+32,Male,153,62.9,26.9,110,65,76,36.6,100,16,15.6,173,49,82,98,Migraine review,Low
+37,Female,165,81.6,30.0,95,69,82,36.6,96,16,13.5,186,52,72,67,Gastro-oesophageal reflux review,High
+41,Female,162,45.2,17.2,108,64,79,36.6,96,16,14.5,184,52,120,131,Functional dyspepsia,Low
+30,Male,177,54.4,17.4,114,67,80,36.8,96,17,12.4,167,52,126,76,Mild indigestion,Low
+45,Female,156,57.8,23.8,113,66,87,36.6,99,17,13.9,168,50,66,100,Sleep disturbance evaluation,Moderate
+43,Female,160,72.2,28.2,106,68,63,36.5,96,15,12.4,183,55,117,65,Mild sinusitis,High
+44,Female,176,50.5,16.3,114,71,67,36.6,97,15,15.9,188,55,92,117,Routine health check-up,Low
+60,Male,165,50.9,18.7,102,64,77,36.6,97,20,14.6,193,42,110,93,Mild indigestion,Moderate
+35,Male,172,41.8,14.1,119,71,86,36.6,97,16,16.1,192,46,108,115,Mild musculoskeletal strain,Low
+52,Male,148,51.4,23.5,116,61,70,36.6,97,16,15.3,194,50,122,67,Gastro-oesophageal reflux review,High
+29,Male,171,45.6,15.6,117,71,93,36.5,97,16,13.1,166,49,110,62,Mild musculoskeletal strain,Low
+48,Male,158,59.5,23.8,108,68,97,36.2,100,17,16.5,158,51,123,65,Seasonal cough,Low
+39,Female,168,62.0,22.0,102,63,64,36.6,96,16,16.6,172,53,84,81,Mild asthma review,Moderate
+19,Male,153,50.4,21.5,112,69,71,36.8,96,15,11.8,199,41,117,124,Mild sinusitis,High
+38,Female,165,40.4,14.8,119,63,77,36.6,99,16,16.3,155,48,109,129,Seasonal cough,Low
+41,Female,153,43.6,18.6,115,66,60,36.3,97,16,13.9,199,50,103,125,Chronic lower back pain review,Low
+32,Male,174,54.8,18.1,112,69,66,36.8,98,17,14.6,152,51,73,120,Palpitation evaluation,Low
+43,Female,161,75.0,28.9,113,69,81,36.7,98,17,15.7,135,49,100,113,Chronic cough evaluation,Moderate
+20,Female,169,58.0,20.3,111,65,90,36.6,96,16,14.5,170,58,119,81,Routine health check-up,Low
+45,Female,173,42.7,14.3,110,68,92,36.6,96,15,14.8,180,47,116,124,Migraine review,Low
+48,Male,166,74.9,27.2,103,63,69,36.9,97,16,16.1,157,55,125,104,Mild asthma review,Low
+32,Male,159,50.1,19.8,101,63,84,36.5,96,16,14.7,156,50,111,50,Dry skin and itching,Low
+51,Female,142,63.0,31.2,115,69,68,36.6,96,12,13.7,189,50,66,82,Mild musculoskeletal strain,Moderate
+29,Male,165,59.9,22.0,115,68,74,36.9,97,16,14.7,185,61,98,87,Abdominal discomfort evaluation,Moderate
+35,Female,151,47.3,20.7,112,60,89,36.6,98,14,13.5,160,42,95,86,Fungal skin infection,Low
+21,Male,166,50.9,18.5,109,69,74,36.4,98,17,13.6,192,47,128,50,Routine health check-up,Low
+18,Male,161,64.1,24.7,100,64,71,36.6,97,16,13.8,178,48,111,67,Sore throat,Low
+51,Female,163,58.8,22.1,110,71,67,36.8,96,16,14.1,190,59,97,58,Allergic rhinitis review,High
+18,Male,163,40.4,15.2,109,60,84,36.7,97,16,12.3,127,52,126,53,Seasonal cough,Low
+54,Male,170,65.6,22.7,115,70,74,36.6,99,16,16.1,194,59,72,99,Routine health check-up,Low
+36,Female,163,40.4,15.2,114,69,60,36.6,97,12,15.3,154,46,120,86,General fatigue evaluation,Low
+21,Female,173,64.1,21.4,96,75,69,36.8,100,17,12.9,164,40,121,101,Routine health check-up,Low
+47,Male,164,51.0,19.0,119,63,67,37.1,98,16,15.5,199,47,109,105,Chronic cough evaluation,High
+46,Female,160,58.3,22.8,105,61,69,36.8,98,17,13.7,187,52,94,113,Mild indigestion,Low
+45,Female,183,54.4,16.2,111,67,66,36.5,96,16,14.9,189,41,109,99,Mild indigestion,Moderate
+37,Female,169,53.4,18.7,119,60,70,36.5,100,16,14.9,199,49,95,68,Routine health check-up,Low
+37,Male,180,49.0,15.1,110,67,73,36.6,97,15,15.0,186,48,112,66,Acid reflux symptoms,Moderate
+30,Male,164,43.3,16.1,110,67,72,36.6,97,16,15.2,195,47,108,121,Mild musculoskeletal strain,High
+54,Male,170,52.1,18.0,116,65,68,36.1,99,16,12.7,135,49,75,98,Acid reflux symptoms,Low
+37,Female,165,47.0,17.3,107,61,69,36.9,97,16,13.2,178,50,99,78,Tension-type headache,High
+35,Female,161,40.4,15.6,114,67,69,36.6,98,17,15.3,141,51,93,130,Abdominal discomfort evaluation,High
+52,Male,170,49.7,17.2,111,78,69,37.1,96,16,13.4,199,47,98,126,Migraine review,Moderate
+30,Female,151,51.6,22.6,105,70,68,36.2,98,18,13.9,196,73,75,149,Weight management consultation,Low
+48,Female,171,79.6,27.2,109,60,75,36.2,97,16,13.6,181,61,115,133,Routine health check-up,Low
+18,Male,170,46.7,16.2,115,61,87,37.0,97,15,15.4,184,45,95,118,Hair fall evaluation,High
+38,Male,182,40.4,12.2,119,60,89,36.9,96,17,16.6,199,52,98,92,General fatigue evaluation,Low
+19,Male,184,40.4,11.9,110,63,71,36.6,96,16,12.4,187,47,100,131,Mild asthma review,High
+40,Male,165,43.3,15.9,115,67,71,36.5,97,16,13.9,172,43,106,77,Sore throat,Moderate
+18,Male,169,58.2,20.4,91,63,69,36.7,99,17,16.6,199,47,95,89,Mild acne,Low
+44,Female,168,56.3,19.9,119,69,81,36.9,97,17,16.6,184,47,89,129,Mild contact dermatitis,High
+30,Male,150,55.0,24.4,113,68,80,36.6,100,15,14.7,192,51,106,107,Fungal skin infection,Low
+48,Female,159,48.8,19.3,110,60,74,36.8,98,13,15.8,190,45,80,129,Routine health check-up,Low
+48,Female,168,54.2,19.2,119,63,92,36.4,96,15,13.4,197,44,99,87,Mild constipation,Low
+28,Female,172,45.0,15.2,102,64,78,36.5,96,17,15.3,161,45,102,100,Knee pain evaluation,Moderate
+34,Female,171,77.5,26.5,112,70,72,36.5,97,16,13.3,199,40,126,66,Functional dyspepsia,Low
+43,Male,154,64.7,27.3,101,66,89,36.8,96,16,13.9,197,49,109,104,Chronic lower back pain review,Moderate
+37,Male,158,49.3,19.7,108,68,64,36.6,97,17,12.8,190,43,101,132,Thyroid follow-up,Low
+50,Female,155,50.8,21.1,113,65,75,36.6,100,16,16.6,199,46,118,92,Routine health check-up,Moderate
+48,Female,170,40.4,14.0,113,63,96,36.1,98,18,13.4,178,40,91,70,Sleep disturbance evaluation,Low
+29,Male,176,40.4,13.0,98,71,85,36.7,100,16,12.1,199,40,105,119,Routine health check-up,Low
+46,Male,180,65.7,20.3,105,63,78,36.6,100,13,13.6,184,52,92,118,Mild musculoskeletal strain,Low
+33,Female,156,63.8,26.2,111,70,67,36.5,99,14,15.4,199,52,76,108,Knee pain evaluation,Low
+32,Female,162,44.4,16.9,107,63,81,36.8,97,12,16.1,193,56,107,122,Seasonal cold symptoms,High
+43,Female,157,62.9,25.5,108,65,70,37.0,98,17,14.9,199,57,95,50,Chronic lower back pain review,Low
+29,Male,165,57.8,21.2,101,62,72,36.9,98,16,13.7,192,63,98,75,Hair fall evaluation,Moderate
+38,Female,155,43.0,17.9,112,73,60,36.8,97,12,15.2,187,45,127,120,Mild indigestion,Low
+34,Female,162,48.6,18.5,101,67,61,36.6,100,16,15.7,177,40,84,126,Mild contact dermatitis,Low
+37,Male,156,66.7,27.4,111,67,97,36.6,99,16,12.9,178,73,99,90,Sore throat,High
+41,Male,174,49.4,16.3,112,66,60,36.9,97,20,14.6,161,52,99,107,Mild wheeze evaluation,Low
+25,Female,149,45.1,20.3,113,68,66,36.6,97,17,13.7,184,47,78,134,Routine health check-up,Low
+35,Female,165,46.0,16.9,102,72,66,36.6,97,17,13.1,195,44,104,78,Mild contact dermatitis,High
+21,Male,146,49.8,23.4,117,66,85,36.7,96,17,14.4,173,50,99,50,Routine health check-up,Low
+31,Female,150,45.1,20.0,110,70,60,36.9,97,15,15.8,183,45,90,59,Seasonal cough,Low
+27,Female,176,67.7,21.9,111,63,97,36.9,95,16,15.5,175,43,105,121,Mild musculoskeletal strain,Low
+26,Male,180,40.4,12.5,99,68,75,36.3,97,17,15.7,195,42,103,138,Routine health check-up,Low
+47,Female,146,46.4,21.8,108,69,70,36.5,97,12,11.9,164,42,101,85,Mild contact dermatitis,High
+28,Female,170,63.9,22.1,96,68,78,36.7,97,12,14.6,179,41,101,86,Sleep disturbance evaluation,Low
+34,Male,165,48.8,17.9,110,67,92,36.5,100,17,15.5,199,60,120,110,Routine health check-up,Low
+40,Male,161,50.5,19.5,118,63,69,36.7,96,15,13.0,130,48,101,50,Allergic rhinitis review,Low
+30,Female,159,59.6,23.6,112,70,79,37.0,97,16,15.2,194,52,107,88,Chronic lower back pain review,Low
+29,Female,186,71.1,20.6,115,68,71,36.3,96,16,16.2,199,50,101,122,Mild musculoskeletal strain,Low
+27,Female,159,46.7,18.5,107,61,76,37.0,100,16,15.9,169,46,97,88,Chronic lower back pain review,Low
+28,Female,176,57.5,18.6,119,61,82,36.7,99,14,16.6,166,53,93,136,Chronic cough evaluation,Moderate
+44,Female,146,50.0,23.5,111,67,67,36.3,96,17,16.0,152,47,113,90,Abdominal discomfort evaluation,Low
+33,Female,160,59.4,23.2,110,66,63,36.6,97,17,14.1,191,41,100,94,Thyroid follow-up,Low
+19,Male,168,62.6,22.2,101,68,74,36.9,97,17,15.5,172,44,103,127,Migraine review,High
+30,Male,179,51.6,16.1,119,60,83,36.6,96,19,14.8,186,59,83,85,Dizziness evaluation,Moderate
+28,Male,178,64.2,20.3,107,66,87,36.8,100,17,15.8,128,69,105,103,Routine health check-up,Low
+29,Male,162,54.2,20.7,114,64,81,36.7,97,16,15.0,149,46,114,107,Tension-type headache,Moderate
+26,Female,168,52.3,18.5,112,73,60,36.6,97,16,16.1,178,43,115,116,Sore throat,Low
+27,Female,174,45.2,14.9,100,63,72,36.6,99,14,13.2,181,44,102,76,Seasonal cough,Low
+30,Male,150,58.8,26.1,114,68,69,36.5,96,17,14.5,161,47,116,113,Seasonal cold symptoms,Low
+34,Male,177,61.3,19.6,119,78,60,36.7,97,16,11.6,157,40,96,132,Breathlessness on exertion evaluation,Low
+21,Female,179,51.4,16.0,109,69,72,36.8,98,16,15.1,193,49,115,122,Ear wax removal,Low
+39,Female,163,46.0,17.3,95,68,62,36.6,97,14,12.0,176,52,110,104,Mild acne,Moderate
+29,Female,158,46.7,18.7,110,72,74,36.7,97,17,14.9,177,49,105,105,Seasonal cold symptoms,High
+37,Female,175,71.5,23.3,110,66,67,36.6,97,15,14.4,185,50,109,74,Mild body ache,Moderate
+48,Male,159,55.9,22.1,100,63,75,36.6,100,17,16.6,168,58,84,108,Dry skin and itching,Low
+47,Female,162,41.0,15.6,111,66,82,36.8,99,15,16.6,173,47,119,50,Chronic lower back pain review,High
+44,Male,174,40.4,13.3,99,60,82,36.4,96,14,13.9,181,46,101,50,Seasonal cold symptoms,Low
+50,Female,164,52.2,19.4,107,67,75,36.7,97,16,14.2,173,51,95,92,Migraine review,Low
+40,Male,151,43.0,18.9,108,71,68,36.6,99,16,14.6,145,40,110,99,Routine health check-up,Low
+22,Female,162,61.8,23.5,111,65,77,36.9,100,15,16.1,180,50,95,66,General fatigue evaluation,Low
+37,Female,157,63.6,25.8,113,67,62,36.9,97,17,13.7,199,49,117,87,Routine health check-up,Low
+27,Female,177,49.8,15.9,106,66,69,36.3,100,16,16.0,185,50,107,71,Mild asthma review,Moderate
+35,Female,168,52.7,18.7,111,64,84,36.6,97,14,14.3,199,51,104,134,Ear wax removal,Low
+33,Male,162,40.4,15.4,107,61,68,36.7,98,17,13.4,195,46,118,72,Thyroid follow-up,Low
+33,Male,170,57.0,19.7,103,60,66,36.7,97,18,14.3,163,55,104,58,Chronic cough evaluation,Moderate
+29,Male,143,44.5,21.8,117,74,80,36.5,97,16,12.0,196,51,98,107,Hair fall evaluation,Low
+21,Male,166,60.2,21.8,91,69,60,37.0,96,16,13.4,178,48,81,114,Sleep disturbance evaluation,Moderate
+38,Male,158,42.3,16.9,109,70,62,36.8,100,18,16.6,166,59,118,60,Breathlessness on exertion evaluation,High
+30,Male,173,82.0,27.4,107,65,67,37.0,97,12,16.5,149,48,80,143,Chronic lower back pain review,High
+41,Male,170,72.2,25.0,112,67,72,36.6,97,16,15.7,179,46,63,103,Mild constipation,Low
+33,Male,160,56.3,22.0,100,71,85,36.6,96,16,16.0,174,47,99,104,Hair fall evaluation,Moderate
+57,Male,156,57.5,23.6,114,62,75,36.6,97,14,16.6,188,42,101,100,Mild acne,High
+29,Female,154,53.2,22.4,110,65,60,36.6,99,17,14.8,191,52,108,120,Hair fall evaluation,Moderate
+47,Female,167,51.5,18.5,116,66,77,36.7,97,16,13.0,189,58,109,118,Mild acne,Low
+41,Female,166,51.4,18.7,106,60,76,36.8,98,16,14.5,168,43,114,115,Knee pain evaluation,Low
+22,Male,170,43.0,14.9,113,69,86,36.9,96,15,14.9,188,44,128,105,Mild musculoskeletal strain,Low
+32,Male,164,82.2,30.6,103,69,88,37.0,97,16,14.8,146,40,114,75,Sore throat,Moderate
+21,Female,154,65.9,27.8,119,60,67,36.6,99,16,15.0,172,59,72,83,Routine health check-up,Low
+35,Female,165,46.5,17.1,119,63,72,36.9,97,15,15.7,164,48,106,85,Cardiac wellness consultation,Low
+65,Male,160,44.8,17.5,119,65,82,36.6,96,14,16.4,185,50,110,127,Routine health check-up,Low
+36,Male,165,57.7,21.2,98,68,68,36.4,99,17,16.0,199,50,80,93,Lower back pain,Moderate
+30,Female,163,50.0,18.8,114,67,71,36.7,98,17,13.9,199,54,88,128,Mild body ache,High
+27,Female,167,42.4,15.2,118,64,72,36.9,100,16,12.5,158,67,107,102,Gastro-oesophageal reflux review,Low
+28,Male,176,44.8,14.5,113,69,79,36.6,100,17,15.1,192,51,89,60,Mild contact dermatitis,Low
+32,Male,162,52.8,20.1,116,63,67,36.6,100,17,13.1,166,49,94,141,Gastro-oesophageal reflux review,Low
+38,Female,161,64.1,24.7,117,65,69,36.8,97,16,12.6,199,49,120,54,Sore throat,Low
+18,Male,176,64.8,20.9,114,65,76,36.6,99,16,16.6,177,49,88,134,Fatigue and weight change evaluation,Low
+55,Male,148,52.8,24.1,93,63,74,36.8,98,16,13.0,186,49,79,89,Mild contact dermatitis,Low
+29,Female,167,50.5,18.1,106,64,74,36.6,95,17,16.1,199,46,64,107,Dizziness evaluation,Low
+35,Female,156,45.5,18.7,107,64,64,36.8,100,16,15.2,152,46,81,102,Abdominal discomfort evaluation,Low
+42,Male,178,45.0,14.2,113,70,81,36.6,97,12,15.2,162,43,83,118,Dry skin and itching,Low
+34,Male,154,47.9,20.2,98,71,81,37.0,99,18,15.4,196,49,105,82,Mild constipation,Low
+31,Male,145,54.6,26.0,111,60,82,36.6,99,16,14.3,155,49,93,64,Mild indigestion,Low
+35,Male,182,52.4,15.8,105,64,65,36.5,99,17,14.4,194,44,121,50,Routine health check-up,Low
+50,Male,158,48.7,19.5,111,67,86,36.6,97,17,15.3,174,42,100,56,Sore throat,Low
+41,Male,152,86.4,37.4,106,64,75,36.9,97,16,13.9,179,45,85,55,Gastro-oesophageal reflux review,Low
+30,Female,157,56.7,23.0,116,67,68,36.6,97,16,14.6,167,47,101,87,Chronic cough evaluation,Low
+41,Female,149,54.0,24.3,104,66,73,36.6,97,16,14.2,180,42,97,70,Mild indigestion,Moderate
+31,Female,147,45.8,21.2,109,64,65,36.9,98,16,12.1,165,48,108,50,Palpitation evaluation,Low
+56,Male,166,40.5,14.7,107,64,90,36.6,98,17,15.0,172,43,117,113,Mild indigestion,Low
+32,Male,165,51.4,18.9,113,60,69,36.7,100,17,15.6,169,53,112,58,Mild contact dermatitis,Moderate
+57,Male,148,75.6,34.5,114,65,74,36.8,96,18,16.6,189,58,63,137,Mild constipation,Low
+22,Female,164,41.5,15.4,116,64,74,36.4,97,17,14.1,180,40,73,122,Routine health check-up,Low
+31,Male,160,55.1,21.5,116,78,62,36.8,96,13,14.2,151,51,117,86,Mild constipation,Low
+60,Male,177,55.4,17.7,108,69,77,37.0,100,17,14.1,199,49,105,91,Functional dyspepsia,Moderate
+31,Male,157,53.2,21.6,119,72,96,36.6,97,16,14.6,199,53,88,133,Seasonal cold symptoms,Moderate
+42,Female,146,53.5,25.1,111,65,71,36.6,98,16,15.2,194,49,114,50,Seasonal cold symptoms,Low
+57,Female,168,62.2,22.0,101,70,63,36.7,98,15,12.5,199,51,116,74,Gastro-oesophageal reflux review,Low
+50,Male,152,40.4,17.5,113,60,78,36.6,97,16,15.9,187,53,128,132,Allergic rhinitis review,Low
+23,Female,146,60.6,28.4,114,70,63,36.6,99,16,14.0,189,53,127,106,Dry skin and itching,Low
+18,Male,173,51.6,17.2,114,71,74,36.6,97,16,15.3,182,50,104,50,Seasonal cold symptoms,Low
+52,Male,163,53.2,20.0,113,60,78,36.6,98,17,16.4,178,49,88,65,Abdominal discomfort evaluation,Low
+31,Female,155,55.7,23.2,106,65,77,36.7,97,16,16.6,185,49,82,115,Acid reflux symptoms,Moderate
+57,Male,172,72.0,24.3,118,67,71,36.8,98,16,13.8,165,44,96,123,Sore throat,Low
+39,Female,156,42.8,17.6,103,71,79,37.1,97,16,14.6,178,46,119,117,Acid reflux symptoms,Low
+30,Male,168,54.9,19.5,118,62,91,36.5,97,16,11.8,151,56,106,50,Dry skin and itching,Moderate
+40,Female,169,52.1,18.2,119,61,92,36.6,100,14,15.5,194,59,128,135,Abdominal discomfort evaluation,High
+22,Male,165,51.4,18.9,109,68,75,36.8,99,18,15.1,191,49,128,58,Allergic rhinitis review,Low
+57,Female,152,54.3,23.5,108,66,72,36.9,96,16,16.2,155,46,92,101,Sleep disturbance evaluation,Low
+26,Female,157,75.6,30.7,104,60,86,36.6,99,20,14.7,171,48,124,116,Breathlessness on exertion evaluation,Low
+38,Male,164,40.4,15.0,99,73,68,36.7,95,15,15.8,175,52,77,149,Tension-type headache,Low
+29,Female,177,47.9,15.3,108,64,68,36.7,96,16,13.5,168,46,106,137,Routine health check-up,Low
+37,Male,179,64.3,20.1,119,68,67,36.8,97,18,12.6,199,42,116,113,Mild asthma review,High
+45,Male,145,81.4,38.7,116,72,73,36.7,97,17,15.8,184,63,99,50,Hair fall evaluation,Low
+45,Male,175,52.2,17.0,108,64,93,36.8,97,15,13.7,161,59,109,108,Mild body ache,Low
+50,Male,156,49.7,20.4,109,65,79,36.7,95,16,15.1,161,54,128,77,Routine health check-up,Moderate
+40,Female,165,42.9,15.8,114,66,67,36.3,98,15,14.3,195,46,110,111,Sleep disturbance evaluation,Low
+65,Female,163,69.8,26.3,111,60,78,36.4,97,17,14.9,181,46,104,134,Chest discomfort evaluation,Moderate
+33,Male,163,76.8,28.9,117,64,85,36.8,100,17,12.5,199,40,88,58,Gastro-oesophageal reflux review,Moderate
+50,Male,160,40.7,15.9,97,72,88,37.1,96,18,14.6,177,46,104,93,Mild body ache,Low
+39,Male,157,45.3,18.4,119,65,63,37.0,99,18,14.9,129,40,106,123,Dry skin and itching,Moderate
+41,Male,156,46.4,19.1,107,64,84,36.5,98,16,15.2,162,59,114,96,Mild indigestion,High
+23,Male,181,66.6,20.3,118,60,90,36.3,98,16,14.8,161,57,105,117,General fatigue evaluation,Low
+21,Female,178,54.3,17.1,113,63,87,36.6,99,14,13.6,197,55,94,81,Mild contact dermatitis,Moderate
+47,Female,166,47.8,17.3,118,70,86,36.7,99,17,12.8,186,60,128,75,Routine health check-up,Moderate
+46,Male,162,63.5,24.2,110,64,79,36.7,96,18,13.0,127,53,118,120,Thyroid follow-up,Low
+34,Male,160,68.7,26.8,105,64,82,36.8,97,14,15.1,164,56,84,109,Gastro-oesophageal reflux review,Moderate
+43,Female,175,56.4,18.4,112,63,76,36.6,97,15,14.4,174,42,122,106,Sore throat,Low
+32,Male,159,53.7,21.2,112,66,60,36.6,97,15,14.1,193,47,60,92,Routine health check-up,High
+30,Female,154,48.3,20.4,104,66,62,36.5,99,17,16.3,147,46,108,103,Chronic cough evaluation,Low
+65,Female,186,64.3,18.6,109,66,71,36.9,97,15,15.1,185,40,94,126,Seasonal cough,Low
+34,Female,161,65.5,25.3,112,67,66,36.7,97,18,15.6,135,58,118,100,Routine health check-up,Low
+32,Female,163,68.8,25.9,111,68,80,36.7,97,16,15.1,179,61,117,98,Tension-type headache,Low
+51,Male,162,51.8,19.7,111,71,94,36.6,99,17,14.7,183,46,83,141,Chronic lower back pain review,Low
+25,Male,177,52.0,16.6,108,71,60,36.8,95,18,16.2,197,54,112,112,Migraine-type headache,Low
+22,Female,150,56.1,24.9,117,65,69,36.7,97,17,15.6,160,52,98,85,Weight management consultation,Low
+55,Male,164,66.9,24.9,111,66,72,36.6,97,15,13.2,175,48,128,97,Mild body ache,High
+21,Male,152,51.4,22.2,105,64,73,36.8,98,16,12.3,185,52,128,118,Mild acne,Low
+21,Female,155,53.5,22.3,117,72,78,36.6,100,16,13.0,173,68,110,99,Routine health check-up,Low
+25,Male,171,68.1,23.3,109,69,92,36.8,100,16,14.9,199,56,128,107,Routine health check-up,Low
+45,Female,150,70.5,31.3,109,67,61,36.7,98,16,12.6,170,47,84,115,Mild body ache,High
+51,Male,182,67.2,20.3,116,62,65,36.7,97,16,16.3,181,45,104,137,Routine health check-up,Low
+51,Female,161,49.4,19.1,106,64,67,36.8,98,17,14.3,152,44,111,138,Chronic lower back pain review,Low
+18,Female,168,66.1,23.4,104,64,75,36.6,96,16,14.7,174,46,93,122,Mild musculoskeletal strain,High
+35,Male,162,57.0,21.7,118,69,73,36.9,97,17,15.6,192,40,114,87,Routine health check-up,Low
+33,Male,163,72.6,27.3,111,68,86,36.7,99,17,16.2,191,40,89,132,Mild constipation,High
+52,Male,177,40.8,13.0,107,62,78,36.7,97,15,14.1,179,48,103,113,Routine health check-up,Low
+42,Female,156,52.8,21.7,105,66,63,36.8,97,16,15.2,178,52,76,123,Gastro-oesophageal reflux review,Moderate
+40,Male,178,40.4,12.8,112,72,65,36.8,100,16,15.5,165,45,97,104,Routine health check-up,Low
+25,Male,154,49.9,21.0,113,62,69,37.0,98,16,14.4,199,40,98,80,Allergic rhinitis review,Low
+30,Female,150,58.1,25.8,103,67,74,36.4,97,15,14.5,199,50,126,102,Routine health check-up,Low
+18,Male,187,54.3,15.5,110,69,64,36.8,98,13,14.2,186,49,122,122,Functional dyspepsia,Low
+18,Female,165,44.4,16.3,115,70,74,36.6,96,17,12.5,180,49,119,79,Mild indigestion,Low
+26,Male,163,40.4,15.2,104,63,75,36.6,99,17,13.3,181,54,90,125,Cardiac wellness consultation,Low
+37,Male,158,60.7,24.3,109,63,88,36.8,97,14,15.3,154,48,98,52,Mild asthma review,Low
+43,Female,163,43.4,16.3,112,69,60,36.6,99,16,14.6,189,50,107,50,Knee pain evaluation,Low
+42,Male,173,40.4,13.5,105,68,67,36.8,97,16,14.6,182,44,99,126,Dry skin and itching,Low
+50,Male,176,54.0,17.4,111,63,90,36.8,97,14,15.4,192,50,90,106,Routine health check-up,Moderate
+30,Male,167,54.5,19.5,101,61,72,36.5,98,17,15.2,175,45,108,56,Chronic cough evaluation,Low
+19,Male,158,62.7,25.1,107,64,75,36.7,95,14,13.5,199,59,92,69,Routine health check-up,Low
+36,Female,168,53.4,18.9,111,64,66,36.8,96,16,15.0,144,48,115,129,Chest discomfort evaluation,Low
+43,Male,163,43.6,16.4,119,63,60,36.8,97,16,14.9,145,50,115,126,Chronic lower back pain review,Low
+34,Male,157,43.3,17.6,119,69,67,37.1,96,13,14.5,177,44,98,104,Mild wheeze evaluation,Moderate
+45,Female,150,56.9,25.3,119,67,67,37.0,98,18,15.1,199,41,113,103,Chronic lower back pain review,Low
+23,Female,172,40.4,13.7,119,65,91,36.6,97,14,16.0,199,45,104,71,Cardiac wellness consultation,Low
+38,Female,173,56.3,18.8,119,60,80,36.6,98,12,15.0,180,50,100,121,Mild contact dermatitis,Low
+19,Male,165,65.0,23.9,91,69,62,36.6,99,17,14.4,197,44,128,127,Migraine-type headache,Low
+34,Male,154,64.5,27.2,112,61,70,36.8,97,17,13.2,184,40,89,55,Mild musculoskeletal strain,Low
+21,Female,153,44.9,19.2,119,70,76,36.7,98,14,15.3,176,47,110,146,Dizziness evaluation,Low
+24,Male,156,51.3,21.1,110,60,94,36.8,97,16,16.5,188,41,95,78,Weight management consultation,Moderate
+18,Male,165,54.2,19.9,107,71,65,36.9,96,16,16.6,190,51,87,110,Tension-type headache,Low
+24,Male,163,56.6,21.3,110,65,70,36.6,98,16,13.8,195,45,117,59,Eczema review,Low
+60,Male,155,47.4,19.7,116,65,75,36.8,98,16,14.8,192,50,78,50,General fatigue evaluation,High
+34,Female,181,46.3,14.1,107,71,77,36.6,100,17,12.4,189,45,128,111,Eczema review,Low
+35,Female,149,42.9,19.3,108,65,73,36.6,97,16,13.1,169,43,123,67,Mild contact dermatitis,Moderate
+34,Male,163,40.4,15.2,115,60,60,37.0,100,15,15.5,199,43,73,147,Chronic cough evaluation,Moderate
+37,Female,181,62.5,19.1,106,71,75,36.8,98,16,15.7,169,49,81,105,Mild contact dermatitis,Low
+41,Female,164,43.3,16.1,114,67,71,36.6,97,15,15.8,184,51,90,111,Mild acne,Low
+34,Female,164,40.4,15.0,109,68,91,36.8,96,17,14.8,187,54,69,91,Eczema review,Low
+31,Male,150,42.2,18.8,116,69,71,37.1,98,17,14.0,156,47,93,97,Mild musculoskeletal strain,Moderate
+33,Male,174,42.9,14.2,116,72,62,36.6,97,16,14.5,196,44,124,74,Chest discomfort evaluation,Moderate
+42,Male,163,62.9,23.7,110,66,61,36.7,99,15,16.0,175,61,102,54,Mild asthma review,Low
+47,Female,189,47.1,13.2,107,65,73,36.7,99,16,15.2,182,47,64,146,Seasonal cold symptoms,Low
+27,Male,152,68.7,29.7,105,68,76,36.3,97,16,14.9,167,48,118,84,Seasonal cold symptoms,Low
+32,Male,160,53.1,20.7,107,64,88,36.8,96,16,16.4,168,59,124,50,Routine health check-up,High
+49,Male,159,57.5,22.7,118,75,69,37.0,96,16,14.2,163,55,123,55,Seasonal cold symptoms,High
+20,Female,171,41.5,14.2,109,60,82,36.6,99,17,14.8,167,49,112,132,Fatigue and weight change evaluation,Low
+21,Female,158,68.7,27.5,106,71,63,36.6,100,15,16.1,163,50,128,132,Chest discomfort evaluation,Moderate
+46,Male,157,43.1,17.5,99,78,69,36.6,100,15,12.5,199,55,69,93,Functional dyspepsia,Low
+18,Female,157,61.8,25.1,115,64,77,36.7,97,14,16.2,199,49,107,98,Thyroid follow-up,Low
+31,Male,180,83.6,25.8,117,65,65,36.6,97,12,13.9,187,55,60,141,Weight management consultation,Moderate
+39,Male,149,45.2,20.4,110,65,65,37.0,99,17,13.1,182,48,75,149,Seasonal cold symptoms,Low
+29,Female,154,51.5,21.7,113,66,92,36.4,97,15,14.2,166,49,95,50,Mild wheeze evaluation,Low
+21,Male,162,65.5,25.0,107,66,79,36.3,97,12,14.3,178,46,116,129,Mild sinusitis,Low
+26,Male,161,40.4,15.6,110,60,86,36.5,96,12,12.9,165,48,90,129,Seasonal cough,Moderate
+41,Male,173,49.9,16.7,119,69,80,36.9,98,18,14.6,199,49,112,84,Mild musculoskeletal strain,Low
+38,Female,153,70.7,30.2,99,66,88,36.8,97,14,14.5,165,43,60,100,Neck stiffness,Low
+33,Male,171,40.4,13.8,110,70,81,36.8,100,16,16.1,162,58,115,131,Fatigue and weight change evaluation,Low
+24,Female,170,40.4,14.0,119,74,61,36.6,98,16,15.8,197,40,95,124,Fungal skin infection,Low
+42,Female,158,51.9,20.8,104,61,73,36.8,100,17,14.2,187,54,84,81,Dry skin and itching,Low
+55,Male,179,41.8,13.0,119,66,74,36.6,99,16,14.3,199,45,114,99,Mild sinusitis,Moderate
+28,Female,144,76.6,36.9,106,70,77,36.6,99,15,13.6,160,51,90,122,Dry skin and itching,Low
+33,Male,177,72.8,23.2,111,65,84,37.1,97,16,12.5,163,57,94,70,Palpitation evaluation,Low
+46,Female,168,59.8,21.2,104,65,71,36.7,99,16,13.4,175,45,110,110,Routine health check-up,Moderate
+23,Female,158,54.3,21.8,113,71,72,36.8,96,17,16.2,186,49,99,79,Routine health check-up,Low
+52,Male,150,65.7,29.2,109,65,95,36.8,97,15,14.0,154,60,108,50,Mild indigestion,Moderate
+54,Female,164,54.6,20.3,117,70,71,36.6,96,17,14.9,149,45,82,140,Fungal skin infection,Low
+46,Female,151,66.1,29.0,112,68,69,36.6,97,16,13.8,182,55,79,50,Sleep disturbance evaluation,Low
+42,Female,177,56.0,17.9,106,63,90,36.8,98,18,15.2,177,47,92,87,Mild wheeze evaluation,Low
+38,Male,176,40.4,13.0,119,74,79,36.6,97,17,14.8,196,44,109,122,Routine health check-up,Low
+41,Female,172,40.4,13.7,114,68,63,36.8,98,16,15.2,178,50,111,50,Routine health check-up,Low
+49,Male,150,59.2,26.3,112,77,66,36.6,97,17,15.8,179,48,107,130,Routine health check-up,Low
+34,Female,161,41.3,15.9,110,65,84,37.1,96,17,15.7,186,50,115,127,Gastro-oesophageal reflux review,Low
+32,Female,162,45.7,17.4,116,63,63,36.8,99,16,13.0,172,53,121,55,Mild musculoskeletal strain,Low
+22,Male,161,54.3,20.9,104,67,83,36.8,98,17,15.4,164,54,118,75,Allergic rhinitis review,Low
+39,Female,176,64.3,20.8,103,71,66,36.6,95,16,12.9,164,58,82,116,Sore throat,Low
+24,Female,161,81.7,31.5,114,65,75,36.8,96,14,15.5,194,49,114,100,Mild asthma review,Low
+52,Male,184,51.7,15.3,111,61,68,36.4,100,16,13.2,178,62,109,119,Mild body ache,Low
+42,Female,161,55.3,21.3,115,65,68,36.7,97,15,14.6,181,44,109,112,General fatigue evaluation,Low
+46,Female,161,43.9,16.9,113,71,71,36.6,96,15,15.1,176,42,93,74,Mild acne,High
+30,Female,162,51.0,19.4,115,62,91,36.6,97,13,15.4,188,50,99,135,Dry skin and itching,Low
+44,Male,163,46.7,17.6,97,72,76,36.7,100,16,16.5,180,69,124,60,Seasonal cold symptoms,Low
+19,Female,166,55.8,20.2,117,63,91,36.7,97,16,16.2,179,46,93,72,Mild acne,Moderate
+37,Male,152,57.3,24.8,118,65,65,36.7,98,17,14.4,199,43,128,109,Routine health check-up,Low
+51,Female,158,52.2,20.9,106,69,60,36.6,98,16,12.9,182,43,62,143,Mild constipation,Low
+39,Female,177,57.2,18.3,108,69,79,36.5,99,16,14.6,169,51,109,114,Seasonal cough,Low
+26,Female,177,74.4,23.7,113,65,81,36.5,97,17,15.0,181,57,123,91,Mild sinusitis,Low
+40,Male,169,49.4,17.3,96,67,60,36.7,95,17,15.7,193,47,107,115,Tension-type headache,Moderate
+42,Female,152,67.4,29.2,95,72,75,36.5,99,16,16.3,175,50,84,126,Mild musculoskeletal strain,Low
+57,Male,176,40.4,13.0,114,66,68,36.6,100,19,15.6,158,48,101,106,Allergic rhinitis symptoms,Moderate
+47,Male,153,69.0,29.5,112,65,82,37.0,97,12,15.9,159,59,90,54,Routine health check-up,Moderate
+60,Female,165,46.8,17.2,113,62,77,37.1,97,16,14.2,176,55,107,89,General fatigue evaluation,Low
+46,Female,169,63.9,22.4,116,67,72,36.6,97,16,14.4,171,49,96,56,Chronic cough evaluation,Low
+37,Female,164,40.4,15.0,110,66,73,36.6,97,14,15.1,199,44,104,132,Dizziness evaluation,Moderate
+58,Male,168,40.4,14.3,110,69,78,37.0,98,17,14.1,186,48,104,146,Routine health check-up,Low
+29,Female,153,58.8,25.1,119,74,75,36.7,97,17,13.4,179,49,98,119,Seasonal cold symptoms,Low
+32,Female,167,64.5,23.1,113,61,86,36.5,96,18,13.4,184,61,84,115,Weight management consultation,Low
+18,Female,176,51.5,16.6,112,70,67,36.5,99,17,16.5,199,44,94,135,Neck stiffness,Low
+55,Male,161,40.4,15.6,113,72,78,36.7,100,18,14.7,171,58,84,69,Routine health check-up,Low
+39,Male,164,43.9,16.3,110,69,75,37.1,95,16,13.6,199,47,60,70,Routine health check-up,Low
+48,Female,178,40.4,12.8,115,66,73,36.6,97,17,15.3,196,48,118,146,Routine health check-up,Low
+18,Male,158,57.4,23.0,100,72,71,36.6,97,17,14.9,186,63,107,100,Dry skin and itching,Low
+24,Female,169,40.4,14.1,109,65,66,36.4,99,17,16.6,185,43,75,102,Routine health check-up,Low
+18,Male,160,55.1,21.5,102,71,73,36.8,96,16,14.6,199,51,119,61,Neck stiffness,High
+37,Male,162,40.4,15.4,119,67,82,36.6,99,17,14.6,177,45,88,130,Seasonal cold symptoms,Low
+65,Male,183,66.3,19.8,108,71,79,37.0,100,16,14.6,193,40,103,134,Migraine review,Moderate
+35,Male,159,84.4,33.4,105,61,76,36.8,98,16,13.6,162,58,94,112,Migraine review,Low
+46,Female,151,40.9,17.9,113,60,75,36.8,99,16,16.6,170,48,75,122,Routine health check-up,Low
+58,Male,172,51.2,17.3,105,62,72,36.6,98,16,14.3,191,45,82,59,General fatigue evaluation,Low
+30,Female,150,48.4,21.5,105,62,69,36.9,97,17,14.5,199,48,74,60,Mild body ache,Low
+31,Male,157,55.4,22.5,106,63,77,36.3,97,15,15.2,180,60,103,97,Cardiac wellness consultation,Moderate
+33,Female,155,56.7,23.6,113,71,75,37.0,95,17,14.6,188,46,95,67,Palpitation evaluation,Low
+37,Female,161,84.7,32.7,119,69,78,36.7,95,17,14.1,199,41,94,74,Functional dyspepsia,Low
+21,Male,169,63.8,22.3,119,78,72,36.6,97,13,15.2,198,52,71,129,Knee pain evaluation,Low
+18,Male,179,46.8,14.6,119,62,74,36.7,98,15,15.2,162,47,127,116,Dizziness evaluation,High
+27,Female,165,67.5,24.8,119,70,75,36.7,97,17,13.9,159,41,95,50,Mild contact dermatitis,Low
+33,Female,160,40.4,15.8,105,66,70,36.7,96,19,12.4,199,49,96,125,Acid reflux symptoms,Moderate
+29,Male,146,47.1,22.1,108,69,69,36.7,97,15,13.6,174,43,103,97,Mild contact dermatitis,Low
+24,Male,183,61.4,18.3,108,76,67,36.7,96,16,13.4,199,56,94,128,Mild indigestion,Low
+32,Female,174,64.6,21.3,116,69,64,36.9,97,16,15.3,168,46,110,96,Routine health check-up,Low
+46,Female,172,77.7,26.3,108,62,70,36.6,100,16,15.3,136,44,127,122,Mild contact dermatitis,Low
+39,Male,165,45.5,16.7,117,70,67,36.7,96,17,15.1,183,48,75,136,General fatigue evaluation,Moderate
+18,Female,163,54.0,20.3,104,60,73,36.6,100,14,14.7,178,44,99,108,Dizziness evaluation,Moderate
+18,Female,176,55.4,17.9,119,69,83,36.6,97,17,13.4,176,46,109,118,Routine health check-up,Low
+57,Female,149,40.4,18.2,105,62,70,36.7,96,17,11.9,192,41,85,84,Mild body ache,Low
+56,Male,160,42.3,16.5,103,65,66,36.8,97,13,14.5,177,53,104,79,Palpitation evaluation,Low
+28,Female,188,51.3,14.5,110,60,75,36.6,97,16,14.2,137,47,128,149,Mild indigestion,Low
+54,Male,160,60.5,23.6,101,78,69,36.9,96,16,14.2,163,54,121,50,Lower back pain,Low
+19,Male,167,89.4,32.1,105,65,66,36.8,99,15,14.2,190,56,76,117,Routine health check-up,Low
+37,Female,153,53.0,22.6,98,69,77,36.6,97,14,15.3,199,46,93,50,Mild body ache,Low
+60,Male,172,55.2,18.7,114,60,74,36.6,97,12,14.3,181,47,82,118,Thyroid follow-up,Moderate
+46,Female,153,77.0,32.9,111,65,82,36.3,97,14,14.6,184,52,71,56,Mild asthma review,Low
+48,Female,161,52.6,20.3,108,61,67,36.6,97,16,13.8,199,45,95,50,Allergic rhinitis review,Low
+31,Male,168,40.4,14.3,108,64,91,36.8,96,15,16.5,179,40,105,81,Weight management consultation,Low
+33,Female,163,48.6,18.3,111,72,72,36.5,96,14,15.1,152,48,121,83,Fatigue and weight change evaluation,Low
+53,Female,165,40.4,14.8,115,68,75,36.6,99,17,13.8,171,50,93,65,Chronic lower back pain review,High
+19,Female,149,50.7,22.8,115,64,66,36.6,97,17,16.4,178,43,120,145,Routine health check-up,Low
+65,Male,164,46.9,17.4,108,64,97,36.6,98,16,16.6,187,54,98,111,Migraine review,Low
+49,Female,176,64.0,20.7,105,72,67,36.2,97,16,13.8,170,59,100,98,Thyroid follow-up,Low
+20,Male,170,65.6,22.7,111,66,96,36.5,98,17,13.2,175,44,128,147,Gastro-oesophageal reflux review,Low
+26,Male,158,44.2,17.7,119,74,76,36.8,97,17,15.6,179,50,80,144,Mild indigestion,Moderate
+22,Male,142,87.6,43.4,106,60,63,36.6,97,15,14.7,189,51,125,130,Mild wheeze evaluation,Low
+33,Male,155,67.4,28.1,119,61,69,36.6,98,16,14.4,128,41,94,112,Seasonal cold symptoms,Moderate
+35,Female,154,71.1,30.0,117,70,65,36.4,97,16,15.8,198,53,120,50,Routine health check-up,Low
+27,Male,155,60.7,25.3,107,69,73,36.7,98,18,14.2,185,57,89,131,Routine health check-up,Low
+39,Male,167,51.0,18.3,119,74,80,36.6,100,12,14.8,199,53,99,132,Mild sinusitis,Moderate
+28,Male,166,43.3,15.7,95,76,69,36.6,97,16,15.1,185,46,102,60,Mild body ache,Moderate
+34,Female,158,41.5,16.6,116,67,85,37.0,97,16,14.6,199,41,102,124,Neck stiffness,Low
+19,Male,161,51.7,19.9,110,67,79,36.7,96,15,16.0,179,48,90,87,Seasonal cough,Moderate
+47,Female,155,49.6,20.6,107,67,71,36.7,97,14,15.4,189,50,69,71,Dizziness evaluation,Low
+40,Female,162,43.8,16.7,109,61,74,36.8,96,16,15.1,199,53,106,103,Breathlessness on exertion evaluation,Low
+47,Male,173,44.4,14.8,119,68,70,36.8,98,18,14.1,194,49,77,97,Acid reflux symptoms,Moderate
+50,Male,163,58.8,22.1,114,71,68,36.7,100,17,16.2,147,52,88,130,Tension-type headache,Low
+22,Female,171,58.4,20.0,116,66,78,36.6,99,17,13.9,195,54,103,113,Mild asthma review,Low
+46,Female,169,51.8,18.1,115,60,72,36.6,98,16,14.6,145,50,123,95,Migraine-type headache,Low
+42,Female,173,48.2,16.1,117,60,75,36.8,97,17,12.6,167,44,109,106,Routine health check-up,Low
+24,Female,166,48.9,17.7,113,67,69,36.8,96,15,15.7,165,43,120,118,Palpitation evaluation,Low
+36,Male,163,57.6,21.7,103,66,67,36.6,97,17,14.9,191,51,84,78,Lower back pain,Moderate
+34,Female,154,40.4,17.0,105,66,70,36.8,96,18,15.6,197,45,94,129,Chronic lower back pain review,Low
+33,Female,164,43.4,16.1,114,74,77,37.0,97,17,14.9,181,40,94,79,Routine health check-up,Low
+25,Male,163,44.5,16.7,102,62,81,36.7,97,15,14.6,189,54,97,127,Seasonal cold symptoms,Low
+24,Male,153,57.8,24.7,109,63,67,36.6,97,16,13.5,155,76,89,86,Mild wheeze evaluation,Moderate
+35,Female,164,41.1,15.3,114,60,89,36.7,98,18,15.2,181,56,101,96,Mild asthma review,Moderate
+21,Male,162,50.6,19.3,103,70,67,36.3,99,17,16.6,194,51,83,134,Dry skin and itching,Low
+56,Female,144,52.6,25.4,107,60,84,36.2,97,15,14.9,186,54,90,114,Dry skin and itching,Low
+37,Female,168,54.3,19.2,112,66,77,36.6,98,16,15.3,176,45,123,50,Routine health check-up,High
+34,Male,168,44.5,15.8,97,61,86,36.6,96,17,14.4,175,48,125,50,Dry skin and itching,Moderate
+43,Female,150,45.4,20.2,109,72,89,36.5,97,16,13.8,190,47,108,71,Functional dyspepsia,Low
+43,Female,157,54.3,22.0,116,61,94,36.7,99,17,14.3,162,45,128,135,Seasonal cold symptoms,Moderate
+32,Female,145,40.4,19.2,106,65,89,36.5,97,19,14.1,173,53,106,147,Routine health check-up,High
+34,Male,164,65.7,24.4,108,68,93,36.6,97,17,15.2,169,52,115,125,Chronic lower back pain review,Low
+27,Male,162,82.2,31.3,102,70,78,36.6,96,17,14.4,191,49,84,113,Seasonal cold symptoms,Low
+26,Male,146,46.2,21.7,115,64,88,37.0,97,17,16.6,199,48,64,112,Allergic rhinitis review,Low
+39,Female,170,43.2,14.9,102,67,77,36.6,96,17,12.7,137,45,112,81,Mild indigestion,Moderate
+55,Female,166,58.6,21.3,119,66,91,36.5,98,16,13.6,187,56,99,119,Seasonal cough,Moderate
+46,Female,160,41.1,16.1,113,68,90,36.6,99,17,14.0,170,58,93,128,Routine health check-up,Low
+26,Female,149,49.2,22.2,112,73,81,36.8,98,14,14.8,164,40,114,88,Cardiac wellness consultation,High
+28,Male,170,44.7,15.5,109,63,69,36.6,97,17,14.9,180,48,116,148,Fungal skin infection,Low
+26,Male,159,48.7,19.3,117,61,71,37.0,98,16,15.8,199,46,122,148,Migraine review,Low
+24,Female,174,53.4,17.6,115,66,89,36.6,99,17,13.0,199,48,120,109,Mild asthma review,High
+31,Male,147,72.3,33.5,112,60,70,36.9,99,16,14.4,164,51,92,50,Chronic lower back pain review,Low
+31,Female,152,47.9,20.7,115,60,86,37.0,96,17,12.7,178,54,83,89,Gastro-oesophageal reflux review,Low
+53,Male,160,53.5,20.9,96,67,79,36.6,99,19,13.8,153,47,95,140,Mild contact dermatitis,High
+18,Female,180,58.2,18.0,106,62,84,36.6,98,18,13.8,197,44,105,79,Mild indigestion,Low
+57,Female,165,40.4,14.8,109,69,63,37.0,98,16,16.2,163,50,125,144,Chronic lower back pain review,Low
+57,Male,142,73.4,36.4,109,68,60,36.6,99,16,13.6,172,48,125,65,Dry skin and itching,Low
+18,Female,157,49.7,20.2,94,63,73,36.5,98,16,14.7,166,46,86,149,Routine health check-up,Low
+32,Female,160,58.1,22.7,102,67,72,36.6,100,16,15.8,168,45,119,109,Neck stiffness,Low
+18,Female,157,50.4,20.4,112,60,66,36.3,97,15,14.7,161,41,128,51,Chronic lower back pain review,Low
+35,Male,157,49.0,19.9,108,72,66,36.8,97,15,16.6,196,54,68,121,Knee pain evaluation,Low
+19,Female,158,84.3,33.8,104,62,70,36.7,100,17,13.9,189,69,114,75,Functional dyspepsia,Moderate
+45,Female,158,44.2,17.7,114,67,64,36.8,96,17,15.0,196,50,98,131,Seasonal cough,Low
+33,Male,147,45.9,21.2,98,74,69,36.6,96,16,15.6,191,50,109,63,Neck stiffness,Low
+29,Female,167,53.0,19.0,108,62,74,36.8,97,20,16.6,159,40,114,68,Mild sinusitis,Moderate
+35,Female,163,41.8,15.7,109,67,65,36.7,97,17,14.0,189,43,112,101,Mild musculoskeletal strain,Low
+51,Female,164,50.8,18.9,115,63,73,36.2,97,14,13.9,152,40,96,98,Thyroid follow-up,Low
+43,Male,184,58.8,17.4,112,60,72,36.5,97,17,12.2,173,49,115,75,Chronic lower back pain review,Low
+33,Female,163,48.4,18.2,108,63,77,36.6,97,17,14.7,185,55,99,67,Chronic lower back pain review,Low
+36,Male,161,49.2,19.0,104,66,76,36.8,97,17,15.2,196,41,107,65,Routine health check-up,Low
+33,Male,153,71.2,30.4,107,68,70,36.2,100,17,13.7,199,48,105,112,Neck stiffness,Low
+53,Male,170,63.7,22.0,119,63,77,36.6,97,18,12.4,191,44,97,120,Neck stiffness,Low
+19,Male,161,46.8,18.1,98,71,66,36.6,98,17,16.6,182,46,104,118,Routine health check-up,Moderate
+18,Male,165,75.3,27.7,106,63,66,36.6,100,16,13.8,196,41,92,143,Cardiac wellness consultation,Low
+33,Male,168,55.1,19.5,105,65,83,36.7,97,17,15.3,199,45,84,122,Routine health check-up,Low
+55,Male,162,43.5,16.6,108,65,60,36.6,97,16,16.6,185,45,120,75,Mild asthma review,Low
+51,Female,157,43.0,17.4,119,67,73,36.6,100,16,13.7,161,50,118,73,General fatigue evaluation,Low
+40,Female,154,45.2,19.1,112,64,67,36.5,96,20,14.7,174,46,76,108,Hair fall evaluation,High
+35,Male,183,60.5,18.1,107,65,87,36.8,97,16,15.1,181,55,84,91,Migraine-type headache,Moderate
+40,Female,148,66.5,30.4,114,66,83,36.8,100,17,14.3,182,43,91,99,Mild contact dermatitis,Moderate
+31,Female,159,47.9,18.9,105,67,75,36.6,96,19,14.7,183,40,128,131,Abdominal discomfort evaluation,Low
+33,Male,174,69.9,23.1,119,75,73,36.8,97,16,14.2,167,51,87,129,Mild body ache,Low
+18,Female,148,42.3,19.3,109,65,60,37.0,96,16,14.4,181,41,76,125,Gastro-oesophageal reflux review,Low
+31,Male,167,55.8,20.0,101,63,71,37.0,100,15,14.7,194,41,128,83,Mild indigestion,High
+35,Female,152,46.5,20.1,118,61,74,36.9,99,18,12.6,177,61,103,104,Allergic rhinitis symptoms,Low
+33,Female,168,62.4,22.1,115,69,73,36.6,96,17,14.5,199,51,107,97,Hair fall evaluation,Moderate
+49,Male,158,51.1,20.5,113,62,86,36.6,100,17,12.0,168,53,98,64,Sore throat,Low
+30,Female,161,57.6,22.2,117,70,68,36.6,97,15,14.3,187,50,116,122,Gastro-oesophageal reflux review,Low
+30,Male,163,67.3,25.3,110,61,65,36.6,96,13,12.9,187,48,85,134,Ear wax removal,Low
+30,Female,173,57.5,19.2,119,62,74,36.5,99,18,15.7,146,51,91,80,Hair fall evaluation,Low
+21,Female,156,48.7,20.0,111,62,78,36.7,100,16,16.6,185,40,105,117,Hair fall evaluation,High
+30,Female,155,44.5,18.5,118,63,77,36.6,96,16,14.7,199,53,123,105,Chronic cough evaluation,Moderate
+43,Male,164,66.9,24.9,100,68,75,36.6,97,18,16.6,194,48,92,50,Routine health check-up,Moderate
+51,Male,158,41.7,16.7,112,71,73,36.6,97,20,14.6,143,48,111,143,Thyroid follow-up,Low
+18,Female,155,55.5,23.1,101,60,84,36.8,97,16,15.5,187,58,128,116,Routine health check-up,High
+36,Male,165,61.2,22.5,98,60,69,36.6,97,16,13.7,191,48,76,84,Gastro-oesophageal reflux review,Low
+28,Male,187,68.7,19.6,102,61,72,36.8,97,17,13.9,166,61,75,103,Chronic lower back pain review,High
+53,Male,161,56.1,21.6,99,65,67,36.6,98,14,12.6,164,47,118,50,Palpitation evaluation,Low
+42,Female,162,57.7,22.0,115,62,94,36.3,99,16,14.6,184,51,106,80,Seasonal cough,Low
+62,Male,165,59.7,21.9,92,72,73,36.6,98,16,15.0,190,47,124,127,Allergic rhinitis review,Low
+41,Female,167,45.3,16.2,111,63,96,36.1,96,16,16.1,170,45,92,115,Knee pain evaluation,Low
+49,Female,155,43.8,18.2,102,64,68,37.1,99,18,13.6,195,53,107,135,Migraine-type headache,Low
+24,Female,145,45.1,21.5,113,72,78,36.8,97,15,13.6,194,49,93,134,Weight management consultation,Low
+38,Male,156,41.3,17.0,114,66,73,36.5,98,15,13.8,153,48,128,132,Mild asthma review,Moderate
+19,Male,149,63.8,28.7,108,62,76,36.2,96,16,13.8,157,72,93,64,Acid reflux symptoms,Low
+36,Male,146,64.2,30.1,112,63,72,36.6,99,17,13.6,173,55,108,133,Routine health check-up,Low
+39,Male,157,48.9,19.8,117,63,64,36.8,98,16,16.6,168,46,98,127,Acid reflux symptoms,Low
+52,Female,183,44.4,13.3,119,72,69,36.9,98,18,15.4,199,45,115,116,Dry skin and itching,Low
+50,Male,170,56.3,19.5,108,63,86,36.9,99,14,14.3,169,57,95,106,Ear wax removal,Low
+40,Male,148,52.1,23.8,114,69,82,36.6,97,17,13.7,170,46,83,134,Mild constipation,Moderate
+39,Male,145,59.3,28.2,119,69,64,36.6,98,16,12.2,199,46,67,50,Lower back pain,Low
+51,Female,164,40.4,15.0,107,68,81,36.8,96,17,12.3,188,48,103,87,Mild asthma review,Low
+32,Male,157,55.8,22.6,106,61,67,37.0,99,15,16.1,148,48,114,122,Mild constipation,Moderate
+33,Female,179,81.3,25.4,115,67,75,36.6,98,16,14.9,182,42,128,149,Routine health check-up,Low
+53,Male,158,60.9,24.4,112,74,69,37.1,100,16,15.8,194,45,104,131,Mild contact dermatitis,Low
+53,Female,179,84.4,26.3,97,76,87,36.8,97,17,16.6,187,63,94,98,Seasonal cough,Moderate
+30,Male,158,63.5,25.4,117,68,75,37.0,100,17,16.6,192,69,115,82,Routine health check-up,Moderate
+36,Male,188,43.9,12.4,103,68,89,36.7,100,16,13.2,174,45,104,137,Mild constipation,Low
+49,Male,155,46.7,19.4,105,62,88,36.6,97,16,16.3,185,47,60,149,Mild asthma review,Low
+40,Male,162,76.4,29.1,97,66,64,36.6,95,16,15.6,177,53,83,91,Chronic lower back pain review,Low
+35,Male,154,57.3,24.2,116,69,76,36.6,96,15,16.0,186,54,88,104,Eczema review,Moderate
+37,Male,158,50.5,20.2,116,60,73,36.6,100,17,14.1,175,47,108,139,Migraine review,Low
+28,Male,172,56.6,19.1,119,68,68,36.9,100,16,15.2,166,53,109,107,Acid reflux symptoms,Low
+45,Male,159,77.4,30.6,109,65,71,36.6,98,15,13.3,191,42,98,62,Chest discomfort evaluation,Low
+65,Female,164,52.8,19.6,91,62,71,37.1,97,16,15.3,179,55,115,55,Migraine review,Low
+53,Female,189,40.4,11.3,109,64,84,36.7,97,17,13.9,190,61,85,105,Routine health check-up,Low
+44,Female,167,48.9,17.5,103,71,60,36.7,99,16,15.9,164,43,103,50,Chronic lower back pain review,Low
+27,Male,163,43.1,16.2,119,62,81,36.9,100,14,13.6,163,60,93,149,Palpitation evaluation,Low
+22,Female,158,48.1,19.3,111,70,77,36.6,100,16,12.6,179,42,106,116,Mild indigestion,Moderate
+43,Male,164,52.3,19.4,110,66,75,37.0,99,16,16.5,175,45,60,117,Hair fall evaluation,Low
+30,Female,165,51.3,18.8,106,64,78,36.7,100,15,15.1,197,53,86,113,Dry skin and itching,Low
+47,Male,171,44.3,15.1,119,65,89,36.6,97,17,12.9,188,44,98,74,Allergic rhinitis review,Low
+45,Male,167,44.8,16.1,118,63,88,36.6,100,16,15.9,159,51,117,78,Sleep disturbance evaluation,Low
+44,Female,150,40.4,18.0,118,66,69,36.6,98,17,14.2,177,40,109,58,Fungal skin infection,Low
+52,Female,154,52.5,22.1,112,73,83,36.8,97,16,15.1,186,42,128,75,Acid reflux symptoms,Low
+18,Female,163,69.9,26.3,111,69,64,36.8,97,17,13.8,193,43,120,91,Allergic rhinitis symptoms,Moderate
+36,Female,165,47.0,17.3,113,62,84,36.6,95,16,13.8,194,48,106,102,Routine health check-up,Low
+50,Female,178,40.4,12.8,114,66,63,36.8,98,13,15.2,151,43,122,69,Mild musculoskeletal strain,Moderate
+22,Male,154,43.6,18.4,111,65,66,36.6,96,17,15.2,182,48,121,91,Neck stiffness,Low
+50,Male,163,68.0,25.6,110,67,82,37.1,100,16,14.6,199,42,119,111,Sore throat,Low
+18,Female,171,42.5,14.5,114,70,65,36.8,100,18,14.5,181,40,113,60,Chest discomfort evaluation,Low
+34,Female,167,50.3,18.0,113,66,63,36.6,97,17,15.1,153,50,93,110,Mild indigestion,Low
+32,Male,173,62.3,20.9,97,74,81,36.9,99,15,16.1,182,56,94,107,Dry skin and itching,Moderate
+55,Male,173,62.7,20.9,111,68,92,36.6,98,16,15.1,179,56,113,138,Seasonal cough,Low
+44,Male,156,87.3,35.9,119,66,60,36.8,99,16,14.2,195,46,128,149,Gastro-oesophageal reflux review,Moderate
+27,Female,163,45.5,17.1,112,71,64,36.7,97,12,14.4,197,41,107,109,Seasonal cold symptoms,Moderate
+46,Male,170,68.4,23.7,101,68,87,36.5,97,18,13.8,137,49,92,50,Chest discomfort evaluation,Low
+37,Female,169,44.1,15.4,106,70,69,36.3,99,15,14.9,191,45,97,124,Dry skin and itching,Low

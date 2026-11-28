@@ -1,0 +1,307 @@
+{
+  "dataset_id": "988c44ee-3ebd-4fb0-a50b-e95b769c022a",
+  "version_id": "529aea7d-0cd8-4c12-8280-2237caa68901",
+  "rows_in": 1000,
+  "rows_out": 1000,
+  "columns_in": 18,
+  "columns_out": 26,
+  "approved_mapping": {
+    "Age": "age_years",
+    "Gender": "sex_at_birth",
+    "Height_cm": "height_cm",
+    "Weight_kg": "weight_kg",
+    "BMI": null,
+    "Systolic_BP_mmHg": null,
+    "Diastolic_BP_mmHg": null,
+    "Heart_Rate_bpm": null,
+    "Body_Temperature_C": null,
+    "Respiratory_Rate_bpm": null,
+    "Haemoglobin_g_dL": null,
+    "Total_Cholesterol_mg_dL": null,
+    "HDL_Cholesterol_mg_dL": null,
+    "LDL_Cholesterol_mg_dL": null,
+    "Triglycerides_mg_dL": null,
+    "Creatinine_mg_dL": null,
+    "Diagnosis": "label",
+    "Risk_Level": null
+  },
+  "medical_filter": {
+    "columnsIn": 18,
+    "columnsRetained": 18,
+    "columnsExcluded": 0,
+    "retainedCategories": {
+      "age": 1,
+      "gender": 1,
+      "medical_detail": 2,
+      "medical_measurement": 14
+    },
+    "excludedCategories": {},
+    "retainedColumns": [
+      "Age",
+      "Gender",
+      "Height_cm",
+      "Weight_kg",
+      "BMI",
+      "Systolic_BP_mmHg",
+      "Diastolic_BP_mmHg",
+      "Heart_Rate_bpm",
+      "Body_Temperature_C",
+      "Respiratory_Rate_bpm",
+      "Haemoglobin_g_dL",
+      "Total_Cholesterol_mg_dL",
+      "HDL_Cholesterol_mg_dL",
+      "LDL_Cholesterol_mg_dL",
+      "Triglycerides_mg_dL",
+      "Creatinine_mg_dL",
+      "Diagnosis",
+      "Risk_Level"
+    ],
+    "excludedColumnNames": [],
+    "derivedAge": {
+      "derived": false,
+      "reason": "Age column already present; DOB discarded"
+    },
+    "policy": "Medical measurements, medical details, age and gender are retained. Identifiers, location, institution, family contact, dates and administrative fields are excluded."
+  },
+  "logs": [
+    {
+      "stage": "transform",
+      "action": "preserve_originals",
+      "field": "",
+      "detail": "Preserved 18 approved medical columns without modification.",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "medical_filter",
+      "field": "",
+      "detail": "Retained 18 medical column(s); excluded 0 non-medical or identifying column(s).",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "duplicate_detection",
+      "field": "",
+      "detail": "Flagged 0 duplicate record(s). No rows were removed.",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "unit_not_stated",
+      "field": "Age",
+      "detail": "No unit was stated in the source column name; no unit conversion was applied",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "common_schema_mapping",
+      "field": "Age",
+      "detail": "Mapped to 'age_years' with 0 missing value(s); 0 error(s) and 0 warning(s).",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "category_normalisation",
+      "field": "Gender",
+      "detail": "Normalised known sex_at_birth category values; unknown values were left unchanged",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "common_schema_mapping",
+      "field": "Gender",
+      "detail": "Mapped to 'sex_at_birth' with 0 missing value(s); 0 error(s) and 0 warning(s).",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "unit_not_stated",
+      "field": "Height_cm",
+      "detail": "No unit was stated in the source column name; no unit conversion was applied",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "common_schema_mapping",
+      "field": "Height_cm",
+      "detail": "Mapped to 'height_cm' with 0 missing value(s); 0 error(s) and 0 warning(s).",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "unit_not_stated",
+      "field": "Weight_kg",
+      "detail": "No unit was stated in the source column name; no unit conversion was applied",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "common_schema_mapping",
+      "field": "Weight_kg",
+      "detail": "Mapped to 'weight_kg' with 0 missing value(s); 0 error(s) and 0 warning(s).",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "BMI",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "Systolic_BP_mmHg",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "Diastolic_BP_mmHg",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "Heart_Rate_bpm",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "Body_Temperature_C",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "Respiratory_Rate_bpm",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "Haemoglobin_g_dL",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "Total_Cholesterol_mg_dL",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "HDL_Cholesterol_mg_dL",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "LDL_Cholesterol_mg_dL",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "Triglycerides_mg_dL",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "Creatinine_mg_dL",
+      "detail": "Recognised clinical measurement alias or unit-bearing measurement name.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "common_schema_mapping",
+      "field": "Diagnosis",
+      "detail": "Mapped to 'label' with 0 missing value(s); 0 error(s) and 0 warning(s).",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "Risk_Level",
+      "detail": "Recognised disease or severity alias.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "validation_summary",
+      "field": "",
+      "detail": "Recorded 0 row-level finding(s). No values were imputed or rows removed; approved medical values are preserved without exposing excluded columns.",
+      "level": "INFO"
+    }
+  ],
+  "missing_counts": {
+    "age_years": 0,
+    "sex_at_birth": 0,
+    "height_cm": 0,
+    "weight_kg": 0,
+    "label": 0
+  },
+  "duplicate_count": 0,
+  "invalid_counts": {
+    "age_years": 0,
+    "sex_at_birth": 0,
+    "height_cm": 0,
+    "weight_kg": 0,
+    "label": 0
+  },
+  "error_counts": {
+    "age_years": 0,
+    "sex_at_birth": 0,
+    "height_cm": 0,
+    "weight_kg": 0,
+    "label": 0
+  },
+  "warning_counts": {
+    "age_years": 0,
+    "sex_at_birth": 0,
+    "height_cm": 0,
+    "weight_kg": 0,
+    "label": 0
+  },
+  "row_issues": [],
+  "review_count": 0,
+  "profile_issues": [],
+  "ambiguous_date_columns": [],
+  "unit_conversions": [
+    {
+      "action": "unit_not_stated",
+      "sourceColumn": "Age",
+      "targetColumn": "age_years",
+      "note": "No unit was stated in the source column name; no unit conversion was applied",
+      "level": "WARN"
+    },
+    {
+      "action": "unit_not_stated",
+      "sourceColumn": "Height_cm",
+      "targetColumn": "height_cm",
+      "note": "No unit was stated in the source column name; no unit conversion was applied",
+      "level": "WARN"
+    },
+    {
+      "action": "unit_not_stated",
+      "sourceColumn": "Weight_kg",
+      "targetColumn": "weight_kg",
+      "note": "No unit was stated in the source column name; no unit conversion was applied",
+      "level": "WARN"
+    }
+  ],
+  "preservation_policy": "Original uploaded file retained; approved medical values preserved without excluded columns."
+}

@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.research_reports.sanitize import NOT_AVAILABLE, clean_label, clean_text
 from app.research_reports.validation import ResolvedSources
+from app.services.medical_column_service import read_medical_frame as read_source_dataframe
 from app.services.storage_paths import resolve_within_root
-from app.synthmed.services.dataset_service import read_source_dataframe
 from app.synthmed.services.storage_service import SynthMedStorageService
 
 

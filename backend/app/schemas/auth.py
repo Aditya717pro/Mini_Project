@@ -10,9 +10,11 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    public_user_id: str
     email: str
     phone_number: str | None = None
     full_name: str
+    bio: str = ""
     role: UserRole
     organisation: str
     title: str
@@ -24,6 +26,7 @@ class RegisterRequest(BaseModel):
     phone_number: str | None = Field(default=None, pattern=PHONE_PATTERN, max_length=32)
     password: str = Field(min_length=10, max_length=128)
     full_name: str = Field(min_length=2, max_length=200)
+    bio: str = Field(default="", max_length=300)
     organisation: str = Field(default="Independent", max_length=200)
     title: str = Field(default="Researcher", max_length=120)
     role: UserRole = UserRole.CONTRIBUTOR
@@ -48,6 +51,7 @@ class RoleUpdateRequest(BaseModel):
 class ProfileUpdateRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=200)
     phone_number: str | None = Field(default=None, pattern=PHONE_PATTERN, max_length=32)
+    bio: str = Field(default="", max_length=300)
     organisation: str = Field(default="Independent", max_length=200)
     title: str = Field(default="Researcher", max_length=120)
 

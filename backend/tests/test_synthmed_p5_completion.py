@@ -481,6 +481,7 @@ def test_reuse_appends_attempts_warnings_and_keeps_snapshot(client: TestClient, 
     config = {
         "sourceDatasetId": source.id,
         "model": "UnknownModel",
+        "generationStrategy": "DistributionBased",
         "sdvVersion": "0.0.0",
         "epochs": 1,
         "batchSize": 100,
@@ -524,7 +525,12 @@ def test_reuse_appends_attempts_warnings_and_keeps_snapshot(client: TestClient, 
 def test_reuse_as_new_experiment_keeps_original_results(client: TestClient, db_session: Session, app) -> None:
     owner = _user(db_session, "completion-reuse-new@test.com")
     source, _ = _mk(db_session, app.state.settings, owner)
-    job = _job(db_session, owner, source, {"model": "CTGAN", "sourceDatasetId": source.id})
+    job = _job(
+        db_session,
+        owner,
+        source,
+        {"model": "CTGAN", "sourceDatasetId": source.id, "generationStrategy": "DistributionBased"},
+    )
     app.dependency_overrides[get_current_user] = lambda: owner
     original_id = client.post(
         "/api/v1/synthmed/experiments",

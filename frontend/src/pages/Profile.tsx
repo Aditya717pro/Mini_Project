@@ -1,10 +1,11 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
   BookMarked,
   BookOpen,
-  Building2,
+  Check,
+  Copy,
   Database,
   FlaskConical,
   FolderKanban,
@@ -12,8 +13,8 @@ import {
   Mail,
   MapPin,
   Package,
+  Phone,
   Plus,
-  ShieldCheck,
   Smile,
   Star,
   UploadCloud,
@@ -22,7 +23,9 @@ import {
 } from 'lucide-react';
 import { useDemo } from '../store/DemoStore';
 import { Badge, Button, Modal } from '../components/ui';
+import { api } from '../lib/api';
 import { formatNumber } from '../lib/format';
+import type { PublicUserProfile } from '../types';
 
 // Standard "head and half torso" profile avatar
 const StandardUserAvatar = () => (
@@ -62,21 +65,30 @@ const formatColor = (format: string) => {
 };
 
 export const Profile = () => {
-  const { user, role, updateProfile, datasets, synthSources, synthGenerated, jobs, requests } = useDemo();
+  const { user, updateProfile, datasets, synthSources, synthGenerated, jobs, requests } = useDemo();
 
   // Active tab state
   const [activeTab, setActiveTab] = useState<'overview' | 'repositories' | 'projects' | 'packages' | 'stars'>('overview');
 
   // Profile fields state
-  const defaultHandle = user.email ? user.email.split('@')[0] : 'aditya';
-  const [name, setName] = useState(user.name || 'Aditya S');
-  const [handle, setHandle] = useState(() => localStorage.getItem('app_profile_handle') || defaultHandle);
-  const [bio, setBio] = useState(() => localStorage.getItem('app_profile_bio') || 'Healthcare data researcher and bioinformatics analyst.');
-  const [location, setLocation] = useState(() => localStorage.getItem('app_profile_location') || 'Erode');
-  const [organisation, setOrganisation] = useState(user.organisation || 'VCET');
+  const [name, setName] = useState(user.name || '');
+  const [bio, setBio] = useState(() => user.bio || localStorage.getItem('app_profile_bio') || '');
+  const [publicProfile, setPublicProfile] = useState<PublicUserProfile | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [location, setLocation] = useState(() => localStorage.getItem('app_profile_location') || '');
+  const [organisation, setOrganisation] = useState(user.organisation || '');
   const [title, setTitle] = useState(user.title || 'student');
   const [phone, setPhone] = useState(user.phone || '');
   const [statusMessage, setStatusMessage] = useState(() => localStorage.getItem('app_profile_status') || 'Working on MedDataHub & SynthMed');
+
+  useEffect(() => {
+    if (!user.publicUserId) return;
+    let active = true;
+    api.getPublicUser(user.publicUserId)
+      .then((result) => { if (active) setPublicProfile(result); })
+      .catch(() => { if (active) setPublicProfile(null); });
+    return () => { active = false; };
+  }, [user.publicUserId]);
 
   // Edit Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -155,10 +167,10 @@ export const Profile = () => {
       await updateProfile({
         fullName: name.trim(),
         phoneNumber: phone.trim(),
+        bio: bio.trim(),
         organisation: organisation.trim(),
         title: title.trim(),
       });
-      localStorage.setItem('app_profile_handle', handle.trim());
       localStorage.setItem('app_profile_bio', bio.trim());
       localStorage.setItem('app_profile_location', location.trim());
       localStorage.setItem('app_profile_status', statusMessage.trim());
@@ -167,6 +179,27 @@ export const Profile = () => {
       // notification handled in DemoStore
     } finally {
       setSaving(false);
+    }
+  };
+
+  const copyPublicId = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(user.publicUserId);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = user.publicUserId;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        textarea.remove();
+      }
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
     }
   };
 
@@ -263,8 +296,19 @@ export const Profile = () => {
 
           {/* User Names */}
           <div className="gh-names-block">
-            <h1 className="gh-full-name">{name || 'Aditya S'}</h1>
-            <p className="gh-user-handle">@{handle || defaultHandle}</p>
+            <h1 className="gh-full-name">{name}</h1>
+            {user.publicUserId ? (
+              <button
+                type="button"
+                className="gh-public-id"
+                onClick={() => { void copyPublicId(); }}
+                aria-label="Copy ID"
+              >
+                <span>{user.publicUserId}</span>
+                <span className="copy-id-label">{copied ? 'Copied' : 'Copy ID'}</span>
+                {copied ? <Check size={13} /> : <Copy size={13} />}
+              </button>
+            ) : null}
           </div>
 
           {bio ? <p className="gh-bio">{bio}</p> : null}
@@ -281,20 +325,13 @@ export const Profile = () => {
           {/* Follower Stats */}
           <div className="gh-followers-line">
             <Users size={16} className="gh-meta-icon" />
-            <span className="gh-follow-stat"><strong>15</strong> followers</span>
+            <span className="gh-follow-stat"><strong>{publicProfile?.followersCount ?? 0}</strong> followers</span>
             <span className="gh-dot-sep">·</span>
-            <span className="gh-follow-stat"><strong>12</strong> following</span>
+            <span className="gh-follow-stat"><strong>{publicProfile?.followingCount ?? 0}</strong> following</span>
           </div>
 
-          {/* User Meta Information (Clean app metadata, NO GitHub URLs) */}
+          {/* User Meta Information (signup details only) */}
           <div className="gh-meta-list">
-            {organisation ? (
-              <div className="gh-meta-item">
-                <Building2 size={16} className="gh-meta-icon" />
-                <span>{organisation}</span>
-              </div>
-            ) : null}
-
             {location ? (
               <div className="gh-meta-item">
                 <MapPin size={16} className="gh-meta-icon" />
@@ -309,15 +346,12 @@ export const Profile = () => {
               </div>
             ) : null}
 
-            <div className="gh-meta-item">
-              <ShieldCheck size={16} className="gh-meta-icon" />
-              <span>Role: <strong style={{ color: 'var(--text)' }}>{role}</strong> ({title || 'Researcher'})</span>
-            </div>
-
-            <div className="gh-meta-item">
-              <Database size={16} className="gh-meta-icon" />
-              <span>{appRepos.length} datasets accessible</span>
-            </div>
+            {phone || user.phone ? (
+              <div className="gh-meta-item">
+                <Phone size={16} className="gh-meta-icon" />
+                <span>{phone || user.phone}</span>
+              </div>
+            ) : null}
           </div>
         </aside>
 
@@ -571,19 +605,8 @@ export const Profile = () => {
               className="input"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Aditya S"
+              placeholder="Enter your full name"
               required
-            />
-          </div>
-
-          <div className="field">
-            <label className="field-label" htmlFor="edit-handle">Username / Handle</label>
-            <input
-              id="edit-handle"
-              className="input"
-              value={handle}
-              onChange={(e) => setHandle(e.target.value)}
-              placeholder="e.g. aditya"
             />
           </div>
 
@@ -600,13 +623,13 @@ export const Profile = () => {
           </div>
 
           <div className="field">
-            <label className="field-label" htmlFor="edit-location">Location</label>
+            <label className="field-label" htmlFor="edit-location">City</label>
             <input
               id="edit-location"
               className="input"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              placeholder="e.g. Erode"
+              placeholder="Enter your city"
             />
           </div>
 
@@ -617,7 +640,7 @@ export const Profile = () => {
               className="input"
               value={organisation}
               onChange={(e) => setOrganisation(e.target.value)}
-              placeholder="e.g. VCET"
+              placeholder="Enter your organisation"
             />
           </div>
 

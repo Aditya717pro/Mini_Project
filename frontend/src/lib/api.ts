@@ -9,7 +9,10 @@ import type {
   DatasetVersionsResponse,
   Domain,
   EtlJob,
+  PublicDatasetPage,
+  PublicUserProfile,
   FileFormat,
+  FollowStatus,
   MappingDecisionInput,
   QualityReport,
   ReadinessReport,
@@ -59,6 +62,8 @@ import type {
   SynthMedUtilityEvaluationCreatePayload,
   SynthMedVersionComparison,
   SynthMedVersionResponse,
+  UserListPage,
+  UserSearchPage,
 } from '../types';
 
 const RAW_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000')
@@ -194,7 +199,9 @@ interface ApiUser {
   id: string;
   email: string;
   phone_number: string | null;
+  public_user_id: string;
   full_name: string;
+  bio?: string;
   role: Role;
   organisation: string;
   title: string;
@@ -214,7 +221,9 @@ interface ApiDataset {
   domain: string;
   access: AccessLevel;
   status: Dataset['status'];
+  isPublic?: boolean;
   owner: string;
+  ownerId?: string;
   ownerOrganisation: string;
   format: FileFormat;
   records: number;
@@ -241,6 +250,20 @@ interface ApiDataset {
   intendedTasks: string[];
   labelColumn: string | null;
   versions: Dataset['versions'];
+}
+
+export interface ApiDatasetPreview {
+  datasetId: string;
+  versionId: string;
+  versionLabel: string;
+  kind: string;
+  columns: string[];
+  rows: Array<Record<string, unknown>>;
+  totalRows: number;
+  totalColumns: number;
+  truncated: boolean;
+  etlQualityReport: Record<string, unknown>;
+  verification: Record<string, unknown>;
 }
 
 interface ApiUploadResponse {
@@ -281,20 +304,19 @@ export interface UploadPayload {
   access: AccessLevel;
   tags: string[];
   ageRange: string;
-  geography: string[];
   studyDesign: string;
   license: string;
-  ethicsApproved: boolean;
-  dataDictionaryAvailable: boolean;
-  intendedTasks: string[];
   labelColumn: string;
   researchTask: string;
 }
 
 export const toCurrentUser = (user: ApiUser): CurrentUser => ({
+  id: user.id,
   name: user.full_name,
   email: user.email,
   phone: user.phone_number,
+  publicUserId: user.public_user_id,
+  bio: user.bio || '',
   role: user.role,
   organisation: user.organisation,
   title: user.title,
@@ -330,6 +352,7 @@ export const api = {
     password: string;
     fullName: string;
     phoneNumber?: string;
+    bio?: string;
     organisation: string;
     title: string;
   }): Promise<CurrentUser> => {
@@ -340,6 +363,7 @@ export const api = {
         password: input.password,
         full_name: input.fullName,
         phone_number: input.phoneNumber?.trim() || null,
+        bio: input.bio?.trim() || '',
         organisation: input.organisation,
         title: input.title,
       }),
@@ -352,6 +376,7 @@ export const api = {
   updateProfile: async (input: {
     fullName: string;
     phoneNumber?: string;
+    bio?: string;
     organisation: string;
     title: string;
   }): Promise<CurrentUser> =>
@@ -361,9 +386,50 @@ export const api = {
         body: JSON.stringify({
           full_name: input.fullName,
           phone_number: input.phoneNumber?.trim() || null,
+          bio: input.bio?.trim() || '',
           organisation: input.organisation,
           title: input.title,
         }),
+      }),
+    ),
+
+  searchUsers: async (query: string, limit = 50, offset = 0): Promise<UserSearchPage> => {
+    const params = new URLSearchParams({ query, limit: String(limit), offset: String(offset) });
+    return request<UserSearchPage>(`/users/search?${params.toString()}`);
+  },
+
+  getPublicUser: async (publicUserId: string): Promise<PublicUserProfile> =>
+    request<PublicUserProfile>(`/users/${encodeURIComponent(publicUserId)}`),
+
+  getFollowStatus: async (publicUserId: string): Promise<FollowStatus> =>
+    request<FollowStatus>(`/users/${encodeURIComponent(publicUserId)}/follow-status`),
+
+  followUser: async (publicUserId: string): Promise<FollowStatus> =>
+    request<FollowStatus>(`/users/${encodeURIComponent(publicUserId)}/follow`, { method: 'POST' }),
+
+  unfollowUser: async (publicUserId: string): Promise<FollowStatus> =>
+    request<FollowStatus>(`/users/${encodeURIComponent(publicUserId)}/follow`, { method: 'DELETE' }),
+
+  getFollowers: async (publicUserId: string, limit = 50, offset = 0): Promise<UserListPage> => {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return request<UserListPage>(`/users/${encodeURIComponent(publicUserId)}/followers?${params.toString()}`);
+  },
+
+  getFollowing: async (publicUserId: string, limit = 50, offset = 0): Promise<UserListPage> => {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return request<UserListPage>(`/users/${encodeURIComponent(publicUserId)}/following?${params.toString()}`);
+  },
+
+  getPublicUserDatasets: async (publicUserId: string, limit = 50, offset = 0): Promise<PublicDatasetPage> => {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return request<PublicDatasetPage>(`/users/${encodeURIComponent(publicUserId)}/datasets?${params.toString()}`);
+  },
+
+  setDatasetVisibility: async (datasetId: string, isPublic: boolean): Promise<Dataset> =>
+    toDataset(
+      await request<ApiDataset>(`/datasets/${encodeURIComponent(datasetId)}/visibility`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isPublic }),
       }),
     ),
 
@@ -395,6 +461,11 @@ export const api = {
   getDataset: async (datasetId: string): Promise<Dataset> =>
     toDataset(await request<ApiDataset>(`/datasets/${encodeURIComponent(datasetId)}`)),
 
+  getDatasetPreview: async (datasetId: string, limit = 10): Promise<ApiDatasetPreview> =>
+    request<ApiDatasetPreview>(
+      `/datasets/${encodeURIComponent(datasetId)}/preview?limit=${encodeURIComponent(String(limit))}`,
+    ),
+
   uploadDataset: async (payload: UploadPayload): Promise<{ dataset: Dataset; jobId: string }> => {
     const form = new FormData();
     if (payload.file) form.append('file', payload.file);
@@ -408,12 +479,8 @@ export const api = {
         access: payload.access,
         tags: payload.tags,
         age_range: payload.ageRange,
-        geography: payload.geography,
         study_design: payload.studyDesign,
         license: payload.license,
-        ethics_approved: payload.ethicsApproved,
-        data_dictionary_available: payload.dataDictionaryAvailable,
-        intended_tasks: payload.intendedTasks,
         label_column: payload.labelColumn || null,
         research_task: payload.researchTask,
       }),
@@ -463,6 +530,9 @@ export const api = {
       { method: 'POST', body: JSON.stringify({ task }) },
     ),
 
+  retryEtlJob: async (jobId: string): Promise<EtlJob> =>
+    request<EtlJob>(`/etl/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST' }),
+
   cancelJob: async (jobId: string): Promise<EtlJob> =>
     request<EtlJob>(`/etl/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' }),
 
@@ -511,6 +581,12 @@ export const api = {
     downloadBlob(
       `/datasets/${encodeURIComponent(dataset.id)}/download`,
       `${dataset.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.${dataset.format.toLowerCase()}`,
+    ),
+
+  downloadDatasetById: async (datasetId: string, title: string, format = 'CSV'): Promise<void> =>
+    downloadBlob(
+      `/datasets/${encodeURIComponent(datasetId)}/download`,
+      `${title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.${format.toLowerCase()}`,
     ),
 
   listDatasetVersions: async (datasetId: string): Promise<DatasetVersionsResponse> =>

@@ -39,6 +39,7 @@ export interface Dataset {
   access: AccessLevel;
   status: DatasetStatus;
   owner: string;
+  ownerId?: string;
   ownerOrganisation: string;
   format: FileFormat;
   records: number;
@@ -65,6 +66,7 @@ export interface Dataset {
   intendedTasks: string[];
   labelColumn: string | null;
   versions: DatasetVersion[];
+  isPublic?: boolean;
   origin?: DatasetOrigin;
   sourceGeneratedDatasetId?: string | null;
   sourceRepositoryDatasetId?: string | null;
@@ -193,6 +195,14 @@ export interface EtlLog {
   details?: Record<string, unknown>;
 }
 
+export interface MedicalFilterSummary {
+  columnsRetained?: number;
+  columnsExcluded?: number;
+  retainedCategories?: Record<string, number>;
+  excludedCategories?: Record<string, number>;
+  excludedColumnNames?: string[];
+}
+
 export interface EtlProfileIssue {
   code: string;
   field?: string;
@@ -221,6 +231,7 @@ export interface EtlProfile {
   columns?: EtlProfileColumn[];
   issues?: EtlProfileIssue[];
   preview_rows?: Record<string, unknown>[];
+  medicalFilter?: MedicalFilterSummary;
 }
 
 export interface EtlRowIssue {
@@ -233,12 +244,46 @@ export interface EtlRowIssue {
   message?: string;
 }
 
+export interface EtlQualityReport {
+  timestamp?: string;
+  datasetId?: string;
+  versionId?: string;
+  rowsBefore?: number | null;
+  rowsAfter?: number | null;
+  columnsBefore?: number | null;
+  columnsAfter?: number | null;
+  duplicateCount?: number | null;
+  duplicatesRemoved?: number | null;
+  rowsRemovedByDeduplication?: number | null;
+  medicalColumnsRetained?: string[];
+  columnsComparedForDuplicates?: string[];
+  processingSteps?: string[];
+  verificationPassed?: boolean;
+  excludedColumns?: Array<{ sourceColumn?: string; reason?: string; classification?: string }>;
+  missingByColumn?: Record<string, number>;
+  errorsByColumn?: Record<string, number>;
+  warningsByColumn?: Record<string, number>;
+  deduplication?: Record<string, unknown>;
+  validation?: Record<string, unknown>;
+  normalizations?: Array<Record<string, unknown>>;
+  derivedChecks?: Array<Record<string, unknown>>;
+  profileIssues?: Array<Record<string, unknown>>;
+  unitConversions?: Array<Record<string, unknown>>;
+  lineage?: Array<Record<string, unknown>>;
+  source?: Record<string, unknown>;
+  loadVerification?: Record<string, unknown>;
+  verification?: Record<string, unknown>;
+}
+
 export interface EtlTransformationSummary {
   rowsIn?: number | null;
   rowsOut?: number | null;
   errors?: Record<string, number>;
   warnings?: Record<string, number>;
   duplicates?: number | null;
+  duplicatesRemoved?: number | null;
+  deduplicationReport?: Record<string, unknown>;
+  etlQualityReport?: EtlQualityReport;
   rowIssues?: EtlRowIssue[];
   profileIssues?: EtlProfileIssue[];
 }
@@ -263,6 +308,8 @@ export interface EtlJob {
   approvedBy?: string | null;
   rejectionReason?: string | null;
   transformationSummary?: EtlTransformationSummary;
+  etlQualityReport?: EtlQualityReport;
+  medicalFilter?: MedicalFilterSummary;
 }
 
 export type RequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Withdrawn';
@@ -322,12 +369,66 @@ export interface UploadMetadata {
 }
 
 export interface CurrentUser {
+  id: string;
   name: string;
   email: string;
   phone?: string | null;
+  publicUserId: string;
+  bio?: string;
   role: Role;
   organisation: string;
   title: string;
+}
+
+export interface PublicUserSummary {
+  publicUserId: string;
+  fullName: string;
+  bio: string;
+  followersCount: number;
+  followingCount: number;
+  isFollowing: boolean;
+}
+
+export interface PublicUserProfile extends PublicUserSummary {
+  joinedAt: string;
+  publicDatasetsCount: number;
+  isFollowedByTarget: boolean;
+}
+
+export interface FollowStatus {
+  publicUserId: string;
+  isFollowing: boolean;
+  followersCount: number;
+}
+
+export interface UserSearchPage {
+  items: PublicUserSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface UserListPage extends UserSearchPage {}
+
+export interface PublicProfileDataset {
+  id: string;
+  title: string;
+  description: string;
+  domain: string;
+  status: string;
+  owner: string;
+  records: number;
+  columns: number;
+  createdAt: string;
+  isPublic: boolean;
+  downloadable: boolean;
+}
+
+export interface PublicDatasetPage {
+  items: PublicProfileDataset[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export interface SynthMedSourceDataset {
@@ -346,6 +447,15 @@ export interface SynthMedSourceDataset {
 }
 
 export type SynthMedModelName = 'CTGAN' | 'TVAE' | 'GaussianCopula';
+
+export type SynthMedEngineName =
+  | SynthMedModelName
+  | 'MedicalNumericalPerturbation'
+  | 'RowAlignedPerturbation';
+
+export type SynthMedModelChoice = SynthMedModelName | 'AUTO';
+
+export type SynthMedGenerationStrategy = 'StrictSourceAligned' | 'DistributionBased';
 
 export type SynthMedGenerationMode = 'Unconditional' | 'Conditional';
 
@@ -409,7 +519,8 @@ export interface SynthMedCondition {
 
 export interface SynthMedConditionValidationRequest {
   sourceDatasetId: string;
-  model: SynthMedModelName;
+  model: SynthMedModelChoice;
+  generationStrategy?: SynthMedGenerationStrategy;
   conditions: SynthMedCondition[];
   recordCount?: number | null;
   selectedColumns?: string[] | null;
@@ -434,6 +545,7 @@ export interface SynthMedConditionValidationRequest {
 export interface SynthMedConditionValidationResponse {
   valid: boolean;
   model: string;
+  modelSelection?: Record<string, unknown>;
   capabilities: SynthMedModelCapability;
   eligibleColumns: SynthMedEligibleColumn[];
   ineligibleColumns: SynthMedIneligibleColumn[];
@@ -493,7 +605,7 @@ export interface SynthMedConditionSatisfaction {
 export interface SynthMedGeneratedEvaluationSummary {
   generatedDatasetId: string;
   generationMode: SynthMedGenerationMode;
-  selectedModel: SynthMedModelName;
+  selectedModel: SynthMedEngineName;
   availableReports: string[];
   quality?: Record<string, unknown> | null;
   privacy?: Record<string, unknown> | null;
@@ -583,7 +695,7 @@ export interface SynthMedGeneratedDataset {
   sourceDatasetName: string;
   generationMethod: string;
   generationMode?: SynthMedGenerationMode;
-  selectedModel?: SynthMedModelName;
+  selectedModel?: SynthMedEngineName;
   recordCount: number;
   columnCount: number;
   generationDate: string;
@@ -639,6 +751,12 @@ export interface SynthMedGenerationAnalysis {
   potentialIdentifierColumns: string[];
   quasiIdentifierColumns: string[];
   constantColumns: string[];
+  approvedOutputColumns: string[];
+  excludedColumnNames: string[];
+  medicalFilter?: MedicalFilterSummary;
+  automaticModel?: SynthMedModelName;
+  automaticModelReason?: string;
+  modelSelection?: Record<string, unknown>;
   duplicateRecords: number;
   generationReady: boolean;
   guidance: string;
@@ -800,7 +918,8 @@ export interface SynthMedSourceClinicalValidationResponse {
 export interface SynthMedGenerationStartPayload {
   sourceDatasetId: string;
   datasetName: string;
-  model: SynthMedModelName;
+  model: SynthMedModelChoice;
+  generationStrategy: SynthMedGenerationStrategy;
   generationMode: SynthMedGenerationMode;
   conditions: SynthMedCondition[];
   selectedColumns: string[];
@@ -832,6 +951,12 @@ export interface SynthMedSourcePreservationReport {
   mode?: string;
   method?: string;
   status?: string;
+  generationStrategy?: SynthMedGenerationStrategy;
+  finalValidationStatus?: string;
+  protectedCategoricalMismatchCount?: number;
+  duplicateSourceCorrespondenceCount?: number;
+  regenerationAttemptCount?: number;
+  bmiConsistency?: Record<string, unknown>;
   sourceRecordCount?: number;
   generatedRecordCount?: number;
   selectedSourceRecordCount?: number;
@@ -869,9 +994,14 @@ export interface SynthMedGenerationJob {
   sourceDatasetId: string;
   generatedDatasetId: string;
   status: SynthMedGenerationStatus;
+  progressPercent: number;
+  progressOperation: string;
   modelName: string;
+  modelSelection?: Record<string, unknown>;
+  generationStrategy?: SynthMedGenerationStrategy;
+  generationStrategyLabel?: string;
   generationMode: SynthMedGenerationMode;
-  selectedModel: SynthMedModelName;
+  selectedModel: SynthMedEngineName;
   epochs: number;
   batchSize: number;
   seed: number | null;
@@ -893,18 +1023,25 @@ export interface SynthMedGenerationJob {
   ageToleranceYears?: number;
   validationStatus?: string;
   sourcePreservation?: SynthMedSourcePreservationReport | Record<string, unknown>;
+  sourceIdentity?: Record<string, unknown>;
+  artifactVerification?: Record<string, unknown>;
 }
 
 export interface SynthMedGeneratedDatasetDetail extends SynthMedGeneratedDataset {
   generationJobId: string;
   modelName: string;
+  modelSelection?: Record<string, unknown>;
+  generationStrategy?: SynthMedGenerationStrategy;
+  generationStrategyLabel?: string;
   generationMode?: SynthMedGenerationMode;
-  selectedModel?: SynthMedModelName;
+  selectedModel?: SynthMedEngineName;
   trainingDurationSeconds: number | null;
   availableFormats: FileFormat[];
   reportTypes: string[];
   trainingConfig: {
-    model?: SynthMedModelName;
+    model?: SynthMedEngineName;
+    generationStrategy?: SynthMedGenerationStrategy;
+    generationStrategyLabel?: string;
     samplingStrategy?: string;
     epochs: number | null;
     batchSize: number | null;
@@ -923,6 +1060,8 @@ export interface SynthMedGeneratedDatasetDetail extends SynthMedGeneratedDataset
   ageToleranceYears?: number;
   validationStatus?: string;
   sourcePreservation?: SynthMedSourcePreservationReport | Record<string, unknown>;
+  sourceIdentity?: Record<string, unknown>;
+  artifactVerification?: Record<string, unknown>;
 }
 
 export interface SynthMedGeneratedPreview {
@@ -943,7 +1082,7 @@ export interface SynthMedEvaluationReport {
   report: Record<string, unknown>;
   createdAt: string;
   generationMode?: SynthMedGenerationMode;
-  selectedModel?: SynthMedModelName;
+  selectedModel?: SynthMedEngineName;
   conditions?: SynthMedCondition[];
 }
 
@@ -960,7 +1099,7 @@ export interface SynthMedGeneratedDatasetRegisterPayload {
   access: AccessLevel;
   tags: string[];
   ageRange: string;
-  geography: string[];
+  geography: string;
   studyDesign: string;
   license: string;
   ethicsApproved: boolean;

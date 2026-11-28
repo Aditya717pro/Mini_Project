@@ -67,7 +67,11 @@ def upload_repository_dataset(client: TestClient, headers: dict[str, str], title
         data={"metadata": json.dumps(repository_metadata(title))},
     )
     assert response.status_code == 201, response.text
-    return response.json()["dataset"]
+    body = response.json()
+    job_id = body.get("jobId")
+    if job_id:
+        prepare_and_run_etl(client, headers, job_id)
+    return body["dataset"]
 
 
 def prepare_and_run_etl(client: TestClient, headers: dict[str, str], job_id: str) -> None:
@@ -169,6 +173,17 @@ def test_repository_source_creation_preserves_repository_dataset_and_blocks_othe
     dataset_id = dataset["id"]
     stored = db_session.get(Dataset, dataset_id)
     assert stored is not None
+    processed_version = db_session.scalar(
+        select(DatasetVersion)
+        .where(
+            DatasetVersion.dataset_id == dataset_id,
+            DatasetVersion.processed_file_path.is_not(None),
+        )
+        .order_by(DatasetVersion.version_number.desc())
+    )
+    assert processed_version is not None
+    processed_checksum = processed_version.checksum_sha256
+    processed_size = processed_version.file_size_bytes
     original_checksum = stored.checksum_sha256
     original_size = stored.file_size_bytes
     original_updated = stored.updated_at
@@ -182,14 +197,15 @@ def test_repository_source_creation_preserves_repository_dataset_and_blocks_othe
     assert source["datasetName"] == "Fictional repository cohort"
     assert source["originalFilename"] == "fictional_cohort.csv"
     assert source["fileFormat"] == "CSV"
-    assert source["checksumSha256"] == original_checksum
-    assert source["rowCount"] == dataset["records"]
+    assert source["checksumSha256"] == processed_checksum
+    assert source["checksumSha256"] != original_checksum
+    assert source["rowCount"] == processed_version.record_count
 
     row = db_session.get(SynthMedSourceDataset, source["id"])
     assert row is not None
     assert row.owner_id == owner.id
-    assert row.checksum_sha256 == original_checksum
-    assert row.file_size_bytes == original_size
+    assert row.checksum_sha256 == processed_checksum
+    assert row.file_size_bytes == processed_size
     assert row.content_type == "text/csv"
 
     audit = db_session.scalar(
@@ -203,8 +219,8 @@ def test_repository_source_creation_preserves_repository_dataset_and_blocks_othe
     db_session.refresh(stored)
     assert stored.checksum_sha256 == original_checksum
     assert stored.file_size_bytes == original_size
-    assert stored.updated_at == original_updated
-    assert stored.status == DatasetStatus.PROCESSING
+    assert stored.updated_at.replace(tzinfo=original_updated.tzinfo) == original_updated
+    assert stored.status == DatasetStatus.PENDING_REVIEW
 
     repeat = client.post(f"/api/v1/synthmed/sources/from-repository/{dataset_id}", headers=owner_headers)
     assert repeat.status_code == 201, repeat.text

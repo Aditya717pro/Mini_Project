@@ -5,11 +5,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import Request
+from fastapi import HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.etl.extract import ExtractResult, extract_dataset
+from app.etl.extract import ExtractResult, build_profile, extract_dataset
 from app.etl.transform import suggest_mappings
 from app.models.dataset import Dataset, DatasetMetadata, DatasetVersion
 from app.models.enums import DatasetStatus, FileFormat, JobStatus
@@ -17,6 +17,7 @@ from app.models.etl import ETLJob, ETLJobLog
 from app.models.user import User
 from app.schemas.dataset import DatasetMetadataInput
 from app.services.audit_service import log_audit
+from app.services.medical_column_service import filter_medical_columns
 from app.services.storage_service import StorageService
 from app.utils.uploads import format_for_extension, validate_upload
 
@@ -59,7 +60,15 @@ def create_upload(
         raw_path = storage.save_raw(dataset_id, "v1.0", filename, content)
         raw_relative_path = storage.relative_path(raw_path, kind="raw")
         extracted: ExtractResult = extract_dataset(raw_path, file_format)
-        profile = extracted.profile
+        medical = filter_medical_columns(extracted.dataframe)
+        if len(medical.output_columns) == 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="No medical columns were detected. The original file was retained but cannot be processed.",
+            )
+        profile = build_profile(medical.frame, extracted.profile.sheet_name)
+        profile_payload = profile.as_dict()
+        profile_payload["medicalFilter"] = medical.summary
         suggestions = suggest_mappings([column.name for column in profile.columns])
 
         dataset = Dataset(
@@ -98,7 +107,7 @@ def create_upload(
             file_size_bytes=len(content),
             record_count=profile.row_count,
             column_count=profile.column_count,
-            profile_json=profile.as_dict(),
+            profile_json=profile_payload,
             transformation_log_json={},
             is_current=True,
         )
@@ -126,7 +135,7 @@ def create_upload(
             progress=10,
             suggested_mapping_json=suggestions,
             approved_mapping_json={},
-            profile_json=profile.as_dict(),
+            profile_json=profile_payload,
             rows_in=profile.row_count,
             rows_out=0,
             started_at=datetime.now(UTC),
@@ -150,10 +159,15 @@ def create_upload(
                 stage="transform",
                 level="WARN",
                 message=(
-                    "Column mapping requires explicit contributor approval. "
-                    "Name similarity alone is not equivalence."
+                    "Automatic medical-only filtering retained clinical measurements, medical details, age and gender. "
+                    f"{medical.summary['columnsExcluded']} non-medical or identifying column(s) were excluded; "
+                    "original values and files were not modified."
                 ),
-                details_json={"suggestions": len(suggestions)},
+                details_json={
+                    "suggestions": len(suggestions),
+                    "medicalFilter": medical.summary,
+                    "approvedMappings": len([value for value in medical.mapping.values() if value]),
+                },
             )
         )
         log_audit(

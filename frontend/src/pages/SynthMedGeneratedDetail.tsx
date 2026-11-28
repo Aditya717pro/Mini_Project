@@ -19,6 +19,7 @@ import {
   formatBytes,
   formatDateTime,
   formatNumber,
+  modelSelectionLabel,
 } from '../lib/format';
 import type {
   FileFormat,
@@ -205,7 +206,10 @@ export const SynthMedGeneratedDetail = () => {
           <Alert tone="success" title="Synthetic Dataset Generated Successfully" data-testid="generation-success">
             <div className="info-list" style={{ marginTop: 8 }}>
               <InfoRow label="Source dataset">{detail.sourceDatasetName}</InfoRow>
-              <InfoRow label="Model used">{detail.selectedModel || detail.modelName}</InfoRow>
+              <InfoRow label="Model used" testId="generated-model-used">{detail.selectedModel || detail.modelName}</InfoRow>
+              <InfoRow label="Model selection">
+                {modelSelectionLabel(detail.modelSelection) ?? 'Explicit model selection'}
+              </InfoRow>
               <InfoRow label="Records generated">{formatNumber(detail.recordCount)}</InfoRow>
               <InfoRow label="Medical columns">{formatNumber(detail.columnCount)}</InfoRow>
               <InfoRow label="Timestamp">{formatDateTime(detail.generationDate)}</InfoRow>
@@ -222,7 +226,31 @@ export const SynthMedGeneratedDetail = () => {
                   </>
                 ) : null}
               </InfoRow>
-              <InfoRow label="Source-preservation status">{detail.sourcePreservingMode ? `Enabled (±${detail.ageToleranceYears ?? 5} years)` : 'Not enabled'}</InfoRow>
+              <InfoRow label="Generation strategy">{detail.generationStrategyLabel || (detail.generationStrategy === 'StrictSourceAligned' ? 'Source-Aligned Generation (Medical Numerical Perturbation)' : 'Distribution-Based Synthetic Generation')}</InfoRow>
+              <InfoRow label="Source-preservation status">
+                {detail.sourcePreservingMode
+                  ? detail.generationStrategy === 'StrictSourceAligned'
+                    ? 'Enabled · age and protected values exact'
+                    : `Enabled (±${detail.ageToleranceYears ?? 0} years)`
+                  : 'Not enabled'}
+              </InfoRow>
+              {detail.sourceIdentity && Object.keys(detail.sourceIdentity).length ? (
+                <>
+                  <InfoRow label="Source identity" testId="source-identity-verified">
+                    {String(detail.sourceIdentity.verified ?? false)} · {String(detail.sourceIdentity.sourceVersionLabel || '—')} ({String(detail.sourceIdentity.sourceVersionId || '—')})
+                  </InfoRow>
+                  <InfoRow label="Source dataset ID"><code className="code small">{String(detail.sourceIdentity.sourceDatasetId || detail.sourceDatasetId)}</code></InfoRow>
+                  <InfoRow label="Original file">{String(detail.sourceIdentity.originalFilename || '—')}</InfoRow>
+                  <InfoRow label="Source checksum"><code className="code small">{String(detail.sourceIdentity.checksumSha256 || '—')}</code></InfoRow>
+                  <InfoRow label="Source records / columns">{String(detail.sourceIdentity.recordCount ?? '—')} / {String(detail.sourceIdentity.columnCount ?? '—')}</InfoRow>
+                  <InfoRow label="Source first row" testId="source-first-row">{JSON.stringify(detail.sourceIdentity.firstRow ?? {})}</InfoRow>
+                </>
+              ) : null}
+              {detail.artifactVerification && Object.keys(detail.artifactVerification).length ? (
+                <InfoRow label="Persisted artifact verification" testId="artifact-verification">
+                  {String(detail.artifactVerification.status || '—')} · {String(detail.artifactVerification.storedPath || '—')}
+                </InfoRow>
+              ) : null}
               <InfoRow label="Evaluation info">Quality, privacy, and condition reports are listed below when available.</InfoRow>
             </div>
             <p className="muted small" style={{ marginTop: 8 }}>Research use only. This output is not clinical advice and is not claimed to be clinically valid or anonymous.</p>
@@ -412,6 +440,7 @@ export const SynthMedGeneratedDetail = () => {
             <CardHeader title="Training configuration" subtitle="Recorded with the generation job." />
             <div className="info-list">
               <InfoRow label="Model">{detail.trainingConfig.model || detail.selectedModel || '—'}</InfoRow>
+              <InfoRow label="Generation strategy">{detail.trainingConfig.generationStrategyLabel || detail.trainingConfig.generationStrategy || '—'}</InfoRow>
               <InfoRow label="Sampling strategy">{detail.trainingConfig.samplingStrategy || '—'}</InfoRow>
               <InfoRow label="Epochs">{detail.trainingConfig.epochs ?? '—'}</InfoRow>
               <InfoRow label="Batch size">{detail.trainingConfig.batchSize ?? '—'}</InfoRow>
@@ -420,7 +449,11 @@ export const SynthMedGeneratedDetail = () => {
                 {detail.trainingConfig.preserveMissingness ? 'Preserved' : 'Rows with missing values removed'}
               </InfoRow>
               <InfoRow label="Source preserving">
-                {detail.trainingConfig.sourcePreservingMode ? `On (±${detail.trainingConfig.ageToleranceYears ?? 5} years)` : 'Off'}
+                {detail.trainingConfig.sourcePreservingMode
+                  ? detail.trainingConfig.generationStrategy === 'StrictSourceAligned'
+                    ? 'On · age and protected values exact'
+                    : `On (±${detail.trainingConfig.ageToleranceYears ?? 0} years)`
+                  : 'Off'}
               </InfoRow>
               <InfoRow label="Validation">{detail.validationStatus || (detail.status === 'Completed' ? 'Passed' : '—')}</InfoRow>
             </div>

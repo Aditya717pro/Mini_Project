@@ -32,6 +32,14 @@ class ColumnProfile:
 
 
 @dataclass
+class SheetProfile:
+    name: str
+    row_count: int
+    column_count: int
+    columns: list[str] = field(default_factory=list)
+
+
+@dataclass
 class ExtractionProfile:
     sheet_name: str
     row_count: int
@@ -47,6 +55,9 @@ class ExtractionProfile:
     duplicate_columns: list[str] = field(default_factory=list)
     empty_columns: list[str] = field(default_factory=list)
     ambiguous_date_columns: list[str] = field(default_factory=list)
+    source_filename: str = ""
+    source_format: str = ""
+    sheets: list[SheetProfile] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -125,7 +136,7 @@ def _is_numeric(value: str) -> bool:
     return True
 
 
-def _read_csv(path: Path) -> tuple[pd.DataFrame, str, list[str]]:
+def _read_csv(path: Path) -> tuple[pd.DataFrame, str, list[str], list[SheetProfile]]:
     try:
         text = path.read_bytes().decode("utf-8-sig")
     except UnicodeDecodeError as error:
@@ -148,18 +159,74 @@ def _read_csv(path: Path) -> tuple[pd.DataFrame, str, list[str]]:
         )
     except pd.errors.ParserError as error:
         raise ValueError(f"Malformed CSV file: {error}") from error
-    return frame, "CSV data", duplicates
+    return (
+        frame,
+        "CSV data",
+        duplicates,
+        [
+            SheetProfile(
+                name="CSV data",
+                row_count=len(frame),
+                column_count=len(frame.columns),
+                columns=list(frame.columns),
+            )
+        ],
+    )
 
 
-def _read_xlsx(path: Path) -> tuple[pd.DataFrame, str, list[str]]:
+def _read_xlsx(path: Path) -> tuple[pd.DataFrame, str, list[str], list[SheetProfile]]:
     workbook = pd.ExcelFile(path, engine="openpyxl")
-    sheet_name = str(workbook.sheet_names[0])
-    frame = pd.read_excel(workbook, sheet_name=sheet_name, dtype=object, engine="openpyxl")
+    frames: list[pd.DataFrame] = []
+    sheets: list[SheetProfile] = []
+    duplicates: list[str] = []
+    primary_sheet = str(workbook.sheet_names[0]) if workbook.sheet_names else "Sheet1"
+    for index, name in enumerate(workbook.sheet_names):
+        sheet_name = str(name)
+        try:
+            header = pd.read_excel(
+                workbook,
+                sheet_name=sheet_name,
+                header=None,
+                nrows=1,
+                dtype=object,
+                engine="openpyxl",
+            )
+        except ValueError as error:
+            raise ValueError(f"Worksheet '{sheet_name}' could not be read: {error}") from error
+        if header.empty:
+            sheets.append(SheetProfile(name=sheet_name, row_count=0, column_count=0))
+            continue
+        counts = Counter(str(value).strip() for value in header.iloc[0] if str(value).strip())
+        sheet_duplicates = sorted(name for name, count in counts.items() if count > 1)
+        duplicates.extend(sheet_duplicates)
+        if sheet_duplicates:
+            raise ValueError(
+                f"Duplicate column names in worksheet '{sheet_name}' are not supported: {', '.join(sheet_duplicates)}"
+            )
+        frame = pd.read_excel(workbook, sheet_name=sheet_name, dtype=object, engine="openpyxl")
+        frame = frame.dropna(axis=1, how="all")
+        if len(frame) == 0:
+            sheets.append(SheetProfile(name=sheet_name, row_count=0, column_count=0))
+            continue
+        if index == 0:
+            primary_sheet = sheet_name
+        sheets.append(
+            SheetProfile(
+                name=sheet_name,
+                row_count=len(frame),
+                column_count=len(frame.columns),
+                columns=[str(column) for column in frame.columns],
+            )
+        )
+        frames.append(frame)
     workbook.close()
-    return frame, sheet_name, []
+    if not frames:
+        raise ValueError("Workbook does not contain any data rows")
+    combined = pd.concat(frames, ignore_index=True, sort=False)
+    return combined, primary_sheet, sorted(set(duplicates)), sheets
 
 
-def _read_json(path: Path) -> tuple[pd.DataFrame, str, list[str]]:
+def _read_json(path: Path) -> tuple[pd.DataFrame, str, list[str], list[SheetProfile]]:
     with path.open("r", encoding="utf-8-sig") as handle:
         payload = json.load(handle)
     if isinstance(payload, list):
@@ -169,7 +236,19 @@ def _read_json(path: Path) -> tuple[pd.DataFrame, str, list[str]]:
     else:
         raise ValueError("JSON file must contain a record list")
     frame = pd.DataFrame.from_records(records)
-    return frame, "JSON records", []
+    return (
+        frame,
+        "JSON records",
+        [],
+        [
+            SheetProfile(
+                name="JSON records",
+                row_count=len(frame),
+                column_count=len(frame.columns),
+                columns=list(frame.columns),
+            )
+        ],
+    )
 
 
 def build_profile(
@@ -177,6 +256,9 @@ def build_profile(
     sheet_name: str,
     *,
     duplicate_columns: list[str] | None = None,
+    source_filename: str = "",
+    source_format: str = "",
+    sheets: list[SheetProfile] | None = None,
 ) -> ExtractionProfile:
     if len(frame) == 0:
         raise ValueError("Dataset does not contain any data rows")
@@ -273,20 +355,31 @@ def build_profile(
         duplicate_columns=duplicate_columns,
         empty_columns=empty_columns,
         ambiguous_date_columns=ambiguous_date_columns,
+        source_filename=source_filename,
+        source_format=source_format,
+        sheets=sheets or [],
     )
 
 
 def extract_dataset(path: str | Path, file_format: FileFormat) -> ExtractResult:
     source = Path(path)
     if file_format == FileFormat.CSV:
-        frame, sheet_name, duplicates = _read_csv(source)
+        frame, sheet_name, duplicates, sheets = _read_csv(source)
     elif file_format == FileFormat.XLSX:
-        frame, sheet_name, duplicates = _read_xlsx(source)
+        frame, sheet_name, duplicates, sheets = _read_xlsx(source)
     elif file_format == FileFormat.JSON:
-        frame, sheet_name, duplicates = _read_json(source)
+        frame, sheet_name, duplicates, sheets = _read_json(source)
     else:
         raise ValueError(f"Unsupported file format: {file_format}")
+    format_name = getattr(file_format, "value", str(file_format)).upper()
     return ExtractResult(
         dataframe=frame,
-        profile=build_profile(frame, sheet_name, duplicate_columns=duplicates),
+        profile=build_profile(
+            frame,
+            sheet_name,
+            duplicate_columns=duplicates,
+            source_filename=source.name,
+            source_format=format_name,
+            sheets=sheets,
+        ),
     )

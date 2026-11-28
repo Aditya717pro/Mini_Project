@@ -179,13 +179,8 @@ def prepare_dataframe(frame: pd.DataFrame, config: dict[str, Any]) -> dict[str, 
     total = len(frame)
     analysis = analyse_dataframe(frame)
     available = list(frame.columns)
-    selected = _config_list(config, "selectedColumns") or available
-    unknown = [column for column in selected if column not in available]
-    if unknown:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Selected columns are not present in the source dataset: {', '.join(unknown)}",
-        )
+    configured = _config_list(config, "selectedColumns")
+    selected = [column for column in configured if column in available] or available
 
     explicit_identifiers = _config_list(config, "identifierColumns")
     primary_key = str(config.get("primaryKey") or "").strip() or None

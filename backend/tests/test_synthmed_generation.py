@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from uuid import uuid4
 
 import pandas as pd
 import pytest
@@ -85,6 +86,7 @@ def start_job(client: TestClient, headers: dict[str, str], source_id: str, **ove
     payload = {
         "sourceDatasetId": source_id,
         "datasetName": "Fictional synthetic cohort",
+        "generationStrategy": "DistributionBased",
         "selectedColumns": ["patient_id", "age", "cholesterol", "diagnosis"],
         "categoricalColumns": ["diagnosis"],
         "numericalColumns": ["age", "cholesterol"],
@@ -116,15 +118,18 @@ def test_ctgan_workflow_end_to_end(app: FastAPI, client: TestClient, db_session:
     analysis = analysis_response.json()
     assert analysis["datasetName"] == "Fictional cohort"
     assert analysis["totalRecords"] == 20
-    assert analysis["totalColumns"] == 6
-    assert "patient_id" in analysis["potentialIdentifierColumns"]
+    assert analysis["totalColumns"] == 3
+    assert set(analysis["approvedOutputColumns"]) == {"age", "cholesterol", "diagnosis"}
+    assert "patient_id" in analysis["excludedColumnNames"]
+    assert "visit_date" in analysis["excludedColumnNames"]
     assert "age" in analysis["numericalColumns"]
     assert "diagnosis" in analysis["categoricalColumns"]
-    assert "visit_date" in analysis["datetimeColumns"]
     assert analysis["generationReady"] is True
 
     job = start_job(client, headers, source_id)
     assert job["status"] == "Completed", db_session.get(SynthMedGenerationJob, job["id"]).error_json
+    assert job["progressPercent"] == 100
+    assert job["progressOperation"] == "Completed"
     assert job["modelName"] == "SDV CTGANSynthesizer"
     assert job["requestedRecordCount"] == 8
     assert job["generatedRecordCount"] == 8
@@ -196,7 +201,9 @@ def test_ctgan_workflow_end_to_end(app: FastAPI, client: TestClient, db_session:
 
     source_download = client.get(f"{API}/sources/{source_id}/download", headers=headers)
     assert source_download.status_code == 200
-    assert source_download.content == FICTIONAL_CSV
+    assert b"patient_id" not in source_download.content
+    assert b"visit_date" not in source_download.content
+    assert b"age,cholesterol,diagnosis" in source_download.content
     assert db_session.get(SynthMedGenerationJob, job["id"]).error_json is None
 
     audit = db_session.scalar(
@@ -242,6 +249,7 @@ def test_generation_authentication_ownership_and_failure(client: TestClient, db_
         json={
             "sourceDatasetId": bad_source,
             "datasetName": "Identifier-only cohort",
+            "generationStrategy": "DistributionBased",
             "selectedColumns": ["patient_id"],
             "numericalColumns": [],
             "categoricalColumns": [],
@@ -332,7 +340,8 @@ def test_generated_preview_and_download_use_generated_file(
 
     source_download = client.get(f"{API}/sources/{source_id}/download", headers=headers)
     assert source_download.status_code == 200, source_download.text
-    assert source_download.content == FICTIONAL_CSV
+    assert b"patient_id" not in source_download.content
+    assert b"visit_date" not in source_download.content
     assert source_path.read_bytes() == FICTIONAL_CSV
 
 
@@ -367,6 +376,132 @@ def test_conditional_generation_passes_conditions_to_sdv_sampling_api(
         batch == [{"columnValues": {"diagnosis": "stable"}, "numRows": 8}]
         for batch in captured
     )
+
+
+def test_automatic_model_selection_runs_a_complete_job(
+    client: TestClient, db_session: Session
+) -> None:
+    email = f"auto-selection-{uuid4().hex}@example.test"
+    register_user(client, email)
+    headers = auth_headers(client, email)
+    source_id = upload(client, headers, FICTIONAL_CSV)
+
+    job = start_job(client, headers, source_id, model="AUTO")
+    assert job["status"] == "Completed", job["error"]
+    assert job["requestedRecordCount"] == 8
+    assert job["generatedRecordCount"] == 8
+    selection = job["modelSelection"]
+    assert selection["requestedModel"] == "AUTO"
+    assert selection["mode"] == "Automatic"
+    assert selection["selectedModel"] == job["selectedModel"]
+    assert selection["selectedModel"] in condition_service.CAPABILITIES
+    assert "rows=" in selection["reason"]
+    assert selection["fallbackUsed"] is False
+
+    detail_response = client.get(f"{API}/generated/{job['generatedDatasetId']}", headers=headers)
+    assert detail_response.status_code == 200, detail_response.text
+    detail = detail_response.json()
+    assert detail["modelSelection"]["selectedModel"] == job["selectedModel"]
+    assert detail["selectedModel"] == job["selectedModel"]
+    assert detail["recordCount"] == 8
+    assert set(detail["availableFormats"]) == {"CSV", "XLSX", "JSON"}
+    assert {"quality", "privacy", "preprocessing", "generation"}.issubset(set(detail["reportTypes"]))
+
+
+def test_automatic_selection_policy_uses_dataset_signals() -> None:
+    small = pd.DataFrame({"age": list(range(8)), "diagnosis": ["stable", "review"] * 4})
+    small_selection = condition_service.select_automatic_model(
+        {"frame": small},
+        {"numericalColumns": ["age"], "categoricalColumns": ["diagnosis"]},
+    )
+    assert small_selection["selectedModel"] == "GaussianCopula"
+    assert "rows=8" in small_selection["reason"]
+
+    mixed = pd.DataFrame(
+        {
+            "age": list(range(30, 70)),
+            "cholesterol": [160 + index for index in range(40)],
+            "diagnosis": ["stable", "review", "acute", "observe"] * 10,
+        }
+    )
+    mixed_selection = condition_service.select_automatic_model(
+        {"frame": mixed},
+        {"numericalColumns": ["age", "cholesterol"], "categoricalColumns": ["diagnosis"]},
+    )
+    assert mixed_selection["selectedModel"] == "CTGAN"
+    assert mixed_selection["signals"]["deepLearningSuitable"] is True
+
+    dominant = pd.DataFrame(
+        {
+            "age": list(range(30, 70)),
+            "cholesterol": [160 + index for index in range(40)],
+            "diagnosis": ["stable"] * 38 + ["rare-a", "rare-b"],
+        }
+    )
+    dominant_selection = condition_service.select_automatic_model(
+        {"frame": dominant},
+        {"numericalColumns": ["age", "cholesterol"], "categoricalColumns": ["diagnosis"]},
+    )
+    assert dominant_selection["selectedModel"] == "TVAE"
+    assert "dominant-category share" in dominant_selection["reason"]
+
+
+def test_automatic_fallback_records_actual_model_and_keeps_failed_attempts(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email = f"auto-fallback-{uuid4().hex}@example.test"
+    register_user(client, email)
+    headers = auth_headers(client, email)
+    source_id = upload(client, headers, FICTIONAL_CSV)
+    base_class = condition_service.MODEL_CLASSES["CTGAN"]
+
+    class FailingCTGAN(base_class):
+        def fit(self, *args, **kwargs):
+            raise RuntimeError("forced CTGAN training failure")
+
+    monkeypatch.setitem(condition_service.MODEL_CLASSES, "CTGAN", FailingCTGAN)
+    job = start_job(client, headers, source_id, model="AUTO")
+    assert job["status"] == "Completed", job["error"]
+    assert job["selectedModel"] == "TVAE"
+    assert job["requestedRecordCount"] == 8
+    assert job["generatedRecordCount"] == 8
+    selection = job["modelSelection"]
+    assert selection["fallbackUsed"] is True
+    assert selection["selectedModel"] == "TVAE"
+    assert selection["attempts"][0] == {
+        "model": "CTGAN",
+        "status": "Failed",
+        "error": "forced CTGAN training failure",
+    }
+    assert selection["attempts"][1]["status"] == "Succeeded"
+    assert "failed validation or sampling" in selection["fallbackReason"]
+
+
+def test_automatic_model_failure_marks_job_failed_without_generated_dataset(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email = f"auto-all-failed-{uuid4().hex}@example.test"
+    register_user(client, email)
+    headers = auth_headers(client, email)
+    source_id = upload(client, headers, FICTIONAL_CSV)
+
+    def fail_fit(self, *args, **kwargs):
+        raise RuntimeError("forced model training failure")
+
+    for model in condition_service.MODEL_CLASSES:
+        monkeypatch.setattr(condition_service.MODEL_CLASSES[model], "fit", fail_fit)
+
+    job = start_job(client, headers, source_id, model="AUTO")
+    assert job["status"] == "Failed"
+    assert job["progressPercent"] < 100
+    assert job["progressOperation"] == "Failed"
+    assert job["generatedDatasetId"] == ""
+    assert job["modelSelection"]["fallbackUsed"] is True
+    assert len(job["modelSelection"]["attempts"]) == 3
+    generated_rows = db_session.scalars(
+        select(SynthMedGeneratedDataset).where(SynthMedGeneratedDataset.source_dataset_id == source_id)
+    ).all()
+    assert generated_rows == []
 
 
 def test_failed_evaluation_does_not_expose_generated_dataset(

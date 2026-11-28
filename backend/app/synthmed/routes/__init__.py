@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_app_settings
@@ -15,6 +15,12 @@ from app.db.session import get_db
 from app.services.audit_service import log_audit
 from app.services.dataset_service import to_summary
 from app.services.generated_ingestion_service import ingest_generated_dataset
+from app.services.medical_column_service import (
+    read_medical_frame as read_source_dataframe,
+)
+from app.services.medical_column_service import (
+    serialize_filtered_frame,
+)
 from app.synthmed.schemas import (
     SynthMedClinicalReferenceListResponse,
     SynthMedClinicalValidationRequest,
@@ -55,10 +61,11 @@ from app.synthmed.services import (
     experiment_service,
     generation_service,
     medical_schema_service,
+    strict_source_aligned_service,
     utility_evaluation_service,
     versioning_service,
 )
-from app.synthmed.services.dataset_service import read_source_dataframe
+from app.synthmed.services.dataset_service import read_source_dataframe as read_raw_dataframe
 from app.synthmed.services.source_service import (
     create_source_from_repository,
     create_source_upload,
@@ -105,7 +112,7 @@ def _stream_file(path: Path, media_type: str, download_name: str) -> StreamingRe
 
 def _source_frame(source, settings: Settings):
     storage = SynthMedStorageService(settings)
-    return read_source_dataframe(storage.resolve_source(source.stored_path), source.file_format)
+    return read_raw_dataframe(storage.resolve_source(source.stored_path), source.file_format)
 
 
 @router.post("/upload", response_model=SynthMedSourceUploadResponse, status_code=status.HTTP_201_CREATED)
@@ -297,12 +304,14 @@ def download_source_dataset(
     )
     db.commit()
 
-    media = {
-        "CSV": "text/csv",
-        "JSON": "application/json",
-        "XLSX": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    }.get(dataset.file_format, "application/octet-stream")
-    return _stream_file(path, media, dataset.original_filename)
+    frame = read_source_dataframe(path, dataset.file_format)
+    content, media = serialize_filtered_frame(frame, dataset.file_format)
+    filename = f"medical-only-{dataset.original_filename}"
+    return Response(
+        content=content,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/downloads", response_model=SynthMedDownloadsResponse)
@@ -381,7 +390,39 @@ def _validate_conditions(
     source = get_source(db, payload.sourceDatasetId)
     ensure_source_access(source, user)
     config = payload.model_dump(exclude={"sourceDatasetId"})
-    result = generation_service.validate_conditions_payload(source, config, settings)
+    strict_validation = (
+        strict_source_aligned_service.normalize_strategy(config)
+        == strict_source_aligned_service.STRATEGY_ID
+    )
+    validation_config = dict(config)
+    if strict_validation:
+        validation_config["model"] = "CTGAN"
+    result = generation_service.validate_conditions_payload(source, validation_config, settings)
+    if strict_validation:
+        result["model"] = strict_source_aligned_service.ENGINE_ID
+        result["capabilities"] = {
+            "model": strict_source_aligned_service.ENGINE_ID,
+            "sdvClass": "NotApplicable",
+            "samplingApi": "not_applicable",
+            "conditionalSampling": True,
+            "multipleConditions": True,
+            "exactEquality": True,
+            "rangeOperators": False,
+            "primaryKeyConditions": False,
+            "missingValueConditions": False,
+            "samplingStrategy": "row_by_row_medical_numerical_perturbation",
+            "notes": [
+                "Conditions select exact source rows; no SDV sampling model is fitted or called.",
+            ],
+        }
+        result["modelSelection"] = {
+            "requestedModel": strict_source_aligned_service.ENGINE_ID,
+            "mode": "Deterministic",
+            "selectedModel": strict_source_aligned_service.ENGINE_ID,
+            "reason": "Source-aligned validation uses Medical Numerical Perturbation, not an SDV model.",
+            "fallbackUsed": False,
+            "attempts": [],
+        }
     log_audit(
         db,
         action="synthmed.conditions_validated",

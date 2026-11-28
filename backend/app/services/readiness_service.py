@@ -80,7 +80,7 @@ def _metadata_completeness(metadata: DatasetMetadata | None, dataset: Dataset) -
     fields = {
         "description": bool(dataset.description.strip()),
         "age range": bool(metadata.age_range.strip()),
-        "geography": bool(metadata.geography),
+
         "study design": bool(metadata.study_design.strip()),
         "licence": bool(metadata.license.strip()),
         "ethics approval": metadata.ethics_approved,

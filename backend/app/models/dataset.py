@@ -50,6 +50,7 @@ class Dataset(Base, TimestampMixin):
     status: Mapped[DatasetStatus] = mapped_column(
         DATASET_STATUS_ENUM, nullable=False, default=DatasetStatus.PROCESSING
     )
+    is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     format: Mapped[FileFormat] = mapped_column(FORMAT_ENUM, nullable=False)
     original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
     original_path: Mapped[str] = mapped_column(Text, nullable=False)
@@ -108,6 +109,7 @@ class Dataset(Base, TimestampMixin):
     __table_args__ = (
         Index("ix_datasets_domain_status", "domain", "status"),
         Index("ix_datasets_owner_created", "owner_id", "created_at"),
+        Index("ix_datasets_public_owner_created", "is_public", "owner_id", "created_at"),
         Index("uq_datasets_source_generated_dataset_id", "source_generated_dataset_id", unique=True),
     )
 

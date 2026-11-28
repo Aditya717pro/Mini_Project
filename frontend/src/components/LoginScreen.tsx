@@ -8,6 +8,7 @@ interface RegisterPayload {
   password: string;
   fullName: string;
   phoneNumber?: string;
+  bio?: string;
   organisation: string;
   title: string;
 }
@@ -50,6 +51,8 @@ export const LoginScreen = ({
     fullName: '',
     email: '',
     phoneNumber: '',
+    city: '',
+    bio: '',
     organisation: '',
     title: '',
     password: '',
@@ -160,9 +163,11 @@ export const LoginScreen = ({
         password,
         fullName,
         phoneNumber: registerForm.phoneNumber.trim(),
+        bio: registerForm.bio.trim(),
         organisation: registerForm.organisation.trim() || 'Independent',
         title: registerForm.title.trim() || 'Researcher',
       });
+      localStorage.setItem('app_profile_location', registerForm.city.trim());
       clearAuthHash();
       storeCredential(email, password, fullName);
       navigate('/', { replace: true });
@@ -228,6 +233,8 @@ export const LoginScreen = ({
         fullName: '',
         email: '',
         phoneNumber: '',
+        city: '',
+        bio: '',
         organisation: '',
         title: '',
         password: '',
@@ -349,6 +356,26 @@ export const LoginScreen = ({
                 autoComplete="tel"
                 value={registerForm.phoneNumber}
                 onChange={(event) => setRegisterForm((prev) => ({ ...prev, phoneNumber: event.target.value }))}
+              />
+            </Field>
+            <Field label="City" htmlFor="register-city">
+              <input
+                id="register-city"
+                name="signup_city"
+                className="input"
+                autoComplete="address-level2"
+                value={registerForm.city}
+                onChange={(event) => setRegisterForm((prev) => ({ ...prev, city: event.target.value }))}
+              />
+            </Field>
+            <Field label="Public bio" htmlFor="register-bio">
+              <textarea
+                id="register-bio"
+                name="signup_bio"
+                className="textarea"
+                rows={2}
+                value={registerForm.bio}
+                onChange={(event) => setRegisterForm((prev) => ({ ...prev, bio: event.target.value }))}
               />
             </Field>
             <div className="form-grid">

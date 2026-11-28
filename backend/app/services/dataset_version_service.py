@@ -155,6 +155,10 @@ def _validation_summary(version: DatasetVersion) -> dict[str, Any]:
             "invalid": log.get("invalid_counts") or {},
             "reviewCount": log.get("review_count", 0),
             "duplicateCount": log.get("duplicate_count", 0),
+            "duplicatesRemoved": log.get("duplicates_removed", 0),
+            "deduplicationReport": log.get("deduplication_report") or {},
+            "etlQualityReport": log.get("etl_quality_report") or {},
+            "verification": log.get("verification") or {},
         }
     )
 
@@ -406,9 +410,15 @@ def create_processed_version(
     version_id: str | None = None,
     request: Request | None = None,
 ) -> DatasetVersion:
+    if job.dataset_version_id:
+        existing = db.get(DatasetVersion, job.dataset_version_id)
+        if existing is not None and existing.processed_file_path:
+            return existing
     previous = _current(dataset)
     if previous is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Dataset has no original version")
+    job_version = db.get(DatasetVersion, job.dataset_version_id) if job.dataset_version_id else None
+    source_version = job_version if job_version is not None else previous
     previous_kind = version_kind(previous)
     schema_changed = False
     if previous_kind == "Processed":
@@ -436,9 +446,9 @@ def create_processed_version(
     lineage = {
         "event": "etl_processed",
         "kind": "Processed",
-        "parentVersionId": previous.id,
+        "parentVersionId": source_version.id,
         "sourceDatasetId": dataset.id,
-        "sourceVersionId": previous.id,
+        "sourceVersionId": source_version.id,
         "etlJobId": job.id,
         "approvedMapping": dict(job.approved_mapping_json or {}),
         "approvedById": job.approved_by_id,
@@ -446,12 +456,21 @@ def create_processed_version(
         "approvedAt": _iso(job.approved_at),
         "humanApproverId": job.approved_by_id,
         "unitConversions": _json_safe(log.get("unit_conversions") or log.get("unitConversions") or []),
+        "etlQualityReport": _json_safe(log.get("etl_quality_report") or {}),
+        "sourceMetadata": _json_safe(log.get("source_metadata") or {}),
+        "deduplication": _json_safe(log.get("deduplication_report") or {}),
+        "validationSummary": _json_safe(log.get("validation_summary") or {}),
+        "normalizations": _json_safe(log.get("normalization_summary") or []),
+        "derivedChecks": _json_safe(log.get("derived_measurement_checks") or []),
+        "loadVerification": _json_safe(log.get("verification") or {}),
+        "lineageSteps": _json_safe(log.get("lineage") or []),
+        "processingSteps": _json_safe((log.get("etl_quality_report") or {}).get("processingSteps") or []),
         "createdAt": _iso(datetime.now(UTC)),
         "history": [
             {
                 "step": "etl_processed",
                 "versionId": version_id,
-                "parentVersionId": previous.id,
+                "parentVersionId": source_version.id,
                 "etlJobId": job.id,
                 "approvedById": job.approved_by_id,
                 "approvedAt": _iso(job.approved_at),
@@ -465,7 +484,7 @@ def create_processed_version(
     log.update(
         {
             "kind": "Processed",
-            "parent_version_id": previous.id,
+            "parent_version_id": source_version.id,
             "lineage": lineage,
             "processed_file_path": processed_relative,
         }

@@ -1,0 +1,328 @@
+{
+  "artifactVerification": {},
+  "batchSize": 100,
+  "clinicalReportPath": "reports/0bf25c1e-e03b-427b-a79b-96af1a47fdd4/clinical_validation.json",
+  "clinicalValidation": {
+    "classificationCounts": {},
+    "generationProfile": "Standard",
+    "limitations": [
+      "Reference intervals are screening aids for research datasets, not clinical decision support.",
+      "A value outside a reference interval may be abnormal but clinically plausible; it is not automatically invalid.",
+      "Passing configured numerical ranges does not establish clinical validity, safety or fitness for patient care.",
+      "Relationship rules are applied only when the required measurements and context are present.",
+      "Operational plausible limits are configurable data-quality bounds, not medical reference limits."
+    ],
+    "method": "Not applied to the Standard generation profile",
+    "totalRecords": 1000,
+    "warnings": []
+  },
+  "columns": [
+    "Age",
+    "Gender",
+    "Height_cm",
+    "Weight_kg",
+    "BMI",
+    "Systolic_BP_mmHg",
+    "Diastolic_BP_mmHg",
+    "Heart_Rate_bpm",
+    "Body_Temperature_C",
+    "Respiratory_Rate_bpm",
+    "Haemoglobin_g_dL",
+    "Total_Cholesterol_mg_dL",
+    "HDL_Cholesterol_mg_dL",
+    "LDL_Cholesterol_mg_dL",
+    "Triglycerides_mg_dL",
+    "Creatinine_mg_dL",
+    "Diagnosis",
+    "Risk_Level"
+  ],
+  "conditionSatisfaction": {
+    "combined": {
+      "satisfactionPercentage": 100.0,
+      "totalGeneratedRecords": 1000
+    },
+    "conditional": false,
+    "limitations": [
+      "No conditions were requested for this generation job."
+    ],
+    "method": "Not applicable to unconditional generation",
+    "passed": true
+  },
+  "conditions": [],
+  "conditionsReportPath": "",
+  "epochs": 20,
+  "executionPath": "generation_service.sdv_synthesizer",
+  "generatedDatasetId": "b6afe895-a546-4f04-8c42-7fdc586ae965",
+  "generatedPaths": {
+    "CSV": "generated/b6afe895-a546-4f04-8c42-7fdc586ae965/synthetic_data.csv",
+    "JSON": "generated/b6afe895-a546-4f04-8c42-7fdc586ae965/synthetic_data.json",
+    "XLSX": "generated/b6afe895-a546-4f04-8c42-7fdc586ae965/synthetic_data.xlsx"
+  },
+  "generatedRecordCount": 1000,
+  "generationMode": "Unconditional",
+  "generationProfile": "Standard",
+  "generationStrategy": "DistributionBased",
+  "jobId": "0bf25c1e-e03b-427b-a79b-96af1a47fdd4",
+  "metadataPath": "reports/0bf25c1e-e03b-427b-a79b-96af1a47fdd4/metadata.json",
+  "model": "SDV TVAESynthesizer",
+  "modelPath": "reports/0bf25c1e-e03b-427b-a79b-96af1a47fdd4/tvae_model.pkl",
+  "modelSelection": {
+    "attempts": [
+      {
+        "model": "TVAE",
+        "status": "Succeeded"
+      }
+    ],
+    "candidateOrder": [
+      "TVAE",
+      "CTGAN",
+      "GaussianCopula"
+    ],
+    "compatibility": {
+      "CTGAN": true,
+      "GaussianCopula": true,
+      "TVAE": true
+    },
+    "fallbackUsed": false,
+    "mode": "Automatic",
+    "reason": "TVAE selected because the prepared dataset has challenging categorical or missingness signal (rare-category share=0.8936). TVAE is the automatic alternative when CTGAN conditioning is less reliable.",
+    "requestedModel": "AUTO",
+    "selectedModel": "TVAE",
+    "signals": {
+      "categoricalColumns": [
+        "Diagnosis",
+        "Gender",
+        "Risk_Level"
+      ],
+      "categoryVariety": 42,
+      "columns": 18,
+      "completenessPercentage": 100.0,
+      "deepLearningSuitable": true,
+      "dominantCategoryShare": 0.78,
+      "missingPercentage": 0.0,
+      "mixedTypes": true,
+      "numericalColumns": [
+        "Age",
+        "BMI",
+        "Body_Temperature_C",
+        "Creatinine_mg_dL",
+        "Diastolic_BP_mmHg",
+        "HDL_Cholesterol_mg_dL",
+        "Haemoglobin_g_dL",
+        "Heart_Rate_bpm",
+        "Height_cm",
+        "LDL_Cholesterol_mg_dL",
+        "Respiratory_Rate_bpm",
+        "Systolic_BP_mmHg",
+        "Total_Cholesterol_mg_dL",
+        "Triglycerides_mg_dL",
+        "Weight_kg"
+      ],
+      "rareCategoryShare": 0.8936,
+      "rows": 1000
+    },
+    "thresholds": {
+      "dominantCategoryShare": 0.85,
+      "highMissingPercentage": 25.0,
+      "minimumCategoricalVariety": 2,
+      "minimumColumnsForDeepLearning": 3,
+      "minimumRowsForDeepLearning": 20,
+      "rareCategoryShare": 0.34
+    }
+  },
+  "notes": [
+    "SDV TVAESynthesizer training ran on CPU.",
+    "Original source files were not modified.",
+    "The same fitted synthesizer instance produced all requested records.",
+    "Synthetic data is for research and software testing, not clinical decision-making."
+  ],
+  "privacyReportPath": "reports/0bf25c1e-e03b-427b-a79b-96af1a47fdd4/privacy_report.json",
+  "qualityReportPath": "reports/0bf25c1e-e03b-427b-a79b-96af1a47fdd4/quality_report.json",
+  "rejectionSampling": {
+    "acceptedRecords": 1000,
+    "attempts": 1,
+    "bmiConsistency": {
+      "bmiColumn": "BMI",
+      "checked": true,
+      "correctedRecords": 0,
+      "correction": "Derived BMI recalculated from final validated height and weight when inconsistent or missing.",
+      "formula": "BMI = weight_kg / (height_m^2), height_m = height_cm / 100",
+      "heightColumn": "Height_cm",
+      "inconsistentRecords": 0,
+      "missingBmiFilled": 0,
+      "tolerance": 0.1,
+      "weightColumn": "Weight_kg"
+    },
+    "generationProfile": "Standard",
+    "method": "Not applied",
+    "rejectedRecords": 0,
+    "rejectionCounts": {},
+    "sampledRecords": 1000
+  },
+  "requestedRecordCount": 1000,
+  "samplerUsed": "TVAE",
+  "samplingApi": "sample_from_conditions",
+  "samplingPlan": [],
+  "samplingStrategy": "reject_sampling",
+  "schemaValidation": {
+    "actualColumns": [
+      "Age",
+      "Gender",
+      "Height_cm",
+      "Weight_kg",
+      "BMI",
+      "Systolic_BP_mmHg",
+      "Diastolic_BP_mmHg",
+      "Heart_Rate_bpm",
+      "Body_Temperature_C",
+      "Respiratory_Rate_bpm",
+      "Haemoglobin_g_dL",
+      "Total_Cholesterol_mg_dL",
+      "HDL_Cholesterol_mg_dL",
+      "LDL_Cholesterol_mg_dL",
+      "Triglycerides_mg_dL",
+      "Creatinine_mg_dL",
+      "Diagnosis",
+      "Risk_Level"
+    ],
+    "approvedColumns": [
+      "Age",
+      "Gender",
+      "Height_cm",
+      "Weight_kg",
+      "BMI",
+      "Systolic_BP_mmHg",
+      "Diastolic_BP_mmHg",
+      "Heart_Rate_bpm",
+      "Body_Temperature_C",
+      "Respiratory_Rate_bpm",
+      "Haemoglobin_g_dL",
+      "Total_Cholesterol_mg_dL",
+      "HDL_Cholesterol_mg_dL",
+      "LDL_Cholesterol_mg_dL",
+      "Triglycerides_mg_dL",
+      "Creatinine_mg_dL",
+      "Diagnosis",
+      "Risk_Level"
+    ],
+    "columnCount": 18,
+    "contentHits": [],
+    "errors": [],
+    "missingApprovedColumns": [],
+    "nonMedicalColumns": [],
+    "notes": [
+      "Approved columns are the demographic, disease and clinical measurements selected for this job.",
+      "Generated output must contain only approved medical columns and no identifiers/PII.",
+      "Content scanning covers email, phone and long identifier-like tokens in the final output only."
+    ],
+    "passed": true,
+    "prohibitedColumns": [],
+    "unapprovedColumns": []
+  },
+  "sdvVersion": "2.2.0",
+  "seed": null,
+  "selectedModel": "TVAE",
+  "sourceIdentity": {
+    "checksumSha256": "3eacc0bf5afba4a6088fef6db93f1b2d6e879f6581fa004fb9595081928a3eee",
+    "columnCount": 46,
+    "columns": [
+      "Patient_ID",
+      "Full_Name",
+      "Date_of_Birth",
+      "Age",
+      "Gender",
+      "Phone_Number",
+      "Email",
+      "House_Number",
+      "Street_Name",
+      "Area",
+      "City",
+      "District",
+      "State",
+      "Country",
+      "Pincode",
+      "Blood_Group",
+      "Height_cm",
+      "Weight_kg",
+      "BMI",
+      "Systolic_BP_mmHg",
+      "Diastolic_BP_mmHg",
+      "Heart_Rate_bpm",
+      "Body_Temperature_C",
+      "SpO2_Percentage",
+      "Respiratory_Rate_bpm",
+      "Fasting_Blood_Glucose_mg_dL",
+      "Haemoglobin_g_dL",
+      "Total_Cholesterol_mg_dL",
+      "HDL_Cholesterol_mg_dL",
+      "LDL_Cholesterol_mg_dL",
+      "Triglycerides_mg_dL",
+      "Creatinine_mg_dL",
+      "Existing_Conditions",
+      "Allergies",
+      "Current_Medications",
+      "Family_Medical_History",
+      "Hospital_ID",
+      "Hospital_Name",
+      "Department",
+      "Doctor_Name",
+      "Visit_ID",
+      "Visit_Date",
+      "Visit_Type",
+      "Diagnosis",
+      "Risk_Level",
+      "Consultation_Status"
+    ],
+    "firstRow": {
+      "age": {
+        "column": "Age",
+        "value": 50
+      },
+      "disease": {
+        "column": "Diagnosis",
+        "value": "Neck stiffness"
+      },
+      "gender": {
+        "column": "Gender",
+        "value": "Male"
+      }
+    },
+    "generationStrategy": "DistributionBased",
+    "generationStrategyLabel": "SDV CTGANSynthesizer",
+    "originalFilename": "indian_patient_demographics_clinical_records.csv",
+    "recordCount": 1000,
+    "recordedChecksumMatches": true,
+    "sourceDatasetId": "bf829a2e-3ca1-4a14-98b7-530ef005dd99",
+    "sourceVersionId": "7e7958ea-d4d3-40f9-b4ca-1e0a352773dc",
+    "sourceVersionLabel": "v1.0",
+    "sourceVersionNumber": 1,
+    "storedPath": "sources/bf829a2e-3ca1-4a14-98b7-530ef005dd99/indian_patient_demographics_clinical_records.csv",
+    "verified": true
+  },
+  "sourcePreservation": {
+    "ageBounds": {
+      "max": 65,
+      "min": 18
+    },
+    "ageColumn": "Age",
+    "ageToleranceYears": 5,
+    "enabled": false,
+    "generationStrategy": "DistributionBased",
+    "limitations": [
+      "Source-Preserving Mode was disabled for this generation job."
+    ],
+    "method": "Source anchor preservation and population distribution comparison",
+    "mode": "Disabled",
+    "notes": [
+      "Record-level constraint satisfaction and population-level distribution similarity are reported separately.",
+      "Clinical plausibility is assessed by clinical/schema validation, not by distribution similarity alone.",
+      "Source anchors and source row identifiers are internal only and are never exported."
+    ],
+    "strict": false,
+    "validationFailures": [],
+    "validationWarnings": []
+  },
+  "sourcePreservationReportPath": "reports/0bf25c1e-e03b-427b-a79b-96af1a47fdd4/source_preservation_report.json",
+  "strategyLabel": "SDV TVAESynthesizer",
+  "trainingDurationSeconds": 26.447
+}

@@ -90,7 +90,8 @@ def test_source_upload_preserves_original_and_checksum(
 
     download = client.get(f"/api/v1/synthmed/sources/{dataset['id']}/download", headers=headers)
     assert download.status_code == 200
-    assert download.content == CSV_CONTENT
+    assert b"patient_id" not in download.content
+    assert download.content.startswith(b"age,outcome")
     assert "attachment" in download.headers["content-disposition"]
     assert "cohort.csv" in download.headers["content-disposition"]
 
@@ -138,7 +139,7 @@ def test_source_upload_accepts_fictional_xlsx(client: TestClient, db_session: Se
 
     download = client.get(f"/api/v1/synthmed/sources/{dataset['id']}/download", headers=headers)
     assert download.status_code == 200, download.text
-    assert download.content == content
+    pd.testing.assert_frame_equal(pd.read_excel(io.BytesIO(download.content)), frame)
     assert list(pd.read_excel(io.BytesIO(download.content)).columns) == ["age", "outcome"]
 
 

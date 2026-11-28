@@ -49,26 +49,39 @@ const buildGenerationPayload = (
   analysis: SynthMedGenerationAnalysis,
   datasetName: string,
 ): SynthMedGenerationStartPayload => {
-  const selectedColumns = analysis.columns.map((column) => column.name);
-  const identifierColumns = analysis.potentialIdentifierColumns.filter((name) => selectedColumns.includes(name));
+  const selectedColumns = analysis.approvedOutputColumns.filter(
+    (name) => !analysis.excludedColumnNames.includes(name),
+  );
+  const identifierColumns = Array.from(
+    new Set([...analysis.potentialIdentifierColumns, ...analysis.excludedColumnNames]),
+  );
   return {
     sourceDatasetId: analysis.sourceDatasetId,
     datasetName: `${datasetName} synthetic cohort`,
-    model: 'CTGAN',
+    model: 'AUTO',
     generationMode: 'Unconditional',
+    generationStrategy: 'DistributionBased',
     conditions: [],
     selectedColumns,
     categoricalColumns: analysis.columns
-      .filter((column) => column.kind === 'categorical' || column.kind === 'boolean')
+      .filter(
+        (column) =>
+          selectedColumns.includes(column.name) &&
+          (column.kind === 'categorical' || column.kind === 'boolean'),
+      )
       .map((column) => column.name),
-    numericalColumns: analysis.columns.filter((column) => column.kind === 'numerical').map((column) => column.name),
+    numericalColumns: analysis.columns
+      .filter((column) => selectedColumns.includes(column.name) && column.kind === 'numerical')
+      .map((column) => column.name),
     identifierColumns,
-    primaryKey: identifierColumns[0] ?? null,
+    primaryKey: null,
     seed: null,
     epochs: 20,
     batchSize: 100,
     recordCount: Math.min(1000, Math.max(1, analysis.totalRecords * 2)),
     preserveMissingness: true,
+    approvedOutputColumns: selectedColumns,
+    enforceStrictSchema: true,
   };
 };
 
@@ -144,9 +157,8 @@ export const SynthMedDownloads = () => {
     setStarting(true);
     try {
       const analysis = await analyseSynthMedGeneration(selectedSource.id);
-      const modelable = analysis.columns.filter((column) => !column.constant && !column.potentialIdentifier);
-      if (modelable.length === 0) {
-        setGenerationError('This source has no modelable columns after identifiers and constants are excluded.');
+      if (analysis.approvedOutputColumns.length === 0) {
+        setGenerationError('This source has no approved medical columns for generation.');
         return;
       }
       const created = await startSynthMedGeneration(buildGenerationPayload(analysis, selectedSource.datasetName));

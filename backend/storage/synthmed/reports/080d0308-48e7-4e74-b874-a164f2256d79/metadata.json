@@ -1,0 +1,121 @@
+{
+  "METADATA_SPEC_VERSION": "V2",
+  "relationships": [],
+  "tables": {
+    "synthmed": {
+      "columns": {
+        "Age": {
+          "sdtype": "numerical"
+        },
+        "BMI": {
+          "sdtype": "numerical"
+        },
+        "Body_Temperature_C": {
+          "sdtype": "numerical"
+        },
+        "Diagnosis": {
+          "high_cardinality": false,
+          "range_is_nullable": false,
+          "range_values": [
+            "Neck stiffness",
+            "Routine health check-up",
+            "General fatigue evaluation",
+            "Seasonal cough",
+            "Mild contact dermatitis",
+            "Chest discomfort evaluation",
+            "Thyroid follow-up",
+            "Gastro-oesophageal reflux review",
+            "Dry skin and itching",
+            "Migraine review",
+            "Functional dyspepsia",
+            "Migraine-type headache",
+            "Mild body ache",
+            "Abdominal discomfort evaluation",
+            "Allergic rhinitis review",
+            "Allergic rhinitis symptoms",
+            "Weight management consultation",
+            "Cardiac wellness consultation",
+            "Mild acne",
+            "Chronic lower back pain review",
+            "Seasonal cold symptoms",
+            "Mild indigestion",
+            "Hair fall evaluation",
+            "Lower back pain",
+            "Palpitation evaluation",
+            "Mild wheeze evaluation",
+            "Mild constipation",
+            "Eczema review",
+            "Dizziness evaluation",
+            "Breathlessness on exertion evaluation",
+            "Mild sinusitis",
+            "Sleep disturbance evaluation",
+            "Acid reflux symptoms",
+            "Mild asthma review",
+            "Chronic cough evaluation",
+            "Fatigue and weight change evaluation",
+            "Sore throat",
+            "Tension-type headache",
+            "Knee pain evaluation",
+            "Mild musculoskeletal strain",
+            "Ear wax removal",
+            "Fungal skin infection"
+          ],
+          "sdtype": "categorical"
+        },
+        "Diastolic_BP_mmHg": {
+          "sdtype": "numerical"
+        },
+        "Gender": {
+          "sdtype": "categorical"
+        },
+        "HDL_Cholesterol_mg_dL": {
+          "sdtype": "numerical"
+        },
+        "Haemoglobin_g_dL": {
+          "sdtype": "numerical"
+        },
+        "Heart_Rate_bpm": {
+          "sdtype": "numerical"
+        },
+        "Height_cm": {
+          "sdtype": "numerical"
+        },
+        "LDL_Cholesterol_mg_dL": {
+          "sdtype": "numerical"
+        },
+        "Respiratory_Rate_bpm": {
+          "sdtype": "numerical"
+        },
+        "Risk_Level": {
+          "high_cardinality": false,
+          "range_is_nullable": false,
+          "range_values": [
+            "Moderate",
+            "Low",
+            "High"
+          ],
+          "sdtype": "categorical"
+        },
+        "SpO2_Percentage": {
+          "sdtype": "numerical"
+        },
+        "Systolic_BP_mmHg": {
+          "sdtype": "numerical"
+        },
+        "Total_Cholesterol_mg_dL": {
+          "sdtype": "numerical"
+        },
+        "Triglycerides_mg_dL": {
+          "decimal_places": 0,
+          "range_is_nullable": false,
+          "range_max": 149,
+          "range_min": 50,
+          "sdtype": "numerical"
+        },
+        "Weight_kg": {
+          "sdtype": "numerical"
+        }
+      }
+    }
+  }
+}

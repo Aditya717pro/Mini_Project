@@ -84,8 +84,15 @@ class SynthMedGenerationAnalysisResponse(BaseModel):
     quasiIdentifierColumns: list[str] = Field(default_factory=list)
     constantColumns: list[str] = Field(default_factory=list)
     duplicateRecords: int = 0
+    approvedOutputColumns: list[str] = Field(default_factory=list)
+    excludedColumnNames: list[str] = Field(default_factory=list)
+    medicalFilter: dict[str, Any] = Field(default_factory=dict)
+    automaticModel: str = "GaussianCopula"
+    automaticModelReason: str = ""
+    modelSelection: dict[str, Any] = Field(default_factory=dict)
     generationReady: bool
     guidance: str = ""
+
 
 
 class SynthMedCondition(BaseModel):
@@ -198,8 +205,10 @@ class SynthMedModelCapability(BaseModel):
 class SynthMedConditionValidationRequest(BaseModel):
     sourceDatasetId: str
     model: str = "CTGAN"
+    generationStrategy: str = "StrictSourceAligned"
     conditions: list[SynthMedCondition] = Field(default_factory=list)
     recordCount: int | None = Field(default=None, ge=1)
+
     selectedColumns: list[str] | None = None
     identifierColumns: list[str] = Field(default_factory=list)
     primaryKey: str | None = None
@@ -216,7 +225,7 @@ class SynthMedConditionValidationRequest(BaseModel):
     enforceStrictSchema: bool = False
     maxSamplingAttempts: int = Field(default=4, ge=1, le=20)
     sourcePreservingMode: bool = False
-    ageToleranceYears: int = Field(default=5, ge=0, le=120)
+    ageToleranceYears: int = Field(default=0, ge=0, le=120)
     numericTolerances: dict[str, float] = Field(default_factory=dict)
     numericTolerance: float | None = Field(default=None, ge=0)
     numericTolerancePercent: float | None = Field(default=None, ge=0)
@@ -225,7 +234,9 @@ class SynthMedConditionValidationRequest(BaseModel):
 class SynthMedConditionValidationResponse(BaseModel):
     valid: bool
     model: str
+    modelSelection: dict[str, Any] = Field(default_factory=dict)
     capabilities: SynthMedModelCapability
+
     eligibleColumns: list[SynthMedEligibleColumn] = Field(default_factory=list)
     ineligibleColumns: list[SynthMedIneligibleColumn] = Field(default_factory=list)
     normalizedConditions: list[dict[str, Any]] = Field(default_factory=list)
@@ -250,15 +261,21 @@ class SynthMedDatasetColumnsResponse(BaseModel):
     booleanColumns: list[str] = Field(default_factory=list)
     datetimeColumns: list[str] = Field(default_factory=list)
     potentialIdentifierColumns: list[str] = Field(default_factory=list)
+    approvedOutputColumns: list[str] = Field(default_factory=list)
+    medicalFilter: dict[str, Any] = Field(default_factory=dict)
     generationReady: bool
     guidance: str = ""
+
 
 
 class SynthMedGenerationStartRequest(BaseModel):
     sourceDatasetId: str
     datasetName: str = ""
-    model: str = "CTGAN"
+    model: str = "AUTO"
+
+    generationStrategy: str = "StrictSourceAligned"
     generationMode: Literal["Unconditional", "Conditional"] = "Unconditional"
+
     conditions: list[SynthMedCondition] = Field(default_factory=list)
     selectedColumns: list[str] | None = None
     categoricalColumns: list[str] = Field(default_factory=list)
@@ -280,7 +297,7 @@ class SynthMedGenerationStartRequest(BaseModel):
     enforceStrictSchema: bool = False
     maxSamplingAttempts: int = Field(default=4, ge=1, le=20)
     sourcePreservingMode: bool = False
-    ageToleranceYears: int = Field(default=5, ge=0, le=120)
+    ageToleranceYears: int = Field(default=0, ge=0, le=120)
     numericTolerances: dict[str, float] = Field(default_factory=dict)
     numericTolerance: float | None = Field(default=None, ge=0)
     numericTolerancePercent: float | None = Field(default=None, ge=0)
@@ -291,10 +308,14 @@ class SynthMedGenerationJobResponse(BaseModel):
     sourceDatasetId: str
     generatedDatasetId: str = ""
     status: str
+    progressPercent: int = 0
+    progressOperation: str = "Queued"
     modelName: str
     generationMode: str = "Unconditional"
     selectedModel: str = "CTGAN"
+    modelSelection: dict[str, Any] = Field(default_factory=dict)
     epochs: int
+
     batchSize: int
     seed: int | None = None
     requestedRecordCount: int
@@ -311,30 +332,42 @@ class SynthMedGenerationJobResponse(BaseModel):
     generationProfile: str = "Standard"
     clinicalValidation: dict[str, Any] = Field(default_factory=dict)
     schemaValidation: dict[str, Any] = Field(default_factory=dict)
+    generationStrategy: str = "DistributionBased"
+    generationStrategyLabel: str = ""
     sourcePreservingMode: bool = False
-    ageToleranceYears: int = 5
+    ageToleranceYears: int = 0
     validationStatus: str = ""
     sourcePreservation: dict[str, Any] = Field(default_factory=dict)
+    sourceIdentity: dict[str, Any] = Field(default_factory=dict)
+    artifactVerification: dict[str, Any] = Field(default_factory=dict)
 
 
 class SynthMedGeneratedDatasetDetailResponse(SynthMedGeneratedDatasetResponse):
+
     generationJobId: str = ""
     trainingDurationSeconds: float | None = None
     availableFormats: list[str] = Field(default_factory=list)
     reportTypes: list[str] = Field(default_factory=list)
     trainingConfig: dict[str, Any] = Field(default_factory=dict)
+    modelSelection: dict[str, Any] = Field(default_factory=dict)
+
     conditions: list[dict[str, Any]] = Field(default_factory=list)
     conditionSatisfaction: dict[str, Any] = Field(default_factory=dict)
     generationProfile: str = "Standard"
     clinicalValidation: dict[str, Any] = Field(default_factory=dict)
     schemaValidation: dict[str, Any] = Field(default_factory=dict)
+    generationStrategy: str = "DistributionBased"
+    generationStrategyLabel: str = ""
     sourcePreservingMode: bool = False
-    ageToleranceYears: int = 5
+    ageToleranceYears: int = 0
     validationStatus: str = ""
     sourcePreservation: dict[str, Any] = Field(default_factory=dict)
+    sourceIdentity: dict[str, Any] = Field(default_factory=dict)
+    artifactVerification: dict[str, Any] = Field(default_factory=dict)
 
 
 class SynthMedGeneratedPreviewResponse(BaseModel):
+
     generatedDatasetId: str
     columns: list[str]
     rows: list[dict[str, Any]]

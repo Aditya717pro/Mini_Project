@@ -26,6 +26,7 @@ from app.schemas.reports import ReadinessRequest
 from app.services.audit_service import log_audit
 from app.services.dataset_service import iso
 from app.services.etl_service import run_etl
+from app.services.job_service import retry_job
 from app.services.mapping_service import approve_mappings, record_mapping_decisions
 from app.services.profiling_service import profile_job
 
@@ -51,29 +52,38 @@ def _accessible_job(db: Session, job_id: str, user: User) -> ETLJob:
 
 
 def _stages(job: ETLJob) -> list[EtlStageResponse]:
-    states: dict[JobStatus, tuple[str, str, str]] = {
-        JobStatus.QUEUED: ("Queued", "Queued", "Queued"),
-        JobStatus.PROFILING: ("Running", "Queued", "Queued"),
-        JobStatus.AWAITING_REVIEW: ("Completed", "Awaiting review", "Queued"),
-        JobStatus.APPROVED: ("Completed", "Completed", "Queued"),
-        JobStatus.RUNNING: ("Completed", "Running", "Queued"),
-        JobStatus.COMPLETED: ("Completed", "Completed", "Completed"),
-        JobStatus.FAILED: ("Completed", "Failed", "Queued"),
-        JobStatus.CANCELLED: ("Queued", "Queued", "Queued"),
-        JobStatus.REJECTED: ("Queued", "Queued", "Queued"),
+    states: dict[JobStatus, tuple[str, str, str, str]] = {
+        JobStatus.QUEUED: ("Queued", "Queued", "Queued", "Queued"),
+        JobStatus.PROFILING: ("Running", "Queued", "Queued", "Queued"),
+        JobStatus.AWAITING_REVIEW: ("Completed", "Awaiting review", "Queued", "Queued"),
+        JobStatus.APPROVED: ("Completed", "Completed", "Queued", "Queued"),
+        JobStatus.RUNNING: ("Completed", "Running", "Queued", "Queued"),
+        JobStatus.COMPLETED: ("Completed", "Completed", "Completed", "Completed"),
+        JobStatus.FAILED: ("Completed", "Failed", "Queued", "Queued"),
+        JobStatus.CANCELLED: ("Queued", "Queued", "Queued", "Queued"),
+        JobStatus.REJECTED: ("Queued", "Queued", "Queued", "Queued"),
     }
     issue_count = len((job.profile_json or {}).get("issues") or [])
+    log = (job.dataset_version.transformation_log_json or {}) if job.dataset_version else {}
+    report = log.get("etl_quality_report") or {}
     details = (
         f"{job.rows_in:,} rows extracted; {issue_count} profiling finding(s).",
-        f"{len(job.suggested_mapping_json or [])} suggestion(s); reviewer decisions are required.",
-        "Processed output is written atomically and remains subject to governance review.",
+        (
+            f"{report.get('duplicatesRemoved', log.get('duplicates_removed', 0))} exact duplicate row(s) "
+            "removed from processed output."
+        ),
+        "Processed output published atomically; original upload retained unchanged.",
+        "Post-load verification checks processed output, counts, and duplicate absence.",
     )
+    stage_states = states[job.status]
+    if job.status == JobStatus.RUNNING and job.current_stage == "load":
+        stage_states = ("Completed", "Completed", "Running", "Queued")
     return [
         EtlStageResponse(key=key, label=label, state=state, detail=detail)
         for key, label, state, detail in zip(
-            ("extract", "transform", "load"),
-            ("Extract", "Transform", "Load"),
-            states[job.status],
+            ("extract", "transform", "load", "verify"),
+            ("Extract", "Transform", "Load", "Verify"),
+            stage_states,
             details,
             strict=True,
         )
@@ -114,14 +124,19 @@ def _mappings(job: ETLJob) -> list[MappingSuggestionResponse]:
 
 def to_job_response(job: ETLJob) -> EtlJobResponse:
     summary = {}
+    etl_quality_report = {}
     if job.dataset_version is not None:
         log = job.dataset_version.transformation_log_json or {}
+        etl_quality_report = log.get("etl_quality_report") or {}
         summary = {
             "rowsIn": log.get("rows_in"),
             "rowsOut": log.get("rows_out"),
             "errors": log.get("error_counts", {}),
             "warnings": log.get("warning_counts", {}),
             "duplicates": log.get("duplicate_count"),
+            "duplicatesRemoved": log.get("duplicates_removed"),
+            "deduplicationReport": log.get("deduplication_report", {}),
+            "etlQualityReport": etl_quality_report,
             "rowIssues": log.get("row_issues", []),
             "profileIssues": log.get("profile_issues", []),
         }
@@ -154,6 +169,7 @@ def to_job_response(job: ETLJob) -> EtlJobResponse:
         approvedBy=job.approver.email if job.approver else None,
         rejectionReason=job.rejection_reason,
         transformationSummary=summary,
+        etlQualityReport=etl_quality_report,
     )
 
 
@@ -253,6 +269,16 @@ def run_job(
     )
 
 
+@router.post("/jobs/{job_id}/retry", response_model=EtlJobResponse)
+def retry_failed_job(
+    job_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+) -> EtlJobResponse:
+    job = retry_job(db, _accessible_job(db, job_id, user))
+    return to_job_response(job)
+
+
 @router.post("/jobs/{job_id}/cancel", response_model=EtlJobResponse)
 def cancel_job(
     job_id: str,
@@ -275,7 +301,7 @@ def cancel_job(
     result = db.execute(
         update(ETLJob)
         .where(ETLJob.id == job.id, ETLJob.status.in_(cancellable))
-        .values(status=JobStatus.CANCELLED, current_stage="cancelled", progress=100)
+        .values(status=JobStatus.CANCELLED, current_stage="cancelled")
     )
     if result.rowcount != 1:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Job status changed concurrently")

@@ -82,7 +82,6 @@ def test_upload_etl_reports_and_access_flow(
         "access": "Controlled",
         "tags": ["synthetic", "test"],
         "age_range": "18-45 years",
-        "geography": ["England", "Scotland", "Wales"],
         "study_design": "Retrospective cohort",
         "license": "Synthetic research use only",
         "ethics_approved": True,
@@ -139,41 +138,11 @@ def test_upload_etl_reports_and_access_flow(
 
     profiled = client.post(f"/api/v1/etl/jobs/{job_id}/profile", headers=contributor_headers)
     assert profiled.status_code == 200, profiled.text
-    assert profiled.json()["status"] == "Review required"
+    assert profiled.json()["status"] == "Approved"
+    assert profiled.json()["progress"] == 30
     assert profiled.json()["profile"]["row_count"] == 5
-
-    mappings = {
-        "participant_id": "participant_id",
-        "age": "age_years",
-        "sex": "sex_at_birth",
-        "region": "region",
-        "visit_date": "visit_date",
-        "outcome": "label",
-        "weight_kg": "weight_kg",
-        "notes": None,
-    }
-    decisions = [
-        {
-            "source": source,
-            "decision": "Approved" if target else "Unmapped",
-            "target": target,
-            "note": "Synthetic fixture decision",
-        }
-        for source, target in mappings.items()
-    ]
-    saved = client.post(
-        f"/api/v1/etl/jobs/{job_id}/mappings",
-        headers=contributor_headers,
-        json=decisions,
-    )
-    assert saved.status_code == 200, saved.text
-    assert all(item["decision"] for item in saved.json()["mappings"])
-    assert all(item["decidedBy"] for item in saved.json()["mappings"])
-
-    approved = client.post(f"/api/v1/etl/jobs/{job_id}/approve", headers=contributor_headers, json={})
-    assert approved.status_code == 200, approved.text
-    assert approved.json()["status"] == "Approved"
-    assert approved.json()["approvedBy"] == contributor.email
+    assert "visit_date" in profiled.json()["profile"]["medicalFilter"]["excludedColumnNames"]
+    assert all(item["decision"] == "Approved" for item in profiled.json()["mappings"])
 
     run = client.post(
         f"/api/v1/etl/jobs/{job_id}/run",
@@ -183,9 +152,9 @@ def test_upload_etl_reports_and_access_flow(
     assert run.status_code == 200, run.text
     finished_job = client.get(f"/api/v1/etl/jobs/{job_id}", headers=contributor_headers)
     assert finished_job.json()["status"] == "Completed"
-    assert finished_job.json()["transformationSummary"]["errors"].get("visit_date") == 1
-    assert any(
-        issue["severity"] == "error" and issue["target"] == "visit_date"
+    assert "visit_date" not in finished_job.json()["transformationSummary"]["errors"]
+    assert not any(
+        issue["target"] == "visit_date"
         for issue in finished_job.json()["transformationSummary"]["rowIssues"]
     )
 
@@ -263,8 +232,9 @@ def test_upload_etl_reports_and_access_flow(
     assert raw.exists() and raw.read_bytes().startswith(b"participant_id,")
     assert processed.exists()
     processed_text = processed.read_text(encoding="utf-8")
-    assert "original__7__notes" in processed_text
-    assert "visit_date:error" in processed_text
+    assert "original__7__notes" not in processed_text
+    assert "visit_date" not in processed_text
+    assert "participant_id" not in processed_text
 
     outside = tmp_path / "outside.csv"
     outside.write_text("secret,not,a,dataset\n", encoding="utf-8")
@@ -279,4 +249,5 @@ def test_upload_etl_reports_and_access_flow(
     db_session.commit()
     legacy = client.get(f"/api/v1/datasets/{dataset_id}/download", headers=contributor_headers)
     assert legacy.status_code == 200
-    assert legacy.content.startswith(b"participant_id,")
+    assert b"participant_id" not in legacy.content
+    assert legacy.content.startswith(b"age,")
