@@ -33,6 +33,8 @@ def app(tmp_path) -> Generator[FastAPI, None, None]:
             smtp_username="test-user",
             smtp_password="test-password",
             smtp_from_email="no-reply@example.test",
+            sms_api_url="https://sms.test.local/send",
+            sms_api_key="test-key",
             raw_storage_dir=tmp_path / "raw",
             processed_storage_dir=tmp_path / "processed",
             synthmed_storage_dir=tmp_path / "synthmed",

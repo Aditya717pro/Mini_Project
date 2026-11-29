@@ -1,5 +1,13 @@
 export type Role = 'Administrator' | 'Researcher' | 'Contributor';
 
+export type PasswordResetChannel = 'email' | 'sms';
+
+export interface PasswordResetRequestResult {
+  message: string;
+  previewCode?: string | null;
+  previewUrl?: string | null;
+}
+
 export type ThemeMode = 'default' | 'light' | 'dark';
 
 export type AccessLevel = 'Open' | 'Controlled' | 'Restricted';

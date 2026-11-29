@@ -17,7 +17,6 @@ import {
   BadgeCheck,
   CheckCircle2,
   Database,
-  FlaskConical,
   TrendingUp,
   UploadCloud,
   Wand2,
@@ -44,14 +43,6 @@ const PRIMARY_OPTIONS = [
     title: 'UPLOAD TO REPOSITORY',
     description: 'Upload, extract, transform, validate and store datasets in My Repository.',
     foot: 'Start governed ingestion',
-  },
-  {
-    testId: 'home-generated-card',
-    to: '/synthmed/generated',
-    icon: FlaskConical,
-    title: 'VIEW GENERATED SYNTHETIC DATA',
-    description: 'Review, preview and download synthetic datasets already generated in SynthMed.',
-    foot: 'Open generated datasets',
   },
 ] as const;
 

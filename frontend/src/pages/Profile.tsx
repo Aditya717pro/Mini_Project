@@ -10,6 +10,7 @@ import {
   FlaskConical,
   FolderKanban,
   KeyRound,
+  LogOut,
   Mail,
   MapPin,
   Package,
@@ -36,14 +37,14 @@ const StandardUserAvatar = () => (
       width: '100%',
       height: '100%',
       borderRadius: '50%',
-      background: 'linear-gradient(135deg, #f5f8fd 0%, #ffffff 100%)',
+      background: 'linear-gradient(135deg, #0b2545 0%, #0f766e 100%)',
     }}
     aria-label="User avatar"
   >
     <defs>
       <linearGradient id="avatarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#d7e3f1" />
-        <stop offset="100%" stopColor="#0b2545" />
+        <stop offset="0%" stopColor="#ffffff" />
+        <stop offset="100%" stopColor="#7dd3fc" />
       </linearGradient>
     </defs>
     {/* Head */}
@@ -65,7 +66,7 @@ const formatColor = (format: string) => {
 };
 
 export const Profile = () => {
-  const { user, updateProfile, datasets, synthSources, synthGenerated, jobs, requests } = useDemo();
+  const { user, updateProfile, datasets, synthSources, synthGenerated, jobs, requests, logout } = useDemo();
 
   // Active tab state
   const [activeTab, setActiveTab] = useState<'overview' | 'repositories' | 'projects' | 'packages' | 'stars'>('overview');
@@ -352,6 +353,11 @@ export const Profile = () => {
                 <span>{phone || user.phone}</span>
               </div>
             ) : null}
+
+            <button type="button" className="gh-meta-signout" onClick={logout}>
+              <LogOut size={16} className="gh-meta-icon" />
+              <span>Sign out</span>
+            </button>
           </div>
         </aside>
 

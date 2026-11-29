@@ -12,6 +12,7 @@ import {
   GitCompare,
   KeyRound,
   LayoutDashboard,
+  LogOut,
   Menu,
   Monitor,
   Moon,
@@ -46,6 +47,7 @@ const mainNavGroups = [
     items: [
       { to: '/repository', label: 'My Repository', icon: Database, end: false },
       { to: '/upload', label: 'Upload to Repository', icon: UploadCloud, end: false },
+      { to: '/synthmed/generated', label: 'Generated Datasets', icon: FlaskConical, end: false },
     ],
   },
   {
@@ -93,7 +95,7 @@ export const AppLayout = () => {
   const [search, setSearch] = useState('');
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const themeMenuRef = useRef<HTMLDivElement>(null);
-  const { user, role, theme, setTheme, requests, jobs, datasets } = useDemo();
+  const { user, role, theme, setTheme, requests, jobs, datasets, logout } = useDemo();
   const navigate = useNavigate();
   const location = useLocation();
   const inSynthMed = location.pathname.startsWith('/synthmed');
@@ -281,13 +283,25 @@ export const AppLayout = () => {
               <Bell size={18} />
               {pendingIncoming > 0 ? <span className="bell-dot">{pendingIncoming}</span> : null}
             </button>
-            <NavLink to="/profile" className="user-chip" aria-label="User profile" data-testid="nav-profile">
-              <div className="avatar avatar-sm">{initials(user.name)}</div>
-              <div className="user-chip-text">
-                <strong>{user.name.replace(/^(Dr\.|Prof\.)\s/, '')}</strong>
-                <span>{role}</span>
+            <div className="user-menu">
+              <NavLink to="/profile" className="user-chip" aria-label="User profile" data-testid="nav-profile">
+                <div className="avatar avatar-sm">{initials(user.name)}</div>
+                <div className="user-chip-text">
+                  <strong>{user.name.replace(/^(Dr\.|Prof\.)\s/, '')}</strong>
+                  <span>{role}</span>
+                </div>
+              </NavLink>
+              <div className="user-menu-dropdown" role="menu" aria-label="Account menu">
+                <NavLink to="/profile" className="user-menu-item" role="menuitem">
+                  <User size={15} />
+                  <span>Profile</span>
+                </NavLink>
+                <button type="button" className="user-menu-item" role="menuitem" onClick={logout}>
+                  <LogOut size={15} />
+                  <span>Sign out</span>
+                </button>
               </div>
-            </NavLink>
+            </div>
           </div>
         </header>
 

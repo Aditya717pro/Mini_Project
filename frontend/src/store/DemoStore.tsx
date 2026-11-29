@@ -33,6 +33,8 @@ import type {
   ExtractPreview,
   FileFormat,
   MappingDecisionInput,
+  PasswordResetChannel,
+  PasswordResetRequestResult,
   QualityReport,
   ReadinessReport,
   RepresentativenessReport,
@@ -130,8 +132,13 @@ interface DemoStore {
   logout: () => void;
   updateProfile: (input: { fullName: string; phoneNumber?: string; bio?: string; organisation: string; title: string }) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
-  requestPasswordReset: (email: string) => Promise<string>;
-  verifyPasswordReset: (email: string, otp: string, newPassword: string) => Promise<void>;
+  requestPasswordReset: (channel: PasswordResetChannel, identifier: string) => Promise<PasswordResetRequestResult>;
+  verifyPasswordReset: (
+    channel: PasswordResetChannel,
+    identifier: string,
+    otp: string,
+    newPassword: string,
+  ) => Promise<void>;
   refresh: () => Promise<void>;
   uploadDataset: (input: UploadInput) => Promise<{ datasetId: string; jobId: string }>;
   uploadSynthMedSource: (input: SynthMedUploadPayload, onProgress: (percent: number) => void) => Promise<string>;
@@ -549,11 +556,14 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     [notify],
   );
 
-  const requestPasswordReset = useCallback(async (email: string) => api.requestPasswordReset(email), []);
+  const requestPasswordReset = useCallback(
+    async (channel: PasswordResetChannel, identifier: string) => api.requestPasswordReset(channel, identifier),
+    [],
+  );
 
   const verifyPasswordReset = useCallback(
-    async (email: string, otp: string, newPassword: string) => {
-      await api.verifyPasswordReset(email, otp, newPassword);
+    async (channel: PasswordResetChannel, identifier: string, otp: string, newPassword: string) => {
+      await api.verifyPasswordReset(channel, identifier, otp, newPassword);
     },
     [],
   );

@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, Enum, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Enum, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin
@@ -40,6 +40,7 @@ class User(Base, TimestampMixin):
     organisation: Mapped[str] = mapped_column(String(200), nullable=False, default="Independent")
     title: Mapped[str] = mapped_column(String(120), nullable=False, default="Researcher")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     datasets: Mapped[list[Dataset]] = relationship(
         back_populates="owner", foreign_keys="Dataset.owner_id", cascade="all, delete-orphan"

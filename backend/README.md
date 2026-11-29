@@ -29,19 +29,27 @@ Copy-Item .env.example .env
 
 Edit `.env` for local database settings. Never commit `.env` or real patient data.
 
-Password reset email requires working SMTP settings. Delivery is fail-closed: an unconfigured service returns `503` before any user lookup or code creation; if sending fails, the request still returns the generic `202` response for privacy, but no reset code is persisted or accepted and no success audit entry is written. Six-digit codes are generated with `secrets`, stored only as password hashes, and retain expiry, attempt limits, resend cooldown and one-time use.
+Password reset chooses `channel` and `delivery` in `POST /api/v1/auth/forgot-password`. Email defaults to a secure reset link at `GET /reset-password?token=...`, consumed by `POST /api/v1/auth/reset-password`; email and SMS can also use `delivery: "code"` for the existing six-digit OTP flow. Brevo SMTP is the recommended provider for reset links (`smtp-relay.brevo.com:587` with STARTTLS), but any SMTP-compatible service works through the same variables. Delivery is fail-closed per channel outside development: an unconfigured service returns `503` before any user lookup or secret creation; if sending fails, the request still returns the generic `202` response for privacy, but no token/code is persisted or accepted and no success audit entry is written. In `ENVIRONMENT=development`, `PASSWORD_RESET_DEV_PREVIEW=true` (the default) returns `preview_url` for link delivery and `preview_code` for OTP delivery when the channel has no provider; this is ignored in test, staging and production. Reset links are generated with `secrets.token_urlsafe(32)`, stored only as SHA-256 hashes, expire after `PASSWORD_RESET_TOKEN_EXPIRE_MINUTES` (15 by default), are single-use, invalidate earlier unused links, and increment `users.token_version` so existing JWTs are revoked. No token, password or credential is logged. Administrators can test SMTP with `POST /api/v1/auth/email/test`.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `MAIL_PROVIDER` | `smtp` | Mail provider; only SMTP is currently implemented |
 | `SMTP_HOST` | empty (disabled) | SMTP server host; empty disables reset email |
-| `SMTP_PORT` | `587` | SMTP port (1-65535) |
+| `SMTP_PORT` | `587` | SMTP port (1-65535); use STARTTLS with 587 |
 | `SMTP_USERNAME` | empty | SMTP username; `SMTP_USER` is accepted as a legacy alias |
-| `SMTP_PASSWORD` | empty | SMTP password |
+| `SMTP_PASSWORD` | empty | SMTP password or app password |
 | `SMTP_FROM_EMAIL` | `no-reply@meddatahub.local` | Sender address |
+| `SMTP_FROM_NAME` | `MedDataHub` | Sender display name |
 | `SMTP_USE_TLS` | `true` | Start TLS before login |
-| `OTP_TTL_SECONDS` | `600` | Code lifetime |
+| `SMTP_USE_SSL` | `false` | Use implicit SSL instead of STARTTLS |
+| `FRONTEND_URL` | `http://localhost:5173` | Base URL for reset links; must be HTTPS in production |
+| `PASSWORD_RESET_TOKEN_EXPIRE_MINUTES` | `15` | Reset-link lifetime (1-1440) |
+| `SMS_API_URL` | empty (disabled) | HTTPS/HTTP webhook receiving `POST {"to": ..., "message": ...}` |
+| `SMS_API_KEY` | empty | Optional Bearer token for the SMS webhook |
+| `OTP_TTL_SECONDS` | `600` | OTP lifetime |
 | `OTP_MAX_ATTEMPTS` | `5` | Incorrect-attempt limit |
-| `OTP_REQUEST_COOLDOWN_SECONDS` | `60` | Resend cooldown |
+| `OTP_REQUEST_COOLDOWN_SECONDS` | `60` | Reset request and resend cooldown |
+| `PASSWORD_RESET_DEV_PREVIEW` | `true` | Development-only link/code preview when no provider is configured |
 
 Never hardcode credentials or commit `.env`.
 
@@ -77,7 +85,7 @@ Roll back the latest migration:
 alembic downgrade -1
 ```
 
-The current head is `d7f0a1b2c3e4_add_dataset_provenance`, parented on `c4e8f1a2b3d9_create_research_reports`. It adds dataset origin, source lineage and provenance columns; `alembic downgrade -1` reverses it. Earlier revisions add research reports (`c4e8f1a2b3d9`), conditional generation (`b2f6d8a9c1e3`), comparisons (`c74e9b1a6d02`), schema drift reconciliation (`a1f4d7e9c2b6`), generation jobs/configs/reports (`f6b2c9d4e7a1`), SynthMed source/generated tables (`d4a8c1f0b2e3`) and ETL governance (`b7c4e1d9a3f2`). Alembic autogenerate compares server defaults.
+The current head is `a3f7c1d9e2b4_add_password_reset_tokens_and_session_versioning`, parented on `b6d8e0f1a2c3_add_password_reset_channels`. It adds reset-link tokens and `users.token_version`; `alembic downgrade -1` reverses it. Earlier revisions add dataset provenance (`d7f0a1b2c3e4`), research reports (`c4e8f1a2b3d9`), conditional generation (`b2f6d8a9c1e3`), comparisons (`c74e9b1a6d02`), schema drift reconciliation (`a1f4d7e9c2b6`), generation jobs/configs/reports (`f6b2c9d4e7a1`), SynthMed source/generated tables (`d4a8c1f0b2e3`) and ETL governance (`b7c4e1d9a3f2`). Alembic autogenerate compares server defaults.
 
 ## ETL API
 

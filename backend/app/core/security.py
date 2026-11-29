@@ -37,6 +37,7 @@ def create_access_token(
     settings: Settings,
     *,
     expires_delta: timedelta | None = None,
+    token_version: int = 0,
 ) -> str:
     now = datetime.now(UTC)
     expiry = now + (expires_delta or timedelta(minutes=settings.access_token_expire_minutes))
@@ -45,6 +46,7 @@ def create_access_token(
         "role": role.value,
         "iat": int(now.timestamp()),
         "exp": int(expiry.timestamp()),
+        "ver": token_version,
     }
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 

@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { DemoProvider } from './store/DemoStore';
 import { AppLayout } from './layouts/AppLayout';
@@ -65,12 +65,16 @@ const SynthMedExperimentDetail = lazy(() =>
   import('./pages/SynthMedExperimentDetail').then((module) => ({ default: module.SynthMedExperimentDetail })),
 );
 const NotFound = lazy(() => import('./pages/NotFound').then((module) => ({ default: module.NotFound })));
+const ResetPassword = lazy(() =>
+  import('./pages/ResetPassword').then((module) => ({ default: module.ResetPassword })),
+);
 
 export const App = () => (
   <BrowserRouter>
-    <DemoProvider>
+    <Suspense fallback={<div className="page-loading auth-loading">Loading...</div>}>
       <Routes>
-        <Route element={<AppLayout />}>
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route element={<DemoProvider><AppLayout /></DemoProvider>}>
           <Route index element={<Dashboard />} />
           <Route path="upload" element={<UploadDataset />} />
           <Route path="datasets/:datasetId/versions/:versionId" element={<DatasetVersionDetail />} />
@@ -106,6 +110,6 @@ export const App = () => (
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
-    </DemoProvider>
+    </Suspense>
   </BrowserRouter>
 );

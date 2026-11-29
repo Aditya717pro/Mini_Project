@@ -78,3 +78,46 @@ def test_smtp_is_configured_is_fail_closed() -> None:
         ).smtp_is_configured
         is True
     )
+
+
+def test_sms_is_configured_is_fail_closed() -> None:
+    assert Settings(environment="test", sms_api_url="").sms_is_configured is False
+    assert Settings(environment="test", sms_api_url="sms.test.local/send").sms_is_configured is False
+    assert Settings(environment="test", sms_api_url="https://sms.test.local/send").sms_is_configured is True
+
+
+def test_password_reset_preview_is_development_only() -> None:
+    assert Settings(environment="development").password_reset_preview_enabled is True
+    assert Settings(environment="test").password_reset_preview_enabled is False
+    assert (
+        Settings(environment="development", password_reset_dev_preview=False).password_reset_preview_enabled
+        is False
+    )
+
+
+def test_frontend_url_is_normalized() -> None:
+    settings = Settings(environment="test", frontend_url="  https://app.example.test/path/  ")
+
+    assert settings.frontend_url == "https://app.example.test/path"
+
+
+def test_frontend_url_must_be_absolute() -> None:
+    with pytest.raises(ValidationError):
+        Settings(environment="test", frontend_url="app.example.test/reset-password")
+
+
+def test_frontend_url_requires_https_in_production() -> None:
+    with pytest.raises(ValidationError, match="HTTPS"):
+        Settings(
+            environment="production",
+            secret_key="a-strong-production-secret",
+            frontend_url="http://app.example.test",
+        )
+
+
+def test_password_reset_token_expiry_bounds() -> None:
+    assert Settings(environment="test").password_reset_token_expire_minutes == 15
+    with pytest.raises(ValidationError):
+        Settings(environment="test", password_reset_token_expire_minutes=0)
+    with pytest.raises(ValidationError):
+        Settings(environment="test", password_reset_token_expire_minutes=1441)

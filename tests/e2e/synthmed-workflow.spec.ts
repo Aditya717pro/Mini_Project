@@ -20,10 +20,10 @@ async function fillUploadMetadata(page: Page, title: string) {
   await page.locator('#ageRange').fill('18-90 years');
 }
 
-test('homepage exposes governed entry points including generated data and keeps analytics', async ({ page }) => {
+test('homepage exposes governed entry points in the sidebar and keeps analytics', async ({ page }) => {
   await loginViaApi(page, 'contributor@meddatahub.local');
 
-  await expect(page.getByTestId('home-primary-options').locator('a')).toHaveCount(3);
+  await expect(page.getByTestId('home-primary-options').locator('a')).toHaveCount(2);
   await expect(page.getByTestId('home-synthetic-card')).toContainText('SYNTHETIC');
   await expect(page.getByTestId('home-synthetic-card')).toContainText(
     'Generate synthetic medical datasets from new datasets or existing repository datasets.',
@@ -32,17 +32,15 @@ test('homepage exposes governed entry points including generated data and keeps 
   await expect(page.getByTestId('home-upload-card')).toContainText(
     'Upload, extract, transform, validate and store datasets in My Repository.',
   );
-  await expect(page.getByTestId('home-generated-card')).toBeVisible();
-  await expect(page.getByTestId('home-generated-card')).toContainText('VIEW GENERATED SYNTHETIC DATA');
-  await expect(page.getByTestId('home-generated-card')).toContainText(
-    'Review, preview and download synthetic datasets already generated in SynthMed.',
-  );
+  await expect(page.getByTestId('home-generated-card')).toHaveCount(0);
   await expect(page.getByTestId('home-generate-card')).toHaveCount(0);
   await expect(page.getByTestId('home-repository-card')).toHaveCount(0);
   await expect(page.getByText('Available Datasets')).toBeVisible();
   await expect(page.getByText('Active ETL Pipelines')).toBeVisible();
 
-  await page.getByTestId('home-generated-card').click();
+  await page.getByRole('button', { name: 'Toggle navigation' }).click();
+  await expect(page.getByRole('link', { name: 'Generated Datasets' })).toBeVisible();
+  await page.getByRole('link', { name: 'Generated Datasets' }).click();
   await expect(page).toHaveURL(/\/synthmed\/generated$/);
 });
 

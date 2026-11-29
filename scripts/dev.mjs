@@ -20,6 +20,15 @@ if (!existsSync(venvPython)) {
   process.exit(1);
 }
 
+const migration = spawnSync(venvPython, ['-m', 'alembic', 'upgrade', 'head'], {
+  cwd: backend,
+  stdio: 'inherit',
+});
+if (migration.status !== 0) {
+  console.error('Database migration failed. Check backend/.env and the migration history.');
+  process.exit(migration.status ?? 1);
+}
+
 const children = [];
 let shuttingDown = false;
 

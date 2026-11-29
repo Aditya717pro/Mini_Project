@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Activity, ArrowRight, Database, LockKeyhole, Mail, UserPlus } from 'lucide-react';
+import { Activity, ArrowRight, Database, LockKeyhole, Mail, Smartphone, UserPlus } from 'lucide-react';
 import { Alert, Button, Field } from '../components/ui';
+import { AUTH_NOTICE_KEY } from '../lib/api';
+import type { PasswordResetChannel, PasswordResetRequestResult } from '../types';
 
 interface RegisterPayload {
   email: string;
@@ -17,8 +19,13 @@ interface LoginScreenProps {
   apiBase: string;
   onLogin: (email: string, password: string) => Promise<void>;
   onRegister: (input: RegisterPayload) => Promise<void>;
-  onRequestPasswordReset: (email: string) => Promise<string>;
-  onVerifyPasswordReset: (email: string, otp: string, newPassword: string) => Promise<void>;
+  onRequestPasswordReset: (channel: PasswordResetChannel, identifier: string) => Promise<PasswordResetRequestResult>;
+  onVerifyPasswordReset: (
+    channel: PasswordResetChannel,
+    identifier: string,
+    otp: string,
+    newPassword: string,
+  ) => Promise<void>;
 }
 
 type AuthMode = 'login' | 'register' | 'forgot';
@@ -58,9 +65,18 @@ export const LoginScreen = ({
     password: '',
     confirm: '',
   });
-  const [resetForm, setResetForm] = useState({ email: '', otp: '', newPassword: '', confirm: '' });
-  const [resetStep, setResetStep] = useState<'request' | 'verify'>('request');
+  const [resetForm, setResetForm] = useState({
+    channel: 'email' as PasswordResetChannel,
+    email: '',
+    phoneNumber: '',
+    otp: '',
+    newPassword: '',
+    confirm: '',
+  });
+  const [resetStep, setResetStep] = useState<'request' | 'verify' | 'link-sent'>('request');
   const [notice, setNotice] = useState('');
+  const [previewCode, setPreviewCode] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -71,6 +87,8 @@ export const LoginScreen = ({
       setMode(next);
       setError('');
       setNotice('');
+      setPreviewCode(null);
+      setPreviewUrl(null);
       if (next !== 'forgot') setResetStep('request');
     };
     window.addEventListener('popstate', syncFromHistory);
@@ -78,10 +96,18 @@ export const LoginScreen = ({
   }, []);
 
   useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 3000);
+    const savedNotice = window.sessionStorage.getItem(AUTH_NOTICE_KEY);
+    if (savedNotice) {
+      setNotice(savedNotice);
+      window.sessionStorage.removeItem(AUTH_NOTICE_KEY);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!notice || resetStep === 'verify' || resetStep === 'link-sent') return;
+    const timer = window.setTimeout(() => setNotice(''), 5000);
     return () => window.clearTimeout(timer);
-  }, [notice]);
+  }, [notice, resetStep]);
 
   const clearAuthHash = () => {
     if (window.location.hash) {
@@ -184,11 +210,15 @@ export const LoginScreen = ({
     setNotice('');
     setBusy(true);
     try {
-      const message = await onRequestPasswordReset(resetForm.email.trim());
-      setResetStep('verify');
-      setNotice(message);
+      const identifier =
+        resetForm.channel === 'email' ? resetForm.email.trim() : resetForm.phoneNumber.trim();
+      const result = await onRequestPasswordReset(resetForm.channel, identifier);
+      setResetStep(resetForm.channel === 'sms' ? 'verify' : 'link-sent');
+      setNotice(result.message);
+      setPreviewCode(result.previewCode ?? null);
+      setPreviewUrl(result.previewUrl ?? null);
     } catch (caught) {
-      setError(describeError(caught, 'Could not request a reset code.'));
+      setError(describeError(caught, 'Could not request a password reset.'));
     } finally {
       setBusy(false);
     }
@@ -208,11 +238,16 @@ export const LoginScreen = ({
     }
     setBusy(true);
     try {
-      const email = resetForm.email.trim();
-      await onVerifyPasswordReset(email, resetForm.otp.trim(), resetForm.newPassword);
-      storeCredential(email, resetForm.newPassword);
-      setLoginForm((prev) => ({ ...prev, email, password: '' }));
-      setResetForm({ email, otp: '', newPassword: '', confirm: '' });
+      const identifier =
+        resetForm.channel === 'email' ? resetForm.email.trim() : resetForm.phoneNumber.trim();
+      await onVerifyPasswordReset(resetForm.channel, identifier, resetForm.otp.trim(), resetForm.newPassword);
+      if (resetForm.channel === 'email') {
+        storeCredential(identifier, resetForm.newPassword);
+        setLoginForm((prev) => ({ ...prev, email: identifier, password: '' }));
+      }
+      setResetForm((prev) => ({ ...prev, otp: '', newPassword: '', confirm: '' }));
+      setPreviewCode(null);
+      setPreviewUrl(null);
       switchMode('login');
       setNotice('Password updated. Sign in with your new password.');
     } catch (caught) {
@@ -228,6 +263,8 @@ export const LoginScreen = ({
     setMode(next);
     setError('');
     setNotice('');
+    setPreviewCode(null);
+    setPreviewUrl(null);
     if (next === 'register') {
       setRegisterForm({
         fullName: '',
@@ -258,7 +295,9 @@ export const LoginScreen = ({
       ? 'Use a seeded or registered account. Access tokens are issued by the FastAPI backend.'
       : mode === 'register'
         ? 'New self-service accounts are created with the Contributor role. An administrator can change roles later.'
-        : 'Enter your account email to receive a one-time code, then choose a new password.';
+        : resetForm.channel === 'sms'
+          ? 'Enter your registered mobile number to receive a one-time code by SMS, then choose a new password.'
+          : 'Enter your account email to receive a secure reset link, then choose a new password.';
 
   return (
     <div className="auth-shell">
@@ -432,28 +471,131 @@ export const LoginScreen = ({
           </form>
         ) : resetStep === 'request' ? (
           <form key="reset-request-form" className="auth-form" onSubmit={submitResetRequest} autoComplete="on">
-            <Field label="Account email" htmlFor="reset-email">
-              <input
-                id="reset-email"
-                name="username"
-                className="input"
-                type="email"
-                autoComplete="username"
-                required
-                value={resetForm.email}
-                onChange={(event) => setResetForm((prev) => ({ ...prev, email: event.target.value }))}
-              />
+            <Field label="Reset via">
+              <div className="form-grid">
+                <Button
+                  type="button"
+                  variant={resetForm.channel === 'email' ? 'primary' : 'secondary'}
+                  size="sm"
+                  icon={<Mail size={16} />}
+                  onClick={() => setResetForm((prev) => ({ ...prev, channel: 'email' }))}
+                >
+                  Email
+                </Button>
+                <Button
+                  type="button"
+                  variant={resetForm.channel === 'sms' ? 'primary' : 'secondary'}
+                  size="sm"
+                  icon={<Smartphone size={16} />}
+                  onClick={() => setResetForm((prev) => ({ ...prev, channel: 'sms' }))}
+                >
+                  SMS
+                </Button>
+              </div>
             </Field>
-            <Button type="submit" disabled={busy} icon={<Mail size={16} />}>
-              {busy ? 'Sending code...' : 'Send reset code'}
+            {resetForm.channel === 'email' ? (
+              <Field label="Account email" htmlFor="reset-email">
+                <input
+                  id="reset-email"
+                  name="username"
+                  className="input"
+                  type="email"
+                  autoComplete="username"
+                  required
+                  value={resetForm.email}
+                  onChange={(event) => setResetForm((prev) => ({ ...prev, email: event.target.value }))}
+                />
+              </Field>
+            ) : (
+              <Field
+                label="Registered mobile number"
+                hint="E.164 format, for example +15551234567."
+                htmlFor="reset-phone"
+              >
+                <input
+                  id="reset-phone"
+                  name="phone"
+                  className="input"
+                  type="tel"
+                  autoComplete="tel"
+                  required
+                  value={resetForm.phoneNumber}
+                  onChange={(event) => setResetForm((prev) => ({ ...prev, phoneNumber: event.target.value }))}
+                />
+              </Field>
+            )}
+            <Button
+              type="submit"
+              disabled={busy}
+              icon={resetForm.channel === 'sms' ? <Smartphone size={16} /> : <Mail size={16} />}
+            >
+              {busy
+                ? 'Sending request...'
+                : resetForm.channel === 'sms'
+                  ? 'Send reset code'
+                  : 'Send reset link'}
             </Button>
           </form>
+        ) : resetStep === 'link-sent' ? (
+          <div className="auth-form">
+            <Alert tone="info" title="Check your email">
+              If an account exists for that address, a secure reset link is on its way. The link expires in 15
+              minutes and can only be used once.
+            </Alert>
+            {previewUrl ? (
+              <Alert tone="warning" title="Development preview link">
+                No email provider is configured locally, so no message was sent. Use this link for local testing:
+                {' '}
+                <a className="button-link inline-link" href={previewUrl}>
+                  Open reset link
+                </a>
+              </Alert>
+            ) : null}
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setResetStep('request');
+                setError('');
+                setNotice('');
+                setPreviewCode(null);
+                setPreviewUrl(null);
+              }}
+            >
+              Use a different email
+            </Button>
+          </div>
         ) : (
           <form key="reset-verify-form" className="auth-form" onSubmit={submitResetVerify} autoComplete="off">
-            <Field label="Account email" htmlFor="reset-verify-email">
-              <input id="reset-verify-email" className="input" type="email" readOnly value={resetForm.email} />
+            {previewCode ? (
+              <Alert tone="warning" title="Development preview code">
+                No {resetForm.channel === 'sms' ? 'SMS' : 'email'} provider is configured locally, so no message was
+                sent. Use code <strong>{previewCode}</strong> for local testing.
+              </Alert>
+            ) : null}
+            <Field
+              label={resetForm.channel === 'sms' ? 'Registered mobile number' : 'Account email'}
+              htmlFor="reset-verify-identifier"
+            >
+              <input
+                id="reset-verify-identifier"
+                className="input"
+                type="text"
+                readOnly
+                value={
+                  resetForm.channel === 'sms' ? resetForm.phoneNumber.trim() : resetForm.email.trim()
+                }
+              />
             </Field>
-            <Field label="Six-digit code" hint="Check your inbox for the one-time code." htmlFor="reset-otp">
+            <Field
+              label="Six-digit code"
+              hint={
+                resetForm.channel === 'sms'
+                  ? 'Check your SMS messages for the one-time code.'
+                  : 'Check your inbox for the one-time code.'
+              }
+              htmlFor="reset-otp"
+            >
               <input
                 id="reset-otp"
                 className="input"
@@ -498,9 +640,10 @@ export const LoginScreen = ({
                 setResetStep('request');
                 setError('');
                 setNotice('');
+                setPreviewCode(null);
               }}
             >
-              Use a different email
+              {resetForm.channel === 'sms' ? 'Use a different phone number' : 'Use a different email'}
             </button>
           </form>
         )}

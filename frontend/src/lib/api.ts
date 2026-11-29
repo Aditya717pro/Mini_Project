@@ -14,6 +14,8 @@ import type {
   FileFormat,
   FollowStatus,
   MappingDecisionInput,
+  PasswordResetChannel,
+  PasswordResetRequestResult,
   QualityReport,
   ReadinessReport,
   RepresentativenessReport,
@@ -71,6 +73,7 @@ const RAW_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000')
   .replace(/^http:\/\/localhost:8000$/i, 'http://127.0.0.1:8000');
 const API_ROOT = RAW_BASE.endsWith('/api/v1') ? RAW_BASE : `${RAW_BASE}/api/v1`;
 const TOKEN_KEY = 'meddatahub.access_token';
+export const AUTH_NOTICE_KEY = 'meddatahub.authNotice';
 
 export class ApiError extends Error {
   status: number;
@@ -440,18 +443,47 @@ export const api = {
     });
   },
 
-  requestPasswordReset: async (email: string): Promise<string> => {
-    const response = await request<{ message: string }>('/auth/forgot-password', {
+  requestPasswordReset: async (
+    channel: PasswordResetChannel,
+    identifier: string,
+  ): Promise<PasswordResetRequestResult> => {
+    const body = channel === 'sms' ? { channel, phone_number: identifier } : { channel, email: identifier };
+    const response = await request<{
+      message: string;
+      preview_code?: string | null;
+      preview_url?: string | null;
+    }>('/auth/forgot-password', {
       method: 'POST',
-      body: JSON.stringify({ email }),
+      body: JSON.stringify(body),
     });
-    return response.message;
+    return {
+      message: response.message,
+      previewCode: response.preview_code,
+      previewUrl: response.preview_url,
+    };
   },
 
-  verifyPasswordReset: async (email: string, otp: string, newPassword: string): Promise<void> => {
+  resetPassword: async (token: string, newPassword: string): Promise<void> => {
+    await request<void>('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, new_password: newPassword }),
+    });
+    tokenStore.clear();
+  },
+
+  verifyPasswordReset: async (
+    channel: PasswordResetChannel,
+    identifier: string,
+    otp: string,
+    newPassword: string,
+  ): Promise<void> => {
+    const body =
+      channel === 'sms'
+        ? { channel, phone_number: identifier, otp, new_password: newPassword }
+        : { channel, email: identifier, otp, new_password: newPassword };
     await request<void>('/auth/forgot-password/verify', {
       method: 'POST',
-      body: JSON.stringify({ email, otp, new_password: newPassword }),
+      body: JSON.stringify(body),
     });
   },
 

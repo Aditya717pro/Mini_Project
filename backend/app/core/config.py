@@ -1,6 +1,7 @@
 ﻿from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -24,11 +25,14 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "staging", "production"] = "development"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
+    frontend_url: str = "http://localhost:5173"
 
     secret_key: str = "dev-only-insecure-secret-change-via-SECRET_KEY"
     access_token_expire_minutes: int = 60
     allow_registration: bool = True
+    password_reset_dev_preview: bool = True
 
+    mail_provider: Literal["smtp"] = "smtp"
     smtp_host: str = ""
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_user: str = Field(
@@ -37,7 +41,12 @@ class Settings(BaseSettings):
     )
     smtp_password: str = ""
     smtp_from_email: str = "no-reply@meddatahub.local"
+    smtp_from_name: str = "MedDataHub"
     smtp_use_tls: bool = True
+    smtp_use_ssl: bool = False
+    sms_api_url: str = ""
+    sms_api_key: str = ""
+    password_reset_token_expire_minutes: int = Field(default=15, ge=1, le=1440)
     otp_ttl_seconds: int = 600
     otp_max_attempts: int = 5
     otp_request_cooldown_seconds: int = 60
@@ -75,6 +84,15 @@ class Settings(BaseSettings):
         credentials_valid = (not username and not password) or bool(username and password)
         return bool(host and sender and 1 <= self.smtp_port <= 65535) and credentials_valid
 
+    @property
+    def sms_is_configured(self) -> bool:
+        parsed = urlparse(self.sms_api_url.strip())
+        return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+    @property
+    def password_reset_preview_enabled(self) -> bool:
+        return self.environment == "development" and self.password_reset_dev_preview
+
     @field_validator("api_v1_prefix")
     @classmethod
     def normalize_api_prefix(cls, value: str) -> str:
@@ -82,6 +100,16 @@ class Settings(BaseSettings):
         if not prefix.startswith("/"):
             raise ValueError("API_V1_PREFIX must start with '/'")
         return prefix.rstrip("/") or "/"
+
+    @field_validator("frontend_url")
+    @classmethod
+    def normalize_frontend_url(cls, value: str, info) -> str:
+        parsed = urlparse(value.strip())
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("FRONTEND_URL must be an absolute http(s) URL")
+        if info.data.get("environment") == "production" and parsed.scheme != "https":
+            raise ValueError("FRONTEND_URL must use HTTPS in production")
+        return value.strip().rstrip("/")
 
     @field_validator("cors_origins", mode="before")
     @classmethod

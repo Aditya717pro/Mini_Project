@@ -22,7 +22,8 @@ def test_alembic_revision_graph_has_single_expected_head(alembic_config: tuple[C
     config, _ = alembic_config
     directory = script.ScriptDirectory.from_config(config)
 
-    assert directory.get_heads() == ["b6d8e0f1a2c3"]
+    assert directory.get_heads() == ["a3f7c1d9e2b4"]
+    assert directory.get_revision("a3f7c1d9e2b4").down_revision == "b6d8e0f1a2c3"
     assert directory.get_revision("b6d8e0f1a2c3").down_revision == "9e4b7c2a1d6f"
     assert directory.get_revision("9e4b7c2a1d6f").down_revision == "d7f0a1b2c3e4"
     assert directory.get_revision("d7f0a1b2c3e4").down_revision == "c4e8f1a2b3d9"
@@ -37,6 +38,7 @@ def test_alembic_revision_graph_has_single_expected_head(alembic_config: tuple[C
 
     chain = [revision.revision for revision in directory.walk_revisions()]
     assert chain == [
+        "a3f7c1d9e2b4",
         "b6d8e0f1a2c3",
         "9e4b7c2a1d6f",
         "d7f0a1b2c3e4",
@@ -86,6 +88,8 @@ def test_schema_parity_for_p0_objects(alembic_config: tuple[Config, str]) -> Non
             "synthmed_generation_config_snapshots",
             "synthmed_experiments",
             "research_reports",
+            "password_reset_tokens",
+            "password_reset_otps",
         }.issubset(tables)
 
         dataset_columns = {item["name"] for item in inspector.get_columns("datasets")}
@@ -119,7 +123,7 @@ def test_schema_parity_for_p0_objects(alembic_config: tuple[Config, str]) -> Non
 
         user_columns = {item["name"]: item for item in inspector.get_columns("users")}
         assert user_columns["email"]["type"].length == 320
-        assert {"public_user_id", "bio"}.issubset(user_columns)
+        assert {"public_user_id", "bio", "token_version"}.issubset(user_columns)
         user_indexes = {item["name"]: item for item in inspector.get_indexes("users")}
         assert user_indexes["ix_users_public_user_id"]["unique"] == 1
 

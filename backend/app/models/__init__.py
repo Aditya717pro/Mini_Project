@@ -11,7 +11,7 @@ from app.models.enums import (
     UserRole,
 )
 from app.models.etl import ETLJob, ETLJobLog, ETLMappingDecision
-from app.models.password_reset import PasswordResetOTP
+from app.models.password_reset import PasswordResetOTP, PasswordResetToken
 from app.models.reports import QualityReport, ReadinessReport, RepresentativenessReport
 from app.models.research_report import ResearchReport
 from app.models.user import User, UserFollow
@@ -44,6 +44,7 @@ __all__ = [
     "FileFormat",
     "JobStatus",
     "PasswordResetOTP",
+    "PasswordResetToken",
     "QualityReport",
     "ReadinessReport",
     "RepresentativenessReport",
