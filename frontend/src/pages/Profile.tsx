@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -7,17 +7,17 @@ import {
   Check,
   Copy,
   Database,
+  Eye,
   FlaskConical,
-  FolderKanban,
   KeyRound,
   LogOut,
   Mail,
   MapPin,
   Package,
+  Pencil,
   Phone,
   Plus,
-  Smile,
-  Star,
+  Trash2,
   UploadCloud,
   Users,
   Workflow,
@@ -67,9 +67,10 @@ const formatColor = (format: string) => {
 
 export const Profile = () => {
   const { user, updateProfile, datasets, synthSources, synthGenerated, jobs, requests, logout } = useDemo();
+  const pictureKey = `app_profile_picture_${user.publicUserId || 'current'}`;
 
   // Active tab state
-  const [activeTab, setActiveTab] = useState<'overview' | 'repositories' | 'projects' | 'packages' | 'stars'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'repositories' | 'packages'>('overview');
 
   // Profile fields state
   const [name, setName] = useState(user.name || '');
@@ -80,7 +81,17 @@ export const Profile = () => {
   const [organisation, setOrganisation] = useState(user.organisation || '');
   const [title, setTitle] = useState(user.title || 'student');
   const [phone, setPhone] = useState(user.phone || '');
-  const [statusMessage, setStatusMessage] = useState(() => localStorage.getItem('app_profile_status') || 'Working on MedDataHub & SynthMed');
+  const [profilePicture, setProfilePicture] = useState(() => localStorage.getItem(pictureKey) || '');
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
+  const [picturePreviewOpen, setPicturePreviewOpen] = useState(false);
+  const [pictureError, setPictureError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const avatarMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setProfilePicture(localStorage.getItem(pictureKey) || '');
+    setPictureError('');
+  }, [pictureKey]);
 
   useEffect(() => {
     if (!user.publicUserId) return;
@@ -91,10 +102,20 @@ export const Profile = () => {
     return () => { active = false; };
   }, [user.publicUserId]);
 
+  useEffect(() => {
+    if (!avatarMenuOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (avatarMenuRef.current && !avatarMenuRef.current.contains(event.target as Node)) {
+        setAvatarMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [avatarMenuOpen]);
+
   // Edit Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [statusInputOpen, setStatusInputOpen] = useState(false);
 
   // App repository items (actual datasets from THIS APP)
   const appRepos = useMemo(() => {
@@ -174,13 +195,50 @@ export const Profile = () => {
       });
       localStorage.setItem('app_profile_bio', bio.trim());
       localStorage.setItem('app_profile_location', location.trim());
-      localStorage.setItem('app_profile_status', statusMessage.trim());
       setIsEditModalOpen(false);
     } catch {
       // notification handled in DemoStore
     } finally {
       setSaving(false);
     }
+  };
+
+  const storePicture = (dataUrl: string) => {
+    try {
+      localStorage.setItem(pictureKey, dataUrl);
+      setProfilePicture(dataUrl);
+      setPictureError('');
+      setAvatarMenuOpen(false);
+    } catch {
+      setPictureError('That image is too large. Choose a smaller image.');
+    }
+  };
+
+  const handlePictureChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setPictureError('Choose an image file.');
+      setAvatarMenuOpen(false);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') storePicture(reader.result);
+    };
+    reader.onerror = () => {
+      setPictureError('The image could not be read.');
+      setAvatarMenuOpen(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removePicture = () => {
+    localStorage.removeItem(pictureKey);
+    setProfilePicture('');
+    setPictureError('');
+    setAvatarMenuOpen(false);
   };
 
   const copyPublicId = async () => {
@@ -228,28 +286,11 @@ export const Profile = () => {
           </button>
           <button
             type="button"
-            className={`gh-tab ${activeTab === 'projects' ? 'gh-tab-active' : ''}`}
-            onClick={() => setActiveTab('projects')}
-          >
-            <FolderKanban size={16} />
-            <span>Projects</span>
-          </button>
-          <button
-            type="button"
             className={`gh-tab ${activeTab === 'packages' ? 'gh-tab-active' : ''}`}
             onClick={() => setActiveTab('packages')}
           >
             <Package size={16} />
             <span>Packages</span>
-          </button>
-          <button
-            type="button"
-            className={`gh-tab ${activeTab === 'stars' ? 'gh-tab-active' : ''}`}
-            onClick={() => setActiveTab('stars')}
-          >
-            <Star size={16} />
-            <span>Stars</span>
-            <span className="gh-counter-badge">0</span>
           </button>
         </div>
       </nav>
@@ -257,43 +298,57 @@ export const Profile = () => {
       <div className="gh-profile-container">
         {/* Left Column: Profile Sidebar */}
         <aside className="gh-profile-sidebar">
-          <div className="gh-avatar-wrapper">
+          <div className="gh-avatar-wrapper" ref={avatarMenuRef}>
             <div className="gh-avatar-circle">
-              <StandardUserAvatar />
+              {profilePicture ? (
+                <img src={profilePicture} alt={`${name}'s profile`} className="gh-avatar-image" />
+              ) : (
+                <StandardUserAvatar />
+              )}
             </div>
-            {/* Status badge trigger */}
             <button
               type="button"
-              className="gh-status-badge"
-              title={statusMessage || 'Set status'}
-              onClick={() => setStatusInputOpen(!statusInputOpen)}
-              aria-label="Set status"
+              className="gh-avatar-edit"
+              onClick={() => setAvatarMenuOpen((open) => !open)}
+              aria-label="Edit profile picture"
+              aria-haspopup="menu"
+              aria-expanded={avatarMenuOpen}
             >
-              <Smile size={16} />
+              <Pencil size={16} />
             </button>
+            {avatarMenuOpen ? (
+              <div className="gh-avatar-menu" role="menu" aria-label="Profile picture options">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setPicturePreviewOpen(true);
+                    setAvatarMenuOpen(false);
+                  }}
+                >
+                  <Eye size={15} />
+                  <span>View profile</span>
+                </button>
+                <button type="button" role="menuitem" onClick={() => fileInputRef.current?.click()}>
+                  <Pencil size={15} />
+                  <span>Update picture</span>
+                </button>
+                <button type="button" role="menuitem" disabled={!profilePicture} onClick={removePicture}>
+                  <Trash2 size={15} />
+                  <span>Remove picture</span>
+                </button>
+                {pictureError ? <span className="gh-avatar-menu-error">{pictureError}</span> : null}
+              </div>
+            ) : null}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="gh-hidden-file-input"
+              onChange={handlePictureChange}
+              aria-label="Upload profile picture"
+            />
           </div>
-
-          {statusInputOpen && (
-            <div className="gh-status-popup">
-              <input
-                type="text"
-                className="gh-input gh-input-sm"
-                value={statusMessage}
-                onChange={(e) => setStatusMessage(e.target.value)}
-                placeholder="What's happening?"
-              />
-              <button
-                type="button"
-                className="gh-btn gh-btn-sm"
-                onClick={() => {
-                  localStorage.setItem('app_profile_status', statusMessage);
-                  setStatusInputOpen(false);
-                }}
-              >
-                Set status
-              </button>
-            </div>
-          )}
 
           {/* User Names */}
           <div className="gh-names-block">
@@ -560,27 +615,11 @@ export const Profile = () => {
             </section>
           )}
 
-          {activeTab === 'projects' && (
-            <div className="gh-empty-tab">
-              <FolderKanban size={36} className="muted" />
-              <h3>Research Projects</h3>
-              <p className="muted">Organize and manage clinical research cohorts, models, and data governance boards.</p>
-            </div>
-          )}
-
           {activeTab === 'packages' && (
             <div className="gh-empty-tab">
               <Package size={36} className="muted" />
               <h3>Synthetic Models &amp; Packages</h3>
               <p className="muted">SDV CTGAN, TVAE and GaussianCopula model configurations trained on your datasets.</p>
-            </div>
-          )}
-
-          {activeTab === 'stars' && (
-            <div className="gh-empty-tab">
-              <Star size={36} className="muted" />
-              <h3>Starred Datasets</h3>
-              <p className="muted">Bookmark frequently accessed healthcare datasets and pipelines.</p>
             </div>
           )}
         </main>
@@ -672,6 +711,31 @@ export const Profile = () => {
             />
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={picturePreviewOpen}
+        title="Profile"
+        subtitle={name}
+        onClose={() => setPicturePreviewOpen(false)}
+        footer={
+          <Button variant="secondary" onClick={() => setPicturePreviewOpen(false)}>
+            Close
+          </Button>
+        }
+      >
+        <div className="gh-picture-preview">
+          {profilePicture ? (
+            <img src={profilePicture} alt={`${name}'s profile`} className="gh-picture-preview-image" />
+          ) : (
+            <StandardUserAvatar />
+          )}
+        </div>
+        {user.publicUserId ? (
+          <Link to={`/users/${user.publicUserId}`} className="gh-link-action gh-picture-profile-link">
+            Open public profile
+          </Link>
+        ) : null}
       </Modal>
     </div>
   );
