@@ -51,12 +51,6 @@ const mainNavGroups = [
     ],
   },
   {
-    label: 'Community',
-    items: [
-      { to: '/people', label: 'People', icon: Users, end: false },
-    ],
-  },
-  {
     label: 'Assessment',
     items: [
       { to: '/etl', label: 'ETL Processing', icon: Workflow, end: false },
@@ -92,7 +86,7 @@ const synthMedNavGroups = [
 
 export const AppLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [search, setSearch] = useState('');
+  const [peopleSearch, setPeopleSearch] = useState('');
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const themeMenuRef = useRef<HTMLDivElement>(null);
   const { user, role, theme, setTheme, requests, jobs, datasets, logout } = useDemo();
@@ -131,17 +125,19 @@ export const AppLayout = () => {
     return 0;
   };
 
-  const submitSearch = (event: FormEvent) => {
+  const submitPeopleSearch = (event: FormEvent) => {
     event.preventDefault();
-    navigate(search.trim() ? `/repository?q=${encodeURIComponent(search.trim())}` : '/repository');
-    setSearch('');
+    navigate(peopleSearch.trim() ? `/people?q=${encodeURIComponent(peopleSearch.trim())}` : '/people');
+    setPeopleSearch('');
   };
 
   const currentTitle = location.pathname.startsWith('/datasets/')
     ? 'Dataset Details'
-    : [...activeNavGroups.flatMap((group) => group.items)].find((item) =>
-      item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
-    )?.label ?? 'MedDataHub';
+    : location.pathname === '/browse-datasets'
+      ? 'Browse Datasets'
+      : [...activeNavGroups.flatMap((group) => group.items)].find((item) =>
+        item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
+      )?.label ?? 'MedDataHub';
 
   return (
     <div className={`app-shell ${sidebarOpen ? 'sidebar-expanded' : 'sidebar-collapsed'}`}>
@@ -225,22 +221,36 @@ export const AppLayout = () => {
           </button>
           <span className="topbar-title">{currentTitle}</span>
 
-          <form className="topbar-search" onSubmit={submitSearch} role="search">
+          <form className="topbar-search" onSubmit={submitPeopleSearch} role="search" aria-label="Search people" data-testid="topbar-people-search">
             <Search size={16} />
             <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search datasets, domains, tags…"
-              aria-label="Search the dataset repository"
+              value={peopleSearch}
+              onChange={(event) => setPeopleSearch(event.target.value)}
+              placeholder="Search people by name or public ID…"
+              aria-label="Search people"
+              data-testid="topbar-people-search-input"
             />
             <kbd>↵</kbd>
           </form>
 
           <div className="topbar-right">
-            <span className="topbar-stat" title="Datasets visible to you">
-              <Database size={14} />
-              {formatNumber(datasets.length)} datasets
-            </span>
+            <div className="topbar-dataset-tools">
+              <span className="topbar-stat" title="Datasets visible to you">
+                <Database size={14} />
+                {formatNumber(datasets.length)} datasets
+              </span>
+              <button
+                type="button"
+                className="topbar-browse"
+                onClick={() => {
+                  setSidebarOpen(false);
+                  navigate('/browse-datasets');
+                }}
+                data-testid="topbar-browse-datasets"
+              >
+                Browse datasets
+              </button>
+            </div>
             <div className="theme-menu" ref={themeMenuRef}>
               <button
                 type="button"

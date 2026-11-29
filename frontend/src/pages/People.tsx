@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Check, UserPlus, Users } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, LoadingState, PageHeader, SearchInput } from '../components/ui';
 import { api } from '../lib/api';
@@ -11,13 +11,18 @@ const PAGE_SIZE = 20;
 
 export const People = () => {
   const { user } = useDemo();
-  const [query, setQuery] = useState('');
+  const [searchParams] = useSearchParams();
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
   const [items, setItems] = useState<PublicUserSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [busyIds, setBusyIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setQuery(searchParams.get('q') ?? '');
+  }, [searchParams]);
 
   const runSearch = useCallback(async (term: string, nextOffset: number, append = false) => {
     setLoading(true);
@@ -72,7 +77,7 @@ export const People = () => {
         description="Find registered researchers by name or permanent public user ID, then follow them to see their public datasets."
       />
       <Card>
-        <div className="people-toolbar">
+        <div className="people-toolbar" data-testid="people-search">
           <SearchInput
             value={query}
             onChange={setQuery}

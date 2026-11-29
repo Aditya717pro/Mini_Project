@@ -20,9 +20,8 @@ import {
   TrendingUp,
   UploadCloud,
   Wand2,
-  Workflow,
 } from 'lucide-react';
-import { Button, Card, CardHeader, ProgressBar, StatCard } from '../components/ui';
+import { Button, Card, CardHeader, StatCard } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { domains } from '../data/mockData';
 import { formatDate, formatNumber } from '../lib/format';
@@ -73,10 +72,6 @@ export const Dashboard = () => {
   const pending = datasets.filter(
     (dataset) => dataset.status === 'Pending review' || dataset.status === 'Changes requested',
   );
-  const activeJobs = jobs.filter((job) =>
-    ['Queued', 'Profiling', 'Review required', 'Approved', 'Processing', 'Running'].includes(job.status),
-  );
-
   const monthlyData = useMemo(() => {
     return Array.from({ length: 12 }, (_, index) => {
       const point = new Date();
@@ -99,13 +94,6 @@ export const Dashboard = () => {
       count: datasets.filter((dataset) => dataset.domain === domain).length,
     }));
   }, [datasets]);
-
-  const qualityBuckets = useMemo(() => [
-    { name: 'Excellent', count: datasets.filter((d) => d.qualityScore != null && d.qualityScore >= 90).length },
-    { name: 'Good', count: datasets.filter((d) => d.qualityScore != null && d.qualityScore >= 80 && d.qualityScore < 90).length },
-    { name: 'Fair', count: datasets.filter((d) => d.qualityScore != null && d.qualityScore < 80).length },
-    { name: 'Not assessed', count: datasets.filter((d) => d.qualityScore == null).length },
-  ], [datasets]);
 
   const recentDatasets = useMemo(() => {
     return [...datasets]
@@ -187,13 +175,6 @@ export const Dashboard = () => {
           icon={<BadgeCheck size={20} />}
           tone="warning"
         />
-        <StatCard
-          label="Active ETL Pipelines"
-          value={activeJobs.length}
-          hint="Running & review-stage jobs"
-          icon={<Workflow size={20} />}
-          tone="success"
-        />
       </div>
 
       {/* Graphs & Plots row 1: Domain distribution + Monthly trend */}
@@ -264,96 +245,21 @@ export const Dashboard = () => {
         </Card>
       </div>
 
-      {/* Graphs & Plots row 2: Pipeline activity + Quality snapshot & recent datasets */}
-      <div className="grid-2" style={{ width: '100%' }}>
-        <Card>
-          <CardHeader
-            title="Pipeline activity"
-            subtitle="Active and review-stage jobs from the ETL pipeline"
-            action={<Link to="/etl" className="inline-link">ETL workspace <ArrowRight size={13} /></Link>}
-          />
-          <div className="job-mini-list">
-            {activeJobs.length === 0 ? (
-              <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-3)' }}>
-                <CheckCircle2 size={28} style={{ color: 'var(--accent)', margin: '0 auto 8px', opacity: 0.8 }} />
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--text-2)' }}>No active pipeline jobs.</p>
-                <span style={{ fontSize: 12 }}>All extract, transform, and profiling jobs are complete.</span>
-              </div>
-            ) : (
-              activeJobs.map((job) => (
-                <div key={job.id} className="job-mini">
-                  <div className="job-mini-head">
-                    <div>
-                      <strong>{job.datasetTitle}</strong>
-                      <span className="muted small">{job.id} · {job.status}</span>
-                    </div>
-                    <span className="muted small">{job.progress}%</span>
-                  </div>
-                  <ProgressBar
-                    value={job.progress}
-                    tone={job.status === 'Failed' ? 'danger' : job.status === 'Review required' ? 'warning' : 'info'}
-                  />
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
-
-        <Card>
-          <CardHeader
-            title="Quality assessment snapshot"
-            subtitle="Latest quality validation per dataset"
-            action={<Link to="/quality" className="inline-link">Quality dashboard <ArrowRight size={13} /></Link>}
-          />
-          <div className="chart-box compact" style={{ height: 140, width: '100%' }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={qualityBuckets} layout="vertical" margin={{ top: 4, right: 16, left: 4, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
-                <XAxis type="number" hide />
-                <YAxis type="category" dataKey="name" width={90} tick={{ fontSize: 11, fill: 'var(--text-2)' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="count" radius={[0, 6, 6, 0]} barSize={16} name="Datasets">
-                  {qualityBuckets.map((entry, index) => (
-                    <Cell key={entry.name} fill={['#0b2545', '#123a6b', '#33547d', '#64748b'][index]}
- />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <span style={{ fontSize: 12, fontWeight: 650, color: 'var(--text)' }}>Recent Repository Datasets</span>
-              <Link to="/repository" className="inline-link" style={{ fontSize: 11 }}>View all</Link>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {recentDatasets.map((d) => (
-                <Link
-                  key={d.id}
-                  to={`/datasets/${d.id}`}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '6px 10px',
-                    borderRadius: 8,
-                    background: 'var(--surface-2)',
-                    textDecoration: 'none',
-                    color: 'var(--text)',
-                    fontSize: 12,
-                  }}
-                >
-                  <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '70%' }}>
-                    <strong>{d.title}</strong>
-                  </div>
-                  <span className="muted small">{formatDate(d.createdAt || d.updatedAt)}</span>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </Card>
-      </div>
+      <Card>
+        <CardHeader
+          title="Recent Repository Datasets"
+          subtitle="Latest datasets added to the repository"
+          action={<Link to="/repository" className="inline-link">View all <ArrowRight size={13} /></Link>}
+        />
+        <div className="recent-dataset-list">
+          {recentDatasets.map((d) => (
+            <Link key={d.id} to={`/datasets/${d.id}`} className="recent-dataset-row">
+              <strong>{d.title}</strong>
+              <span className="muted small">{formatDate(d.createdAt || d.updatedAt)}</span>
+            </Link>
+          ))}
+        </div>
+      </Card>
     </div>
   );
 };

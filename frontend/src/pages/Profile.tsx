@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -65,6 +65,9 @@ const formatColor = (format: string) => {
   return '#64748b';
 };
 
+const CROP_CANVAS_SIZE = 320;
+const OUTPUT_AVATAR_SIZE = 256;
+
 export const Profile = () => {
   const { user, updateProfile, datasets, synthSources, synthGenerated, jobs, requests, logout } = useDemo();
   const pictureKey = `app_profile_picture_${user.publicUserId || 'current'}`;
@@ -85,8 +88,43 @@ export const Profile = () => {
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [picturePreviewOpen, setPicturePreviewOpen] = useState(false);
   const [pictureError, setPictureError] = useState('');
+  const [cropSource, setCropSource] = useState('');
+  const [cropOpen, setCropOpen] = useState(false);
+  const [cropCenter, setCropCenter] = useState({ x: CROP_CANVAS_SIZE / 2, y: CROP_CANVAS_SIZE / 2 });
+  const [cropRadius, setCropRadius] = useState(64);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const avatarMenuRef = useRef<HTMLDivElement>(null);
+  const cropImageRef = useRef<HTMLImageElement | null>(null);
+  const cropCanvasRef = useRef<HTMLCanvasElement>(null);
+  const cropDragRef = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
+
+  const getCropGeometry = () => {
+    const image = cropImageRef.current;
+    if (!image || !image.naturalWidth || !image.naturalHeight) return null;
+    const scale = Math.min(CROP_CANVAS_SIZE / image.naturalWidth, CROP_CANVAS_SIZE / image.naturalHeight);
+    const width = image.naturalWidth * scale;
+    const height = image.naturalHeight * scale;
+    return {
+      scale,
+      width,
+      height,
+      offsetX: (CROP_CANVAS_SIZE - width) / 2,
+      offsetY: (CROP_CANVAS_SIZE - height) / 2,
+    };
+  };
+
+  const clampCropCenter = (center: { x: number; y: number }) => {
+    const geometry = getCropGeometry();
+    if (!geometry) return center;
+    const minX = geometry.offsetX + cropRadius;
+    const maxX = geometry.offsetX + geometry.width - cropRadius;
+    const minY = geometry.offsetY + cropRadius;
+    const maxY = geometry.offsetY + geometry.height - cropRadius;
+    return {
+      x: Math.min(maxX, Math.max(minX, center.x)),
+      y: Math.min(maxY, Math.max(minY, center.y)),
+    };
+  };
 
   useEffect(() => {
     setProfilePicture(localStorage.getItem(pictureKey) || '');
@@ -112,6 +150,30 @@ export const Profile = () => {
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [avatarMenuOpen]);
+
+  useEffect(() => {
+    if (!cropOpen) return;
+    const canvas = cropCanvasRef.current;
+    const image = cropImageRef.current;
+    const context = canvas?.getContext('2d');
+    const geometry = getCropGeometry();
+    if (!canvas || !image || !context || !geometry) return;
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, geometry.offsetX, geometry.offsetY, geometry.width, geometry.height);
+    context.save();
+    context.beginPath();
+    context.rect(0, 0, canvas.width, canvas.height);
+    context.arc(cropCenter.x, cropCenter.y, cropRadius, 0, Math.PI * 2);
+    context.fillStyle = 'rgba(2, 6, 23, 0.58)';
+    context.fill('evenodd');
+    context.beginPath();
+    context.arc(cropCenter.x, cropCenter.y, cropRadius, 0, Math.PI * 2);
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = 2;
+    context.setLineDash([7, 5]);
+    context.stroke();
+    context.restore();
+  }, [cropOpen, cropSource, cropCenter, cropRadius]);
 
   // Edit Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -209,9 +271,21 @@ export const Profile = () => {
       setProfilePicture(dataUrl);
       setPictureError('');
       setAvatarMenuOpen(false);
+      return true;
     } catch {
       setPictureError('That image is too large. Choose a smaller image.');
+      return false;
     }
+  };
+
+  const closeCrop = () => {
+    setCropOpen(false);
+    setCropSource('');
+    setCropCenter({ x: CROP_CANVAS_SIZE / 2, y: CROP_CANVAS_SIZE / 2 });
+    setCropRadius(64);
+    setPictureError('');
+    cropImageRef.current = null;
+    cropDragRef.current = null;
   };
 
   const handlePictureChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -223,15 +297,102 @@ export const Profile = () => {
       setAvatarMenuOpen(false);
       return;
     }
+    if (file.size > 12 * 1024 * 1024) {
+      setPictureError('Choose an image smaller than 12 MB.');
+      setAvatarMenuOpen(false);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') storePicture(reader.result);
+      if (typeof reader.result !== 'string') return;
+      const image = new Image();
+      image.onload = () => {
+        cropImageRef.current = image;
+        const scale = Math.min(CROP_CANVAS_SIZE / image.naturalWidth, CROP_CANVAS_SIZE / image.naturalHeight);
+        setCropRadius(Math.min(image.naturalWidth * scale, image.naturalHeight * scale) * 0.4);
+        setCropCenter({ x: CROP_CANVAS_SIZE / 2, y: CROP_CANVAS_SIZE / 2 });
+        setCropSource(reader.result as string);
+        setPictureError('');
+        setAvatarMenuOpen(false);
+        setCropOpen(true);
+      };
+      image.onerror = () => {
+        cropImageRef.current = null;
+        setPictureError('The image could not be read.');
+        setAvatarMenuOpen(false);
+      };
+      image.src = reader.result;
     };
     reader.onerror = () => {
       setPictureError('The image could not be read.');
       setAvatarMenuOpen(false);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleCropPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const canvas = cropCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const scale = CROP_CANVAS_SIZE / rect.width;
+    const center = clampCropCenter({
+      x: (event.clientX - rect.left) * scale,
+      y: (event.clientY - rect.top) * scale,
+    });
+    setCropCenter(center);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    cropDragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: center.x,
+      originY: center.y,
+    };
+  };
+
+  const handleCropPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const drag = cropDragRef.current;
+    const canvas = cropCanvasRef.current;
+    if (!drag || !canvas) return;
+    const scale = CROP_CANVAS_SIZE / canvas.getBoundingClientRect().width;
+    setCropCenter(clampCropCenter({
+      x: drag.originX + (event.clientX - drag.startX) * scale,
+      y: drag.originY + (event.clientY - drag.startY) * scale,
+    }));
+  };
+
+  const handleCropPointerUp = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (!cropDragRef.current) return;
+    cropDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const applyCrop = () => {
+    const image = cropImageRef.current;
+    const geometry = getCropGeometry();
+    if (!image || !geometry || !cropSource) return;
+    const output = document.createElement('canvas');
+    output.width = OUTPUT_AVATAR_SIZE;
+    output.height = OUTPUT_AVATAR_SIZE;
+    const outputContext = output.getContext('2d');
+    if (!outputContext) return;
+    const sourceScale = 1 / geometry.scale;
+    const cropSize = cropRadius * 2 * sourceScale;
+    outputContext.fillStyle = '#ffffff';
+    outputContext.fillRect(0, 0, output.width, output.height);
+    outputContext.drawImage(
+      image,
+      (cropCenter.x - cropRadius - geometry.offsetX) * sourceScale,
+      (cropCenter.y - cropRadius - geometry.offsetY) * sourceScale,
+      cropSize,
+      cropSize,
+      0,
+      0,
+      output.width,
+      output.height,
+    );
+    if (storePicture(output.toDataURL('image/jpeg', 0.9))) closeCrop();
   };
 
   const removePicture = () => {
@@ -736,6 +897,39 @@ export const Profile = () => {
             Open public profile
           </Link>
         ) : null}
+      </Modal>
+
+      <Modal
+        open={cropOpen}
+        title="Crop profile picture"
+        subtitle="Move the circle over the full picture"
+        onClose={closeCrop}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeCrop}>
+              Cancel
+            </Button>
+            <Button onClick={applyCrop} disabled={!cropSource}>
+              Set picture
+            </Button>
+          </>
+        }
+      >
+        <div className="gh-crop-stage">
+          <canvas
+            ref={cropCanvasRef}
+            width={CROP_CANVAS_SIZE}
+            height={CROP_CANVAS_SIZE}
+            className="gh-crop-canvas"
+            onPointerDown={handleCropPointerDown}
+            onPointerMove={handleCropPointerMove}
+            onPointerUp={handleCropPointerUp}
+            onPointerCancel={handleCropPointerUp}
+            aria-label="Crop profile picture"
+          />
+        </div>
+        <p className="gh-crop-hint">Drag anywhere on the picture to move the circle.</p>
+        {pictureError ? <p className="gh-crop-error">{pictureError}</p> : null}
       </Modal>
     </div>
   );

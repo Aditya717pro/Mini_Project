@@ -19,6 +19,9 @@ const Representativeness = lazy(() =>
   import('./pages/Representativeness').then((module) => ({ default: module.Representativeness })),
 );
 const Repository = lazy(() => import('./pages/Repository').then((module) => ({ default: module.Repository })));
+const BrowseDatasets = lazy(() =>
+  import('./pages/BrowseDatasets').then((module) => ({ default: module.BrowseDatasets })),
+);
 const AddGeneratedDataset = lazy(() =>
   import('./pages/AddGeneratedDataset').then((module) => ({ default: module.AddGeneratedDataset })),
 );
@@ -86,6 +89,7 @@ export const App = () => (
           <Route path="representativeness" element={<Representativeness />} />
           <Route path="repository/add-generated/:generatedId" element={<AddGeneratedDataset />} />
           <Route path="repository" element={<Repository />} />
+          <Route path="browse-datasets" element={<BrowseDatasets />} />
           <Route path="reports/:reportId" element={<ResearchReportDetail />} />
           <Route path="reports" element={<ResearchReports />} />
           <Route path="access-requests" element={<AccessRequests />} />

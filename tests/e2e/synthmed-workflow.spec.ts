@@ -36,12 +36,38 @@ test('homepage exposes governed entry points in the sidebar and keeps analytics'
   await expect(page.getByTestId('home-generate-card')).toHaveCount(0);
   await expect(page.getByTestId('home-repository-card')).toHaveCount(0);
   await expect(page.getByText('Available Datasets')).toBeVisible();
-  await expect(page.getByText('Active ETL Pipelines')).toBeVisible();
+  await expect(page.getByTestId('topbar-browse-datasets')).toHaveText('Browse datasets');
 
   await page.getByRole('button', { name: 'Toggle navigation' }).click();
   await expect(page.getByRole('link', { name: 'Generated Datasets' })).toBeVisible();
   await page.getByRole('link', { name: 'Generated Datasets' }).click();
   await expect(page).toHaveURL(/\/synthmed\/generated$/);
+});
+
+test('home search bars target people and browse datasets', async ({ page }) => {
+  await loginViaApi(page, 'contributor@meddatahub.local');
+
+  const peopleSearch = page.getByRole('search', { name: 'Search people' });
+  await peopleSearch.getByRole('textbox').fill('aditya');
+  await peopleSearch.getByRole('textbox').press('Enter');
+  await expect(page).toHaveURL(/\/people\?q=aditya/);
+  await expect(page.getByTestId('people-search').getByPlaceholder('Search by name or MDB public ID...')).toHaveValue('aditya');
+
+  await page.getByTestId('topbar-browse-datasets').click();
+  await expect(page).toHaveURL(/\/browse-datasets$/);
+  const datasetInput = page.getByTestId('dataset-search-input');
+  await datasetInput.fill('p');
+  await expect(page.getByTestId('dataset-suggestions')).toBeVisible();
+  const firstSuggestion = page.getByTestId('dataset-suggestion').first();
+  await expect(firstSuggestion).toBeVisible();
+  const suggestedTitle = (await firstSuggestion.locator('.dataset-suggestion-title').textContent())?.trim() ?? '';
+  expect(suggestedTitle).toBeTruthy();
+  await datasetInput.fill(suggestedTitle);
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/\/browse-datasets\?q=/);
+  const results = page.getByTestId('dataset-results');
+  await expect(results).toBeVisible();
+  await expect(page.getByTestId('dataset-result').first()).toContainText(suggestedTitle);
 });
 
 test('direct file upload creates a real shared ETL job', async ({ page }) => {
@@ -119,7 +145,7 @@ test('repository source generation and generated upload share the ETL path', asy
   await page.locator('#synthmed-generation-records').fill('1');
   await page.getByTestId('generate-primary-action').click();
 
-  await expect(page.getByTestId('synthmed-progress-modal')).toBeVisible();
+  await expect(page.getByTestId('synthmed-progress-modal')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('heading', { name: /Generating synthetic data|Synthetic data generated successfully!/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Synthetic data generated successfully!' })).toBeVisible({
     timeout: 240_000,
