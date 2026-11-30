@@ -14,17 +14,15 @@ import {
 } from 'recharts';
 import {
   ArrowRight,
-  BadgeCheck,
   CheckCircle2,
   Database,
-  TrendingUp,
   UploadCloud,
   Wand2,
 } from 'lucide-react';
 import { Button, Card, CardHeader, StatCard } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { domains } from '../data/mockData';
-import { formatDate, formatNumber } from '../lib/format';
+import { formatNumber } from '../lib/format';
 
 const PRIMARY_OPTIONS = [
   {
@@ -68,10 +66,6 @@ export const Dashboard = () => {
   const uploadedDuplicates = uploadedQuality?.duplicatesRemoved ?? uploadedJob?.transformationSummary?.duplicatesRemoved ?? uploadedJob?.transformationSummary?.duplicates;
 
   const available = datasets.filter((dataset) => dataset.status === 'Available');
-  const totalRecords = datasets.reduce((sum, dataset) => sum + dataset.records, 0);
-  const pending = datasets.filter(
-    (dataset) => dataset.status === 'Pending review' || dataset.status === 'Changes requested',
-  );
   const monthlyData = useMemo(() => {
     return Array.from({ length: 12 }, (_, index) => {
       const point = new Date();
@@ -93,12 +87,6 @@ export const Dashboard = () => {
       name: domain,
       count: datasets.filter((dataset) => dataset.domain === domain).length,
     }));
-  }, [datasets]);
-
-  const recentDatasets = useMemo(() => {
-    return [...datasets]
-      .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''))
-      .slice(0, 4);
   }, [datasets]);
 
   return (
@@ -160,20 +148,6 @@ export const Dashboard = () => {
           hint="Ready for research use"
           icon={<Database size={20} />}
           tone="info"
-        />
-        <StatCard
-          label="Records Managed"
-          value={formatNumber(totalRecords)}
-          hint="Across all cohorts"
-          icon={<TrendingUp size={20} />}
-          tone="neutral"
-        />
-        <StatCard
-          label="Pending Review"
-          value={pending.length}
-          hint="Governance intake queue"
-          icon={<BadgeCheck size={20} />}
-          tone="warning"
         />
       </div>
 
@@ -244,22 +218,6 @@ export const Dashboard = () => {
           </div>
         </Card>
       </div>
-
-      <Card>
-        <CardHeader
-          title="Recent Repository Datasets"
-          subtitle="Latest datasets added to the repository"
-          action={<Link to="/repository" className="inline-link">View all <ArrowRight size={13} /></Link>}
-        />
-        <div className="recent-dataset-list">
-          {recentDatasets.map((d) => (
-            <Link key={d.id} to={`/datasets/${d.id}`} className="recent-dataset-row">
-              <strong>{d.title}</strong>
-              <span className="muted small">{formatDate(d.createdAt || d.updatedAt)}</span>
-            </Link>
-          ))}
-        </div>
-      </Card>
     </div>
   );
 };

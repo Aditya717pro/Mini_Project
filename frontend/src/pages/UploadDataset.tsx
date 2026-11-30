@@ -19,7 +19,6 @@ import {
   Button,
   Card,
   CardHeader,
-  DemoBadge,
   Field,
   InfoRow,
   OperationProgressModal,
@@ -520,7 +519,7 @@ export const UploadDataset = () => {
         <div className="upload-main">
           {!generatedDatasetId ? (
           <Card>
-            <CardHeader title="1 · Select a file" subtitle="CSV, XLSX or JSON · maximum 25 MB" action={<DemoBadge label="Local parse" />} />
+            <CardHeader title="1 · Select a file" subtitle="CSV, XLSX or JSON · maximum 25 MB" />
             {!file ? (
               <div
                 className={`dropzone ${dragOver ? 'dropzone-active' : ''}`}
