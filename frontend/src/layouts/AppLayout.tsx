@@ -2,12 +2,9 @@ import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
-  BadgeCheck,
   Bell,
-  BrainCircuit,
   Check,
   Database,
-  FileText,
   FlaskConical,
   GitCompare,
   KeyRound,
@@ -22,7 +19,6 @@ import {
   ShieldCheck,
   UploadCloud,
   User,
-  Users,
   Workflow,
   X,
 } from 'lucide-react';
@@ -47,23 +43,14 @@ const mainNavGroups = [
     items: [
       { to: '/repository', label: 'My Repository', icon: Database, end: false },
       { to: '/upload', label: 'Upload to Repository', icon: UploadCloud, end: false },
-      { to: '/synthmed/generated', label: 'Generated Datasets', icon: FlaskConical, end: false },
-    ],
-  },
-  {
-    label: 'Assessment',
-    items: [
       { to: '/etl', label: 'ETL Processing', icon: Workflow, end: false },
-      { to: '/quality', label: 'Data Quality', icon: BadgeCheck, end: false },
-      { to: '/readiness', label: 'AI Readiness', icon: BrainCircuit, end: false },
-      { to: '/representativeness', label: 'Representativeness', icon: Users, end: false },
+      { to: '/synthmed/generated', label: 'Generated Datasets', icon: FlaskConical, end: false },
     ],
   },
   {
     label: 'Governance',
     items: [
       { to: '/access-requests', label: 'Access Requests', icon: KeyRound, end: false },
-      { to: '/reports', label: 'Research Reports', icon: FileText, end: false },
       { to: '/profile', label: 'Profile', icon: User, end: false },
       { to: '/settings', label: 'Settings', icon: Settings, end: false },
     ],

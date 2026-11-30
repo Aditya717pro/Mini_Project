@@ -11,7 +11,6 @@ from app.api.v1 import api_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.db.session import SessionLocal, engine
-from app.research_reports import service as research_report_service
 from app.synthmed.services import generation_service, utility_evaluation_service
 
 logger = logging.getLogger(__name__)
@@ -46,10 +45,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             utility_evaluation_service.shutdown_executor(wait=True)
         except Exception:
             logger.exception("SynthMed utility executor shutdown failed")
-        try:
-            research_report_service.shutdown_executor(wait=True)
-        except Exception:
-            logger.exception("Research report executor shutdown failed")
         engine.dispose()
         logger.info("MedDataHub API stopped")
 
@@ -66,7 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description=(
             "API for an AI-ready medical dataset repository supporting women's, "
             "maternal and paediatric health research. Includes authentication, governed "
-            "uploads, guarded ETL, quality, readiness, representativeness and access workflows."
+            "uploads, guarded ETL, access workflows and synthetic data generation."
         ),
         debug=app_settings.debug,
         lifespan=lifespan,

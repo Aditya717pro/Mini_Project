@@ -22,7 +22,8 @@ def test_alembic_revision_graph_has_single_expected_head(alembic_config: tuple[C
     config, _ = alembic_config
     directory = script.ScriptDirectory.from_config(config)
 
-    assert directory.get_heads() == ["a3f7c1d9e2b4"]
+    assert directory.get_heads() == ["e9c4f7a1b2d3"]
+    assert directory.get_revision("e9c4f7a1b2d3").down_revision == "a3f7c1d9e2b4"
     assert directory.get_revision("a3f7c1d9e2b4").down_revision == "b6d8e0f1a2c3"
     assert directory.get_revision("b6d8e0f1a2c3").down_revision == "9e4b7c2a1d6f"
     assert directory.get_revision("9e4b7c2a1d6f").down_revision == "d7f0a1b2c3e4"
@@ -38,6 +39,7 @@ def test_alembic_revision_graph_has_single_expected_head(alembic_config: tuple[C
 
     chain = [revision.revision for revision in directory.walk_revisions()]
     assert chain == [
+        "e9c4f7a1b2d3",
         "a3f7c1d9e2b4",
         "b6d8e0f1a2c3",
         "9e4b7c2a1d6f",
@@ -87,10 +89,15 @@ def test_schema_parity_for_p0_objects(alembic_config: tuple[Config, str]) -> Non
             "synthmed_dataset_lineage",
             "synthmed_generation_config_snapshots",
             "synthmed_experiments",
-            "research_reports",
             "password_reset_tokens",
             "password_reset_otps",
         }.issubset(tables)
+        assert not {
+            "quality_reports",
+            "readiness_reports",
+            "representativeness_reports",
+            "research_reports",
+        } & tables
 
         dataset_columns = {item["name"] for item in inspector.get_columns("datasets")}
         assert {

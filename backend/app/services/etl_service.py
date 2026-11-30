@@ -18,12 +18,6 @@ from app.models.user import User
 from app.services.audit_service import log_audit
 from app.services.dataset_version_service import create_processed_version
 from app.services.job_service import claim_job, fail_job, log_job, set_job_progress
-from app.services.quality_service import assess_quality, persist_quality_report
-from app.services.readiness_service import assess_readiness, persist_readiness_report
-from app.services.representativeness_service import (
-    assess_representativeness,
-    persist_representativeness_report,
-)
 from app.services.storage_service import StorageService
 
 
@@ -66,7 +60,7 @@ def run_etl(
         db,
         job,
         "transform",
-        "Starting extraction, transformation, validation and report generation.",
+        "Starting extraction, transformation and validation.",
         mappings=len([value for value in approved_mapping.values() if value]),
     )
     if not claim_job(
@@ -134,52 +128,6 @@ def run_etl(
         )
         db.flush()
 
-        quality = assess_quality(pipeline.extracted.dataframe, pipeline.extracted.profile)
-        quality_report = persist_quality_report(
-            db, dataset=dataset, version=processed_version, job=job, assessment=quality
-        )
-        db.flush()
-        log_job(
-            db,
-            job,
-            "quality",
-            f"Quality score {quality.overall}/100 ({quality.grade}); {len(quality.issues)} finding(s).",
-        )
-
-        representativeness = assess_representativeness(pipeline.extracted.dataframe, pipeline.extracted.profile)
-        persist_representativeness_report(
-            db, dataset=dataset, version=processed_version, assessment=representativeness
-        )
-        log_job(
-            db,
-            job,
-            "representativeness",
-            representativeness.summary,
-            available_attributes=5 - len(representativeness.missing_attributes),
-        )
-
-        readiness = assess_readiness(
-            dataset=dataset,
-            metadata=dataset.metadata_record,
-            profile=pipeline.extracted.profile,
-            quality=quality,
-            research_task=dataset.research_task or "General clinical research",
-            representativeness_score=representativeness.score,
-        )
-        persist_readiness_report(
-            db,
-            dataset=dataset,
-            version=processed_version,
-            quality_report_id=quality_report.id,
-            assessment=readiness,
-        )
-        log_job(
-            db,
-            job,
-            "readiness",
-            f"Readiness verdict: {readiness.verdict} ({readiness.overall}/100) for '{readiness.task}'.",
-        )
-
         output_rows = pipeline.transformation_log.get("rows_out", len(pipeline.transformed.dataframe))
         output_cols = pipeline.transformation_log.get("columns_out", len(pipeline.transformed.dataframe.columns))
         dataset.record_count = int(output_rows)
@@ -220,9 +168,6 @@ def run_etl(
                 "parent_version_id": version.id,
                 "rows_in": job.rows_in,
                 "rows_out": job.rows_out,
-                "quality": quality.overall,
-                "readiness": readiness.overall,
-                "verdict": readiness.verdict,
                 "duplicates_removed": pipeline.transformation_log.get("duplicates_removed", 0),
                 "verification_passed": verification.get("passed", False),
             },

@@ -55,7 +55,7 @@ def test_register_login_and_me(client: TestClient, db_session: Session) -> None:
     assert me.json()["email"] == "new.user@example.org"
 
 
-def test_upload_etl_reports_and_access_flow(
+def test_upload_etl_and_access_flow(
     client: TestClient,
     db_session: Session,
     tmp_path: Path,
@@ -161,34 +161,6 @@ def test_upload_etl_reports_and_access_flow(
     detail = client.get(f"/api/v1/datasets/{dataset_id}", headers=contributor_headers)
     assert detail.status_code == 200, detail.text
     assert detail.json()["status"] == "Pending review"
-    assert detail.json()["qualityScore"] is not None
-
-    quality = client.get(f"/api/v1/datasets/{dataset_id}/quality", headers=contributor_headers)
-    assert quality.status_code == 200, quality.text
-    assert quality.json()["overall"] > 0
-
-    readiness = client.get(f"/api/v1/datasets/{dataset_id}/readiness", headers=contributor_headers)
-    assert readiness.status_code == 200, readiness.text
-    assert readiness.json()["verdict"] in {"Ready", "Ready with caveats", "Not ready"}
-
-    version.raw_file_path = str(outside)
-    db_session.commit()
-    poisoned_readiness = client.post(
-        f"/api/v1/datasets/{dataset_id}/readiness",
-        headers=contributor_headers,
-        json={"task": "Readmission risk modelling"},
-    )
-    assert poisoned_readiness.status_code == 404
-    assert b"secret" not in poisoned_readiness.content
-    version.raw_file_path = original_raw_path
-    db_session.commit()
-
-    representativeness = client.get(
-        f"/api/v1/datasets/{dataset_id}/representativeness",
-        headers=contributor_headers,
-    )
-    assert representativeness.status_code == 200, representativeness.text
-    assert representativeness.json()["missingAttributes"]
 
     denied = client.get(f"/api/v1/datasets/{dataset_id}/download", headers=researcher_headers)
     assert denied.status_code == 403

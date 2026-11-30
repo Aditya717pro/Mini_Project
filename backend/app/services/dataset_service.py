@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import or_, select
@@ -9,7 +8,6 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.dataset import Dataset, DatasetVersion
 from app.models.enums import AccessClassification, DatasetStatus, RequestStatus, UserRole
-from app.models.reports import QualityReport, ReadinessReport, RepresentativenessReport
 from app.models.user import User
 from app.schemas.dataset import DatasetDetailResponse, DatasetSummary, DatasetVersionResponse
 
@@ -25,9 +23,6 @@ def get_dataset(db: Session, dataset_id: str) -> Dataset:
             selectinload(Dataset.owner),
             selectinload(Dataset.metadata_record),
             selectinload(Dataset.versions),
-            selectinload(Dataset.quality_reports),
-            selectinload(Dataset.readiness_reports),
-            selectinload(Dataset.representativeness_reports),
         )
         .where(Dataset.id == dataset_id)
     )
@@ -42,23 +37,9 @@ def current_version(dataset: Dataset) -> DatasetVersion | None:
     return next((version for version in dataset.versions if version.is_current), dataset.versions[-1])
 
 
-def _latest_quality(dataset: Dataset) -> QualityReport | None:
-    return max(dataset.quality_reports, key=lambda report: report.created_at, default=None)
-
-
-def _latest_readiness(dataset: Dataset) -> ReadinessReport | None:
-    return max(dataset.readiness_reports, key=lambda report: report.created_at, default=None)
-
-
-def _latest_representativeness(dataset: Dataset) -> RepresentativenessReport | None:
-    return max(dataset.representativeness_reports, key=lambda report: report.created_at, default=None)
-
-
 def to_summary(dataset: Dataset) -> DatasetSummary:
     metadata = dataset.metadata_record
     version = current_version(dataset)
-    quality = _latest_quality(dataset)
-    readiness = _latest_readiness(dataset)
     versions = [
         DatasetVersionResponse(
             version=item.version_label,
@@ -92,9 +73,6 @@ def to_summary(dataset: Dataset) -> DatasetSummary:
         createdAt=iso(dataset.created_at),
         updatedAt=iso(dataset.updated_at),
         version=version.version_label if version else "v1.0",
-        qualityScore=quality.overall_score if quality else None,
-        readinessScore=readiness.overall_score if readiness else None,
-        representativenessScore=representativeness_score(dataset),
         tags=metadata.keywords if metadata else [],
         ageRange=metadata.age_range if metadata else "",
         geography=metadata.geography if metadata else [],
@@ -117,14 +95,6 @@ def to_summary(dataset: Dataset) -> DatasetSummary:
         labelColumn=metadata.label_column if metadata else None,
         versions=versions,
     )
-
-
-def representativeness_score(dataset: Dataset) -> int | None:
-    report = _latest_representativeness(dataset)
-    if report is None:
-        return None
-    available = 5 - len(report.missing_attributes_json or [])
-    return max(0, min(100, round(100 * available / 5)))
 
 
 def to_detail(dataset: Dataset) -> DatasetDetailResponse:
@@ -150,9 +120,6 @@ def list_datasets(
             selectinload(Dataset.owner),
             selectinload(Dataset.metadata_record),
             selectinload(Dataset.versions),
-            selectinload(Dataset.quality_reports),
-            selectinload(Dataset.readiness_reports),
-            selectinload(Dataset.representativeness_reports),
         )
         .order_by(Dataset.created_at.desc())
     )
@@ -188,10 +155,6 @@ def reject_dataset(db: Session, dataset: Dataset, admin: User, reason: str) -> D
     dataset.approved_by_id = None
     dataset.rejection_reason = reason
     return dataset
-
-
-def dataset_report_context(dataset_id: str) -> dict[str, Any]:
-    return {"dataset_id": dataset_id}
 
 
 def has_direct_dataset_access(db: Session, dataset: Dataset, user: User) -> bool:

@@ -13,7 +13,7 @@ from app.models.access import AccessRequest
 from app.models.dataset import Dataset
 from app.models.enums import RequestStatus, UserRole
 from app.models.user import User
-from app.schemas.reports import AccessDecisionInput, AccessRequestInput, AccessRequestResponse
+from app.schemas.access import AccessDecisionInput, AccessRequestInput, AccessRequestResponse
 from app.services.audit_service import log_audit
 from app.services.dataset_service import get_dataset, iso
 

@@ -56,9 +56,6 @@ export interface Dataset {
   createdAt: string;
   updatedAt: string;
   version: string;
-  qualityScore: number | null;
-  readinessScore: number | null;
-  representativenessScore: number | null;
   tags: string[];
   ageRange: string;
   geography: string[];
@@ -82,74 +79,6 @@ export interface Dataset {
   generationModel?: string | null;
   provenance?: Record<string, unknown> | null;
   isLocalPreview?: boolean;
-}
-
-export type QualityDimensionKey =
-  | 'completeness'
-  | 'validity'
-  | 'consistency'
-  | 'uniqueness'
-  | 'typeCorrectness';
-
-export interface QualityIssue {
-  id: string;
-  dimension: QualityDimensionKey;
-  severity: 'High' | 'Medium' | 'Low';
-  field: string;
-  description: string;
-  affectedRecords: number;
-  recommendation: string;
-}
-
-export interface QualityReport {
-  datasetId: string;
-  overall: number;
-  grade: 'Excellent' | 'Good' | 'Fair' | 'Poor';
-  dimensions: Record<QualityDimensionKey, number>;
-  issues: QualityIssue[];
-  assessedAt: string;
-  rulesVersion: string;
-  sampleSize: number;
-  method: string;
-}
-
-export interface ReadinessCategory {
-  key:
-    | 'dataQuality'
-    | 'featureAvailability'
-    | 'labelAvailability'
-    | 'missingValues'
-    | 'metadataCompleteness'
-    | 'documentation'
-    | 'representativeness'
-    | 'taskSuitability';
-  label: string;
-  score: number;
-  weight: number;
-  note: string;
-}
-
-export interface ReadinessReport {
-  datasetId: string;
-  task: string;
-  overall: number;
-  verdict: 'Ready' | 'Ready with caveats' | 'Not ready';
-  categories: ReadinessCategory[];
-  limitations: string[];
-  recommendations: string[];
-  assessedAt: string;
-  method: string;
-}
-
-export interface RepresentativenessReport {
-  datasetId: string;
-  ageBands: { label: string; value: number }[];
-  pregnancyStages: { label: string; value: number }[];
-  paediatricGroups: { label: string; value: number }[];
-  geography: { label: string; value: number }[];
-  missingAttributes: { attribute: string; detail: string; action: string }[];
-  coverageNotes: string[];
-  assessedAt: string;
 }
 
 export type JobStatus =
@@ -1451,64 +1380,4 @@ export interface ToastMessage {
   type: 'success' | 'error' | 'info';
   title: string;
   message?: string;
-}
-
-export type ResearchReportType =
-  | 'dataset-profile'
-  | 'etl'
-  | 'synthmed-generation'
-  | 'synthmed-comparison'
-  | 'synthmed-privacy'
-  | 'synthmed-utility'
-  | 'synthmed-experiment';
-
-export type ResearchReportStatus = 'Queued' | 'Generating' | 'Completed' | 'Failed';
-
-export interface ResearchReportGeneratePayload {
-  datasetId?: string | null;
-  datasetVersionId?: string | null;
-  etlJobId?: string | null;
-  generationJobId?: string | null;
-  generatedDatasetId?: string | null;
-  comparisonId?: string | null;
-  privacyEvaluationId?: string | null;
-  utilityEvaluationId?: string | null;
-  experimentId?: string | null;
-}
-
-export interface ResearchReport {
-  id: string;
-  reportId: string;
-  reportType: ResearchReportType;
-  title: string;
-  ownerId: string;
-  datasetId: string | null;
-  datasetVersionId: string | null;
-  experimentId: string | null;
-  comparisonId: string | null;
-  privacyEvaluationId: string | null;
-  utilityEvaluationId: string | null;
-  generationJobId: string | null;
-  generatedDatasetId: string | null;
-  fileChecksum: string | null;
-  fileSize: number | null;
-  templateVersion: string;
-  status: ResearchReportStatus;
-  error: string;
-  createdAt: string;
-  completedAt: string;
-}
-
-export interface ResearchReportListResponse {
-  items: ResearchReport[];
-  total: number;
-  counts: Record<string, number>;
-}
-
-export interface ResearchReportStatusResponse {
-  reportId: string;
-  status: ResearchReportStatus;
-  error: string;
-  createdAt: string;
-  completedAt: string;
 }

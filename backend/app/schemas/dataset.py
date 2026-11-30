@@ -61,9 +61,6 @@ class DatasetSummary(BaseModel):
     createdAt: str
     updatedAt: str
     version: str
-    qualityScore: int | None = None
-    readinessScore: int | None = None
-    representativenessScore: int | None = None
     tags: list[str] = Field(default_factory=list)
     ageRange: str = ""
     geography: list[str] = Field(default_factory=list)

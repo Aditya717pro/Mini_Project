@@ -20,7 +20,7 @@ test('registers and signs in through the browser using real APIs', async ({ page
   await expect
     .poll(async () => page.evaluate(() => window.localStorage.getItem('meddatahub.access_token')))
     .toBeTruthy();
-  await expect(page.getByRole('link', { name: 'Research Reports' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Access Requests' })).toBeVisible();
 
   await page.goto('/profile');
   await expect(page.locator('.gh-public-id')).toContainText(/MDB-[0-9A-F]{8}/);

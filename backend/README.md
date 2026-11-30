@@ -1,6 +1,6 @@
 # MedDataHub backend
 
-FastAPI service for the MedDataHub dataset repository. It provides JWT authentication, RBAC, persistent SQLAlchemy models, Alembic migrations, secure file storage, upload APIs, a governed ETL engine, rule-based assessment reports and real SDV 2.2.0 CTGAN, TVAE and GaussianCopula synthetic data generation, including exact-equality conditional sampling.
+FastAPI service for the MedDataHub dataset repository. It provides JWT authentication, RBAC, persistent SQLAlchemy models, Alembic migrations, secure file storage, upload APIs, a governed ETL engine and real SDV 2.2.0 CTGAN, TVAE and GaussianCopula synthetic data generation, including exact-equality conditional sampling.
 
 ## Requirements
 
@@ -85,14 +85,14 @@ Roll back the latest migration:
 alembic downgrade -1
 ```
 
-The current head is `a3f7c1d9e2b4_add_password_reset_tokens_and_session_versioning`, parented on `b6d8e0f1a2c3_add_password_reset_channels`. It adds reset-link tokens and `users.token_version`; `alembic downgrade -1` reverses it. Earlier revisions add dataset provenance (`d7f0a1b2c3e4`), research reports (`c4e8f1a2b3d9`), conditional generation (`b2f6d8a9c1e3`), comparisons (`c74e9b1a6d02`), schema drift reconciliation (`a1f4d7e9c2b6`), generation jobs/configs/reports (`f6b2c9d4e7a1`), SynthMed source/generated tables (`d4a8c1f0b2e3`) and ETL governance (`b7c4e1d9a3f2`). Alembic autogenerate compares server defaults.
+The current head is `e9c4f7a1b2d3_drop_assessment_and_research_reports`, parented on `a3f7c1d9e2b4_add_password_reset_tokens_and_session_versioning`. It drops the assessment and research report tables; `alembic downgrade -1` restores them. Earlier revisions add reset-link tokens, dataset provenance (`d7f0a1b2c3e4`), conditional generation (`b2f6d8a9c1e3`), comparisons (`c74e9b1a6d02`), schema drift reconciliation (`a1f4d7e9c2b6`), generation jobs/configs/reports (`f6b2c9d4e7a1`), SynthMed source/generated tables (`d4a8c1f0b2e3`) and ETL governance (`b7c4e1d9a3f2`). Alembic autogenerate compares server defaults.
 
 ## ETL API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/v1/etl/jobs` | List accessible jobs |
-| `GET` | `/api/v1/etl/jobs/{job_id}` | Job detail with profile, mappings, logs and report |
+| `GET` | `/api/v1/etl/jobs/{job_id}` | Job detail with profile, mappings, logs and transformation summary |
 | `POST` | `/api/v1/etl/jobs/{job_id}/profile` | Extract/profile raw data and generate suggestions |
 | `POST` | `/api/v1/etl/jobs/{job_id}/mappings` | Record all mapping decisions |
 | `POST` | `/api/v1/etl/jobs/{job_id}/approve` | Approve the reviewed mapping set |
@@ -132,8 +132,6 @@ Example mapping decision payload:
 | `GET` | `/api/v1/synthmed/generated/{dataset_id}/download` | Download generated dataset |
 | `POST` | `/api/v1/synthmed/generated/{generation_id}/export` | Export generated data to another format |
 | `GET` | `/api/v1/synthmed/generated/{generation_id}/reports/{report_type}/download` | Download report JSON |
-
-Research PDF reports are owner-scoped and immutable. Creation endpoints are `POST /api/v1/reports/dataset-profile`, `/api/v1/reports/etl`, `/api/v1/reports/synthmed/generation`, `/api/v1/reports/synthmed/comparison`, `/api/v1/reports/synthmed/privacy`, `/api/v1/reports/synthmed/utility` and `/api/v1/reports/synthmed/experiment`. Use `GET /api/v1/reports`, `GET /api/v1/reports/{report_id}`, `GET /api/v1/reports/{report_id}/status` and `GET /api/v1/reports/{report_id}/download` for history, detail, status and checksum-verified download.
 
 Supported models are CTGAN (`CTGANSynthesizer`), TVAE (`TVAESynthesizer`) and GaussianCopula (`GaussianCopulaSynthesizer`), both unconditionally and conditionally. One fitted synthesizer instance generates all records in a job. Conditional generation uses `sample_from_conditions` with `sdv.sampling.Condition` exact-equality conditions: CTGAN and TVAE use SDV reject sampling, while GaussianCopula uses native conditioned Gaussian multivariate sampling. Range operators, missing/null values, primary keys and patient identifiers are rejected. Exact conditions on different columns with equal `numRows` are combined with AND; unequal `numRows` produce separate cohorts whose values sum to `recordCount`. Job states include `Evaluating` between `Validating` and `Completed`.
 
@@ -182,7 +180,6 @@ tests/            API, workflow and ETL governance tests
 
 ## Boundaries
 
-- Quality, readiness and representativeness scores are rule-based, not clinically validated.
 - SynthMed quality, privacy and condition reports are statistical screening signals, not clinical equivalence, differential privacy or anonymity guarantees; condition satisfaction is measured from generated records and is separate from quality and privacy.
 - Conditional cohorts can introduce selection artefacts; rare exact values may yield fewer rows or fail under reject sampling.
 - Only synthetic data should be used.

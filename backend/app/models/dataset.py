@@ -13,7 +13,6 @@ from app.models.enums import AccessClassification, DatasetStatus, FileFormat
 if TYPE_CHECKING:
     from app.models.access import AccessRequest
     from app.models.etl import ETLJob
-    from app.models.reports import QualityReport, ReadinessReport, RepresentativenessReport
     from app.models.user import User
 
 DATASET_STATUS_ENUM = Enum(
@@ -92,15 +91,6 @@ class Dataset(Base, TimestampMixin):
     )
     etl_jobs: Mapped[list[ETLJob]] = relationship(
         back_populates="dataset", cascade="all, delete-orphan", order_by="ETLJob.created_at"
-    )
-    quality_reports: Mapped[list[QualityReport]] = relationship(
-        back_populates="dataset", cascade="all, delete-orphan", order_by="QualityReport.created_at"
-    )
-    readiness_reports: Mapped[list[ReadinessReport]] = relationship(
-        back_populates="dataset", cascade="all, delete-orphan", order_by="ReadinessReport.created_at"
-    )
-    representativeness_reports: Mapped[list[RepresentativenessReport]] = relationship(
-        back_populates="dataset", cascade="all, delete-orphan"
     )
     access_requests: Mapped[list[AccessRequest]] = relationship(
         back_populates="dataset", cascade="all, delete-orphan"

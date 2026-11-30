@@ -6,15 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import (
-    AuditLog,
-    Dataset,
-    DatasetVersion,
-    ETLJob,
-    QualityReport,
-    ReadinessReport,
-    RepresentativenessReport,
-)
+from app.models import AuditLog, Dataset, DatasetVersion, ETLJob
 from app.models.enums import AccessClassification, DatasetStatus, UserRole
 from app.services.storage_service import StorageService
 from tests.test_workflows import create_user, login
@@ -151,10 +143,6 @@ def test_upload_v1_and_etl_create_new_processed_version(
 
     stored_job = db_session.get(ETLJob, processed_dataset["job_id"])
     assert stored_job is not None and stored_job.dataset_version_id == second.id
-
-    for report_model in (QualityReport, ReadinessReport, RepresentativenessReport):
-        report = db_session.scalar(select(report_model).where(report_model.dataset_id == dataset_id))
-        assert report is not None and report.dataset_version_id == second.id
 
     audit = db_session.scalars(
         select(AuditLog).where(AuditLog.action == "dataset.version_created", AuditLog.resource_id == dataset_id)

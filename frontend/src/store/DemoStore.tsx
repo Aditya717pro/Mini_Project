@@ -14,7 +14,6 @@ import { LoadingState } from '../components/ui';
 import {
   ApiError,
   api,
-  reportMaps,
   tokenStore,
   type SynthMedSourceClinicalValidationPayload,
   type SynthMedUploadPayload,
@@ -35,14 +34,6 @@ import type {
   MappingDecisionInput,
   PasswordResetChannel,
   PasswordResetRequestResult,
-  QualityReport,
-  ReadinessReport,
-  RepresentativenessReport,
-  ResearchReport,
-  ResearchReportGeneratePayload,
-  ResearchReportListResponse,
-  ResearchReportStatusResponse,
-  ResearchReportType,
   RequestStatus,
   Role,
   SynthMedComparisonCreatePayload,
@@ -123,9 +114,6 @@ interface DemoStore {
   synthLineage: Record<string, SynthMedDatasetLineageResponse>;
   synthExperiments: SynthMedExperimentResponse[];
   requests: AccessRequest[];
-  qualityReports: Record<string, QualityReport>;
-  readinessReports: Record<string, ReadinessReport>;
-  representativenessReports: Record<string, RepresentativenessReport>;
   toasts: ToastMessage[];
   notify: (type: ToastMessage['type'], title: string, message?: string) => void;
   dismissToast: (id: string) => void;
@@ -238,14 +226,6 @@ interface DemoStore {
   downloadSynthMedExperimentReport: (experimentId: string) => Promise<void>;
   getSynthMedExperimentHistory: (experimentId: string) => Promise<SynthMedExperimentHistory>;
   getSynthMedExperimentConfigurations: (experimentId: string) => Promise<SynthMedConfigSnapshot[]>;
-  listResearchReports: (reportType?: ResearchReportType) => Promise<ResearchReportListResponse>;
-  getResearchReport: (reportId: string) => Promise<ResearchReport>;
-  getResearchReportStatus: (reportId: string) => Promise<ResearchReportStatusResponse>;
-  createResearchReport: (
-    reportType: ResearchReportType,
-    payload: ResearchReportGeneratePayload,
-  ) => Promise<ResearchReport>;
-  downloadResearchReport: (reportId: string) => Promise<void>;
 }
 
 const DemoContext = createContext<DemoStore | null>(null);
@@ -281,10 +261,6 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
   const [synthLineage, setSynthLineage] = useState<Record<string, SynthMedDatasetLineageResponse>>({});
   const [synthExperiments, setSynthExperiments] = useState<SynthMedExperimentResponse[]>([]);
   const [requests, setRequests] = useState<AccessRequest[]>([]);
-  const [qualityReports, setQualityReports] = useState<Record<string, QualityReport>>({});
-  const [readinessReports, setReadinessReports] = useState<Record<string, ReadinessReport>>({});
-  const [representativenessReports, setRepresentativenessReports] =
-    useState<Record<string, RepresentativenessReport>>({});
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const toastTimersRef = useRef<number[]>([]);
@@ -381,9 +357,6 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     setSynthLineage({});
     setSynthExperiments([]);
     setRequests([]);
-    setQualityReports({});
-    setReadinessReports({});
-    setRepresentativenessReports({});
   }, []);
 
   const loadWorkspace = useCallback(async () => {
@@ -414,16 +387,6 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
           return [] as SynthMedComparisonListItem[];
         }),
       ]);
-      const reportBundles = await Promise.all(
-        datasetList.map(async (dataset) => {
-          try {
-            return await api.getReports(dataset.id);
-          } catch {
-            return { quality: null, readiness: null, representativeness: null };
-          }
-        }),
-      );
-      const maps = reportMaps.from(reportBundles);
       setDatasets(datasetList);
       setJobs(jobList);
       setSynthSources(synthDownloads.sources);
@@ -431,9 +394,6 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       setSynthJobs(generationJobs);
       setSynthComparisons(comparisons);
       setRequests(requestList);
-      setQualityReports(maps.qualityReports);
-      setReadinessReports(maps.readinessReports);
-      setRepresentativenessReports(maps.representativenessReports);
     } catch (error) {
       console.error('Failed to load workspace:', error);
     }
@@ -577,14 +537,8 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
   }, [loadWorkspace, notify]);
 
   const refreshDataset = useCallback(async (datasetId: string) => {
-    const [dataset, reports] = await Promise.all([api.getDataset(datasetId), api.getReports(datasetId)]);
-    const { quality, readiness, representativeness } = reports;
+    const dataset = await api.getDataset(datasetId);
     setDatasets((prev) => prev.map((item) => (item.id === dataset.id ? dataset : item)));
-    if (quality) setQualityReports((prev) => ({ ...prev, [quality.datasetId]: quality }));
-    if (readiness) setReadinessReports((prev) => ({ ...prev, [readiness.datasetId]: readiness }));
-    if (representativeness) {
-      setRepresentativenessReports((prev) => ({ ...prev, [representativeness.datasetId]: representativeness }));
-    }
     return dataset;
   }, []);
 
@@ -1070,24 +1024,13 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       const task = dataset?.intendedTasks[0] ?? 'General clinical research';
       try {
         await api.runJob(jobId, task);
-        const [updatedJob, updatedDataset, reports] = await Promise.all([
+        const [updatedJob, updatedDataset] = await Promise.all([
           api.getJob(jobId),
           api.getDataset(job.datasetId),
-          api.getReports(job.datasetId),
         ]);
-        const { quality, readiness, representativeness } = reports;
         replaceJob(updatedJob);
         setDatasets((prev) => prev.map((item) => (item.id === updatedDataset.id ? updatedDataset : item)));
-        if (quality) setQualityReports((prev) => ({ ...prev, [updatedDataset.id]: quality }));
-        if (readiness) setReadinessReports((prev) => ({ ...prev, [updatedDataset.id]: readiness }));
-        if (representativeness) {
-          setRepresentativenessReports((prev) => ({ ...prev, [updatedDataset.id]: representativeness }));
-        }
-        notify(
-          'success',
-          'ETL completed',
-          `${updatedDataset.title} is pending governance review. Quality, readiness and representativeness reports were generated.`,
-        );
+        notify('success', 'ETL completed', `${updatedDataset.title} is pending governance review.`);
       } catch (error) {
         notify('error', 'ETL failed', errorMessage(error));
         await Promise.allSettled([refreshJob(jobId), refreshDataset(job.datasetId)]);
@@ -1500,67 +1443,6 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     [notify],
   );
 
-  const listResearchReports = useCallback(
-    async (reportType?: ResearchReportType) => {
-      try {
-        return await api.listResearchReports(reportType);
-      } catch (error) {
-        notify('error', 'Could not load research reports', errorMessage(error));
-        throw error;
-      }
-    },
-    [notify],
-  );
-
-  const getResearchReport = useCallback(
-    async (reportId: string) => {
-      try {
-        return await api.getResearchReport(reportId);
-      } catch (error) {
-        notify('error', 'Could not load research report', errorMessage(error));
-        throw error;
-      }
-    },
-    [notify],
-  );
-
-  const getResearchReportStatus = useCallback(
-    async (reportId: string) => {
-      try {
-        return await api.getResearchReportStatus(reportId);
-      } catch (error) {
-        notify('error', 'Could not load report status', errorMessage(error));
-        throw error;
-      }
-    },
-    [notify],
-  );
-
-  const createResearchReport = useCallback(
-    async (reportType: ResearchReportType, payload: ResearchReportGeneratePayload) => {
-      try {
-        const report = await api.createResearchReport(reportType, payload);
-        notify('success', 'Research report queued', report.reportId);
-        return report;
-      } catch (error) {
-        notify('error', 'Research report could not be generated', errorMessage(error));
-        throw error;
-      }
-    },
-    [notify],
-  );
-
-  const downloadResearchReport = useCallback(
-    async (reportId: string) => {
-      try {
-        await api.downloadResearchReport(reportId);
-      } catch (error) {
-        notify('error', 'Research report download failed', errorMessage(error));
-      }
-    },
-    [notify],
-  );
-
   const value = useMemo<DemoStore | null>(() => {
     if (!user) return null;
     return {
@@ -1580,9 +1462,6 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       synthLineage,
       synthExperiments,
       requests,
-      qualityReports,
-      readinessReports,
-      representativenessReports,
       toasts,
       notify,
       dismissToast,
@@ -1664,11 +1543,6 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       downloadSynthMedExperimentReport,
       getSynthMedExperimentHistory,
       getSynthMedExperimentConfigurations,
-      listResearchReports,
-      getResearchReport,
-      getResearchReportStatus,
-      createResearchReport,
-      downloadResearchReport,
     };
   }, [
     user,
@@ -1686,9 +1560,6 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     synthLineage,
     synthExperiments,
     requests,
-    qualityReports,
-    readinessReports,
-    representativenessReports,
     toasts,
     notify,
     dismissToast,
@@ -1770,11 +1641,6 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     downloadSynthMedExperimentReport,
     getSynthMedExperimentHistory,
     getSynthMedExperimentConfigurations,
-    listResearchReports,
-    getResearchReport,
-    getResearchReportStatus,
-    createResearchReport,
-    downloadResearchReport,
   ]);
 
   if (booting) {

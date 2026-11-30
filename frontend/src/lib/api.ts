@@ -16,14 +16,6 @@ import type {
   MappingDecisionInput,
   PasswordResetChannel,
   PasswordResetRequestResult,
-  QualityReport,
-  ReadinessReport,
-  RepresentativenessReport,
-  ResearchReport,
-  ResearchReportGeneratePayload,
-  ResearchReportListResponse,
-  ResearchReportStatusResponse,
-  ResearchReportType,
   Role,
   SynthMedComparisonCreatePayload,
   SynthMedComparisonDetail,
@@ -235,9 +227,6 @@ interface ApiDataset {
   createdAt: string;
   updatedAt: string;
   version: string;
-  qualityScore: number | null;
-  readinessScore: number | null;
-  representativenessScore: number | null;
   tags: string[];
   ageRange: string;
   geography: string[];
@@ -273,12 +262,6 @@ interface ApiUploadResponse {
   dataset: ApiDataset;
   jobId: string;
   message: string;
-}
-
-interface ApiReportsResponse {
-  quality: QualityReport | null;
-  readiness: ReadinessReport | null;
-  representativeness: RepresentativenessReport | null;
 }
 
 export interface SynthMedUploadPayload {
@@ -326,19 +309,6 @@ export const toCurrentUser = (user: ApiUser): CurrentUser => ({
 });
 
 const toDataset = (dataset: ApiDataset): Dataset => ({ ...dataset, domain: dataset.domain as Domain });
-
-const toReportKeyed = <T extends { datasetId: string }>(items: T[]): Record<string, T> =>
-  Object.fromEntries(items.map((item) => [item.datasetId, item]));
-
-const RESEARCH_REPORT_ENDPOINTS: Record<ResearchReportType, string> = {
-  'dataset-profile': '/reports/dataset-profile',
-  etl: '/reports/etl',
-  'synthmed-generation': '/reports/synthmed/generation',
-  'synthmed-comparison': '/reports/synthmed/comparison',
-  'synthmed-privacy': '/reports/synthmed/privacy',
-  'synthmed-utility': '/reports/synthmed/utility',
-  'synthmed-experiment': '/reports/synthmed/experiment',
-};
 
 export const api = {
   login: async (email: string, password: string): Promise<CurrentUser> => {
@@ -572,15 +542,6 @@ export const api = {
     request<EtlJob>(`/etl/jobs/${encodeURIComponent(jobId)}/reject`, {
       method: 'POST',
       body: JSON.stringify({ reason }),
-    }),
-
-  getReports: async (datasetId: string): Promise<ApiReportsResponse> =>
-    request<ApiReportsResponse>(`/datasets/${encodeURIComponent(datasetId)}/reports`),
-
-  createReadiness: async (datasetId: string, task: string): Promise<ReadinessReport> =>
-    request<ReadinessReport>(`/datasets/${encodeURIComponent(datasetId)}/readiness`, {
-      method: 'POST',
-      body: JSON.stringify({ task }),
     }),
 
   listAccessRequests: async (): Promise<AccessRequest[]> => request<AccessRequest[]>('/access-requests'),
@@ -921,43 +882,4 @@ export const api = {
 
   getSynthMedExperimentConfigurations: async (experimentId: string): Promise<SynthMedConfigSnapshot[]> =>
     request<SynthMedConfigSnapshot[]>(`/synthmed/experiments/${encodeURIComponent(experimentId)}/configurations`),
-
-  listResearchReports: async (reportType?: ResearchReportType): Promise<ResearchReportListResponse> =>
-    request<ResearchReportListResponse>(`/reports${reportType ? `?reportType=${encodeURIComponent(reportType)}` : ''}`),
-
-  getResearchReport: async (reportId: string): Promise<ResearchReport> =>
-    request<ResearchReport>(`/reports/${encodeURIComponent(reportId)}`),
-
-  getResearchReportStatus: async (reportId: string): Promise<ResearchReportStatusResponse> =>
-    request<ResearchReportStatusResponse>(`/reports/${encodeURIComponent(reportId)}/status`),
-
-  createResearchReport: async (
-    reportType: ResearchReportType,
-    payload: ResearchReportGeneratePayload,
-  ): Promise<ResearchReport> =>
-    request<ResearchReport>(RESEARCH_REPORT_ENDPOINTS[reportType], {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  downloadResearchReport: async (reportId: string): Promise<void> =>
-    downloadBlob(`/reports/${encodeURIComponent(reportId)}/download`, `${reportId}.pdf`),
 };
-
-export const reportMaps = {
-  from: (items: { quality: QualityReport | null; readiness: ReadinessReport | null; representativeness: RepresentativenessReport | null }[]) => ({
-    qualityReports: toReportKeyed(
-      items.map((item) => item.quality).filter((item): item is QualityReport => item !== null),
-    ),
-    readinessReports: toReportKeyed(
-      items.map((item) => item.readiness).filter((item): item is ReadinessReport => item !== null),
-    ),
-    representativenessReports: toReportKeyed(
-      items
-        .map((item) => item.representativeness)
-        .filter((item): item is RepresentativenessReport => item !== null),
-    ),
-  }),
-};
-
-export type { ApiReportsResponse };

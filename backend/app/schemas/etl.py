@@ -71,6 +71,10 @@ class JobDecisionInput(BaseModel):
     reason: str = Field(default="", max_length=1000)
 
 
+class RunJobInput(BaseModel):
+    task: str = Field(min_length=3, max_length=250)
+
+
 class RunJobResponse(BaseModel):
     jobId: str
     status: str

@@ -19,7 +19,6 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { AccessLevel, DatasetStatus, RequestStatus } from '../types';
-import { DEMO_NOTICE } from '../data/mockData';
 import { useDemo } from '../store/DemoStore';
 
 export type Tone = 'neutral' | 'success' | 'info' | 'warning' | 'danger' | 'purple';
@@ -210,22 +209,19 @@ export const Alert = ({
   tone?: 'info' | 'warning' | 'success' | 'danger';
   title?: string;
   children: ReactNode;
-}) => (
-  <div className={cx('alert', `alert-${tone}`)} role="status" {...rest}>
-    <div className="alert-icon">{alertIcon[tone]}</div>
-    <div>
-      {title ? <div className="alert-title">{title}</div> : null}
-      <div className="alert-text">{children}</div>
-    </div>
-  </div>
-);
+}) => {
+  if (tone === 'warning') return null;
 
-export const DemoNotice = ({ text = DEMO_NOTICE }: { text?: string }) => (
-  <div className="demo-notice">
-    <DemoBadge />
-    <span>{text}</span>
-  </div>
-);
+  return (
+    <div className={cx('alert', `alert-${tone}`)} role="status" {...rest}>
+      <div className="alert-icon">{alertIcon[tone]}</div>
+      <div>
+        {title ? <div className="alert-title">{title}</div> : null}
+        <div className="alert-text">{children}</div>
+      </div>
+    </div>
+  );
+};
 
 /* -------------------------------- Progress -------------------------------- */
 
@@ -438,7 +434,6 @@ export const OperationProgressModal = ({
   percent = 0,
   stage,
   detail,
-  notice,
   error,
   onClose,
   footer,
@@ -452,7 +447,6 @@ export const OperationProgressModal = ({
   percent?: number;
   stage?: string;
   detail?: ReactNode;
-  notice?: string;
   error?: string;
   onClose: () => void;
   footer?: ReactNode;
@@ -492,12 +486,6 @@ export const OperationProgressModal = ({
       <Alert tone="danger" title={error || 'The operation stopped'}>
         {detail || 'No changes were published. The original data remains available.'}
       </Alert>
-    ) : null}
-    {notice ? (
-      <div className="operation-progress-notice">
-        <AlertTriangle size={15} />
-        <span>{notice}</span>
-      </div>
     ) : null}
   </Modal>
 );

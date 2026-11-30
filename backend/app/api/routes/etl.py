@@ -20,9 +20,9 @@ from app.schemas.etl import (
     MappingApprovalInput,
     MappingDecisionInput,
     MappingSuggestionResponse,
+    RunJobInput,
     RunJobResponse,
 )
-from app.schemas.reports import ReadinessRequest
 from app.services.audit_service import log_audit
 from app.services.dataset_service import iso
 from app.services.etl_service import run_etl
@@ -244,7 +244,7 @@ def run_job(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser,
     settings: Annotated[Settings, Depends(get_app_settings)],
-    payload: ReadinessRequest | None = None,
+    payload: RunJobInput | None = None,
 ) -> RunJobResponse:
     job = _accessible_job(db, job_id, user)
     mapping = job.approved_mapping_json or {}

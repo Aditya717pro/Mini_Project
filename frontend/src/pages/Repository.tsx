@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Database, Download, Eye, FileText, FilterX, FlaskConical, GitBranch, History, Layers, X } from 'lucide-react';
-import { AccessBadge, Badge, Button, Card, DemoNotice, EmptyState, PageHeader, Pagination, SearchInput, StatCard, StatusBadge } from '../components/ui';
+import { ArrowRight, Database, Download, Eye, FilterX, FlaskConical, GitBranch, History, Layers, X } from 'lucide-react';
+import { AccessBadge, Badge, Button, Card, EmptyState, PageHeader, Pagination, SearchInput, StatCard, StatusBadge } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { domains } from '../data/mockData';
 import { formatDate, formatNumber } from '../lib/format';
@@ -72,7 +72,6 @@ export const Repository = () => {
         title="My Repository"
         description="Explore original, processed, and synthetic datasets with provenance, access controls, and validation metadata."
       />
-      <DemoNotice />
 
       <div className="stats-grid">
         <StatCard label="Total datasets" value={total} hint="All repository records" icon={<Database size={20} />} tone="info" />
@@ -145,7 +144,6 @@ export const Repository = () => {
                           </button>
                           <Link to={`/datasets/${d.id}?tab=versions`} className="icon-btn" aria-label={`Versions ${d.title}`} title="Versions" data-testid={`repo-versions-${d.id}`}><History size={15} /></Link>
                           <Link to={`/datasets/${d.id}?tab=lineage`} className="icon-btn" aria-label={`Lineage ${d.title}`} title="Lineage" data-testid={`repo-lineage-${d.id}`}><GitBranch size={15} /></Link>
-                          <Link to={`/datasets/${d.id}?tab=reports`} className="icon-btn" aria-label={`Reports ${d.title}`} title="Reports" data-testid={`repo-reports-${d.id}`}><FileText size={15} /></Link>
                           <Link to={`/synthmed/generate?datasetId=${encodeURIComponent(d.id)}`} className="icon-btn" aria-label={`Generate synthetic data from ${d.title}`} title="Generate Synthetic Data" data-testid={`repo-generate-${d.id}`}><FlaskConical size={15} /></Link>
                         </div>
                       </td>

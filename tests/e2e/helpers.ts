@@ -56,8 +56,8 @@ export async function registerViaApi(page: Page, prefix: string, fullName = 'Pla
   await page.addInitScript(({ accessToken }) => {
     window.localStorage.setItem('meddatahub.access_token', accessToken);
   }, { accessToken: token });
-  await page.goto('/reports');
-  await expect(page.getByRole('heading', { name: 'Research Reports' })).toBeVisible();
+  await page.goto('/repository');
+  await expect(page.getByRole('heading', { name: 'My Repository' })).toBeVisible();
   return { email, token, publicUserId: loginBody.user.public_user_id, fullName };
 }
 

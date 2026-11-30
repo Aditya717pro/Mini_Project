@@ -12,8 +12,6 @@ from app.models.enums import (
 )
 from app.models.etl import ETLJob, ETLJobLog, ETLMappingDecision
 from app.models.password_reset import PasswordResetOTP, PasswordResetToken
-from app.models.reports import QualityReport, ReadinessReport, RepresentativenessReport
-from app.models.research_report import ResearchReport
 from app.models.user import User, UserFollow
 from app.synthmed.models import (
     SynthMedComparison,
@@ -45,10 +43,6 @@ __all__ = [
     "JobStatus",
     "PasswordResetOTP",
     "PasswordResetToken",
-    "QualityReport",
-    "ReadinessReport",
-    "RepresentativenessReport",
-    "ResearchReport",
     "RequestStatus",
     "SynthMedComparison",
     "SynthMedDatasetLineage",

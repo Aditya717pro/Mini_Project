@@ -19,7 +19,6 @@ import {
   Button,
   Card,
   CardHeader,
-  DemoNotice,
   Field,
   PageHeader,
   SectionTitle,
@@ -47,7 +46,6 @@ export const SettingsPage = () => {
   const [notifications, setNotifications] = useState({
     accessRequests: true,
     pipelineFailures: true,
-    qualityReports: true,
     weeklyDigest: false,
     productUpdates: false,
   });
@@ -97,8 +95,6 @@ export const SettingsPage = () => {
         access: dataset.access,
         status: dataset.status,
         records: dataset.records,
-        qualityScore: dataset.qualityScore,
-        readinessScore: dataset.readinessScore,
       })),
       accessRequests: requests,
       etlJobs: jobs.map((job) => ({ id: job.id, datasetId: job.datasetId, status: job.status, progress: job.progress })),
@@ -125,7 +121,6 @@ export const SettingsPage = () => {
         description="Manage your profile, appearance, authenticated role permissions, security settings and API connection."
       />
 
-      <DemoNotice text="Profile and password changes are sent to the FastAPI backend and recorded in the audit log. Theme and notification preferences remain local to this browser." />
 
       <div className="settings-layout">
         <div className="stack">
@@ -281,7 +276,6 @@ export const SettingsPage = () => {
               {([
                 ['accessRequests', 'Access request decisions', 'Notify me when an access request is approved or rejected.'],
                 ['pipelineFailures', 'ETL failures', 'Alert me when an extract, transform or load stage fails.'],
-                ['qualityReports', 'Quality report updates', 'Notify me when a new quality or readiness report is generated.'],
                 ['weeklyDigest', 'Weekly repository digest', 'Summary of new datasets and governance activity.'],
                 ['productUpdates', 'Platform updates', 'Occasional product and documentation updates.'],
               ] as const).map(([key, title, description]) => (

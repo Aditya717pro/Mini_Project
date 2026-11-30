@@ -13,11 +13,6 @@ const DatasetVersionDetail = lazy(() =>
   import('./pages/DatasetVersionDetail').then((module) => ({ default: module.DatasetVersionDetail })),
 );
 const EtlProcessing = lazy(() => import('./pages/EtlProcessing').then((module) => ({ default: module.EtlProcessing })));
-const DataQuality = lazy(() => import('./pages/DataQuality').then((module) => ({ default: module.DataQuality })));
-const AiReadiness = lazy(() => import('./pages/AiReadiness').then((module) => ({ default: module.AiReadiness })));
-const Representativeness = lazy(() =>
-  import('./pages/Representativeness').then((module) => ({ default: module.Representativeness })),
-);
 const Repository = lazy(() => import('./pages/Repository').then((module) => ({ default: module.Repository })));
 const BrowseDatasets = lazy(() =>
   import('./pages/BrowseDatasets').then((module) => ({ default: module.BrowseDatasets })),
@@ -30,12 +25,6 @@ const SettingsPage = lazy(() => import('./pages/Settings').then((module) => ({ d
 const Profile = lazy(() => import('./pages/Profile').then((module) => ({ default: module.Profile })));
 const People = lazy(() => import('./pages/People').then((module) => ({ default: module.People })));
 const PublicProfile = lazy(() => import('./pages/PublicProfile').then((module) => ({ default: module.PublicProfile })));
-const ResearchReports = lazy(() =>
-  import('./pages/ResearchReports').then((module) => ({ default: module.ResearchReports })),
-);
-const ResearchReportDetail = lazy(() =>
-  import('./pages/ResearchReportDetail').then((module) => ({ default: module.ResearchReportDetail })),
-);
 const SynthMed = lazy(() => import('./pages/SynthMed').then((module) => ({ default: module.SynthMed })));
 const SynthMedUpload = lazy(() =>
   import('./pages/SynthMedUpload').then((module) => ({ default: module.SynthMedUpload })),
@@ -84,14 +73,9 @@ export const App = () => (
           <Route path="datasets/:datasetId/versions" element={<DatasetVersionHistory />} />
           <Route path="datasets/:datasetId" element={<DatasetDetail />} />
           <Route path="etl" element={<EtlProcessing />} />
-          <Route path="quality" element={<DataQuality />} />
-          <Route path="readiness" element={<AiReadiness />} />
-          <Route path="representativeness" element={<Representativeness />} />
           <Route path="repository/add-generated/:generatedId" element={<AddGeneratedDataset />} />
           <Route path="repository" element={<Repository />} />
           <Route path="browse-datasets" element={<BrowseDatasets />} />
-          <Route path="reports/:reportId" element={<ResearchReportDetail />} />
-          <Route path="reports" element={<ResearchReports />} />
           <Route path="access-requests" element={<AccessRequests />} />
           <Route path="profile" element={<Profile />} />
           <Route path="people" element={<People />} />

@@ -20,7 +20,6 @@ import {
   Card,
   CardHeader,
   DemoBadge,
-  DemoNotice,
   Field,
   InfoRow,
   OperationProgressModal,
@@ -129,7 +128,6 @@ export const UploadDataset = () => {
   const [autoEtlStage, setAutoEtlStage] = useState<AutoEtlStage>('idle');
   const [autoEtlJob, setAutoEtlJob] = useState<EtlJob | null>(null);
   const [autoEtlError, setAutoEtlError] = useState('');
-  const [etlPollError, setEtlPollError] = useState('');
   const [etlPeakProgress, setEtlPeakProgress] = useState(0);
   const etlPollTimerRef = useRef<number | null>(null);
   const etlJobIdRef = useRef('');
@@ -262,7 +260,6 @@ export const UploadDataset = () => {
       }
       if (job.status === 'Completed') {
         stopEtlPolling();
-        setEtlPollError('');
         if (!etlTerminalHandledRef.current) {
           etlTerminalHandledRef.current = true;
           setAutoEtlStage('success');
@@ -287,7 +284,7 @@ export const UploadDataset = () => {
       try {
         handleEtlJobUpdate(await api.getJob(jobId));
       } catch {
-        setEtlPollError('Connection interrupted. Retrying against the same backend job.');
+        return;
       }
     },
     [handleEtlJobUpdate],
@@ -300,7 +297,6 @@ export const UploadDataset = () => {
       etlTerminalHandledRef.current = false;
       sessionStorage.setItem(ETL_JOB_STORAGE_KEY, jobId);
       setAutoEtlStage('running');
-      setEtlPollError('');
       void pollEtlJob(jobId);
       etlPollTimerRef.current = window.setInterval(() => void pollEtlJob(jobId), 600);
     },
@@ -326,7 +322,6 @@ export const UploadDataset = () => {
     setAutoEtlStage('idle');
     setAutoEtlJob(null);
     setAutoEtlError('');
-    setEtlPollError('');
     etlPeakProgressRef.current = 0;
     setEtlPeakProgress(0);
     setSubmitting(false);
@@ -355,7 +350,6 @@ export const UploadDataset = () => {
     const jobId = etlJobIdRef.current || autoEtlJob?.id;
     if (!jobId) return;
     setAutoEtlError('');
-    setEtlPollError('');
     setAutoEtlStage('running');
     try {
       await api.retryEtlJob(jobId);
@@ -403,7 +397,6 @@ export const UploadDataset = () => {
 
     setSubmitting(true);
     setAutoEtlError('');
-    setEtlPollError('');
     etlPeakProgressRef.current = 0;
     setEtlPeakProgress(0);
     try {
@@ -436,7 +429,6 @@ export const UploadDataset = () => {
         }
       />
 
-      <DemoNotice text="Local files are parsed in your browser for immediate feedback. Generated datasets are resolved by ID on the server. Both entry points create the same real ETL job." />
 
       {generatedDatasetId ? (
         <Card data-testid="upload-generated-banner">
@@ -478,7 +470,6 @@ export const UploadDataset = () => {
             ? `Backend status ${autoEtlJob.status} · ${formatNumber(autoEtlJob.rowsIn)} rows in · ${formatNumber(autoEtlJob.rowsOut)} rows out`
             : 'The repository record and governed ETL job are being created.'
         }
-        notice={etlPollError}
         error={autoEtlError}
         onClose={closeEtlModal}
         dismissible={autoEtlStage !== 'running'}
@@ -628,7 +619,7 @@ export const UploadDataset = () => {
           ) : null}
 
           <Card>
-            <CardHeader title="2 · Describe the dataset" subtitle="Metadata is required for discovery, governance and AI-readiness" />
+            <CardHeader title="2 · Describe the dataset" subtitle="Metadata is required for discovery and governance" />
             <div className="form-grid">
               <Field label="Dataset title" required error={errors.title} htmlFor="title">
                 <input
@@ -774,17 +765,9 @@ export const UploadDataset = () => {
             <ol className="pipeline-steps">
               <li><span>1</span><div><strong>Extract</strong><p>Parse file, infer types, compute row/column and missing-value profiles.</p></div></li>
               <li><span>2</span><div><strong>Transform</strong><p>Retain medical columns and apply mappings automatically.</p></div></li>
-              <li><span>3</span><div><strong>Load</strong><p>Store a new version, write logs and stage quality reports.</p></div></li>
+              <li><span>3</span><div><strong>Load</strong><p>Store a new version, write logs and verify the processed output.</p></div></li>
               <li><span>4</span><div><strong>Governance review</strong><p>An authorised reviewer approves access classification before publication.</p></div></li>
             </ol>
-          </Card>
-
-          <Card className="note-card">
-            <strong>Real pipeline</strong>
-            <p>
-              Repository records, checksums, ETL jobs, mapping decisions, processed versions and validation reports are
-              created by the FastAPI backend. No upload is published automatically.
-            </p>
           </Card>
         </aside>
       </form>

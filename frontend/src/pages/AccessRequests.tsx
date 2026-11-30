@@ -15,7 +15,6 @@ import {
   Button,
   Card,
   CardHeader,
-  DemoNotice,
   EmptyState,
   Field,
   Modal,
@@ -106,7 +105,6 @@ export const AccessRequests = () => {
         }
       />
 
-      <DemoNotice text="Requests and decisions are persisted by the backend and written to the audit log. Access is limited to the requester, the dataset owner and administrators." />
 
       <div className="stats-grid">
         <StatCard label="Incoming pending" value={pendingIncoming} hint="Awaiting your decision" icon={<KeyRound size={20} />} tone={pendingIncoming > 0 ? 'warning' : 'success'} />
@@ -223,10 +221,6 @@ export const AccessRequests = () => {
             <li>Reject requests that lack a secure analysis environment or re-identification controls.</li>
             <li>Record reasons: an unexplained rejection is not acceptable governance.</li>
           </ul>
-          <div className="approver-note">
-            <ShieldCheck size={16} />
-            <span>Decisions are currently stored client-side for demonstration. No audit log is written to a database yet.</span>
-          </div>
         </Card>
       </div>
 

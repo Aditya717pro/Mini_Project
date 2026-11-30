@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Download, FileText, FlaskConical, Globe, KeyRound, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Download, FlaskConical, Globe, KeyRound, Lock } from 'lucide-react';
 import { AccessBadge, Alert, Badge, Button, Card, CardHeader, EmptyState, InfoRow, LoadingState, PageHeader, StatusBadge, Tabs } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { api, type ApiDatasetPreview } from '../lib/api';
@@ -40,7 +40,6 @@ export const DatasetDetail = () => {
   const canDownload = !!dataset && dataset.status === 'Available' && hasAccess;
   const isSynthetic = dataset?.origin === 'Synthetic';
   const sourceDataset = datasets.find((d) => d.id === dataset?.sourceRepositoryDatasetId);
-  const relatedReports = requests.filter((r) => r.datasetId === dataset?.id);
 
   useEffect(() => { void refresh().catch(() => undefined); }, [refresh]);
   useEffect(() => {
@@ -127,9 +126,8 @@ export const DatasetDetail = () => {
     { id: 'preview', label: 'Data Preview' },
     { id: 'versions', label: 'Versions' },
     { id: 'lineage', label: 'Lineage' },
-    { id: 'quality', label: 'Quality and Validation' },
+    { id: 'validation', label: 'Validation' },
     { id: 'synthetic', label: 'Synthetic Evaluations' },
-    { id: 'reports', label: 'Reports' },
   ];
 
   return (
@@ -321,13 +319,10 @@ export const DatasetDetail = () => {
         </Card>
       ) : null}
 
-      {tab === 'quality' ? (
+      {tab === 'validation' ? (
         <Card>
-          <CardHeader title="Quality and Validation" subtitle="Available validation and quality metadata" />
+          <CardHeader title="Validation" subtitle="Available validation metadata" />
           <div className="info-list">
-            <InfoRow label="Quality score">{dataset.qualityScore ?? '—'}</InfoRow>
-            <InfoRow label="Readiness score">{dataset.readinessScore ?? '—'}</InfoRow>
-            <InfoRow label="Representativeness score">{dataset.representativenessScore ?? '—'}</InfoRow>
             <InfoRow label="Missing rate">{dataset.missingRate != null ? `${dataset.missingRate}%` : '—'}</InfoRow>
             <InfoRow label="Duplicate rate">{dataset.duplicateRate != null ? `${dataset.duplicateRate}%` : '—'}</InfoRow>
           </div>
@@ -359,20 +354,6 @@ export const DatasetDetail = () => {
         )
       ) : null}
 
-      {tab === 'reports' ? (
-        <Card>
-          <CardHeader title="Reports" subtitle="Available reports and access context" />
-          {isSynthetic && dataset.sourceGeneratedDatasetId ? (
-            <div className="button-row">
-              <Link to={`/synthmed/generated/${dataset.sourceGeneratedDatasetId}`}><Button variant="secondary" icon={<FlaskConical size={16} />}>Generated dataset reports</Button></Link>
-              <Link to={`/synthmed/evaluation?dataset=${encodeURIComponent(dataset.sourceGeneratedDatasetId)}`}><Button variant="secondary" icon={<ShieldCheck size={16} />}>Evaluation page</Button></Link>
-            </div>
-          ) : (
-            <EmptyState title="No report shortcuts" description="No synthetic report endpoints are associated with this original dataset. Use ETL/quality/readiness workspaces for processing outputs." action={<Link to="/reports"><Button variant="secondary" icon={<FileText size={16} />}>Reports workspace</Button></Link>} />
-          )}
-          {relatedReports.length > 0 ? <Alert tone="info" title="Access requests">{relatedReports.length} access request(s) reference this dataset.</Alert> : null}
-        </Card>
-      ) : null}
     </>
   );
 };

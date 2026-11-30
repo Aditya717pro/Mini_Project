@@ -209,7 +209,6 @@ export const SynthMedGenerate = () => {
   const [formError, setFormError] = useState('');
   const [starting, setStarting] = useState(false);
   const [job, setJob] = useState<SynthMedGenerationJob | null>(null);
-  const [pollError, setPollError] = useState('');
   const [modalDismissed, setModalDismissed] = useState(false);
   const [peakProgress, setPeakProgress] = useState(0);
   const peakProgressRef = useRef(0);
@@ -377,11 +376,9 @@ export const SynthMedGenerate = () => {
             setPeakProgress(progress);
           }
           setJob(updated);
-          setPollError('');
+
         })
-        .catch(() => {
-          if (!cancelled) setPollError('Connection interrupted. Retrying against the same generation job.');
-        });
+        .catch(() => undefined);
     }, 2000);
     return () => {
       cancelled = true;
@@ -710,7 +707,7 @@ export const SynthMedGenerate = () => {
         ageToleranceYears: 0,
       });
       setJob(created);
-      setPollError('');
+
       setModalDismissed(false);
       peakProgressRef.current = 0;
       setPeakProgress(0);
@@ -1315,7 +1312,6 @@ export const SynthMedGenerate = () => {
                         ? `${job.modelName} · ${formatNumber(job.generatedRecordCount || job.requestedRecordCount)} records · job ${job.id}`
                         : 'The generation job is being created.'
                     }
-                    notice={pollError}
                     error={job?.status === 'Failed' ? job.error || 'The generation job failed.' : undefined}
                     onClose={() => {
                       sessionStorage.removeItem(GENERATION_JOB_STORAGE_KEY);
@@ -1347,7 +1343,7 @@ export const SynthMedGenerate = () => {
                             sessionStorage.removeItem(GENERATION_JOB_STORAGE_KEY);
                             setJob(null);
                             setModalDismissed(false);
-                            setPollError('');
+
                             void submit();
                           }}>
                             Retry generation
