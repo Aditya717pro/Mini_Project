@@ -1865,6 +1865,118 @@ a.table-title:hover { color: var(--primary); }
 /* -------------------------------- Settings -------------------------------- */
 
 .settings-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.settings-hero {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 22px;
+  padding: 34px 32px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background-color: var(--surface);
+  background-image: linear-gradient(90deg, var(--surface) 0%, var(--surface) 42%, transparent 78%), url('/medical-generation-hero.svg');
+  background-repeat: no-repeat;
+  background-position: center, right center;
+  background-size: cover, 460px auto;
+  box-shadow: var(--shadow-sm);
+}
+.settings-hero-copy { position: relative; z-index: 1; max-width: 560px; }
+.settings-hero-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 9px 16px 9px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(4px);
+}
+.settings-hero-user-text { display: flex; flex-direction: column; line-height: 1.25; }
+.settings-hero-user-text strong { font-size: 13px; }
+.settings-hero-user-text span { font-size: 11.5px; color: var(--text-3); }
+
+.settings-panel {
+  max-width: 860px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 18px 22px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+.settings-row:last-child { border-bottom: 0; }
+.settings-row:hover { background: var(--surface-2); }
+.settings-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--primary-light);
+  color: var(--primary);
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.settings-row-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.settings-row-text strong { font-size: 14.5px; letter-spacing: -0.01em; }
+.settings-row-text span { font-size: 12.5px; color: var(--text-3); }
+.settings-row-chevron {
+  color: var(--text-3);
+  flex-shrink: 0;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+.settings-row:hover .settings-row-chevron { color: var(--primary); transform: translateX(2px); }
+.settings-row-danger .settings-row-icon { background: var(--danger-bg); color: var(--danger-fg); }
+.settings-row-danger .settings-row-text strong { color: var(--danger-fg); }
+.settings-row-danger:hover { background: var(--danger-bg); }
+.settings-row-danger:hover .settings-row-chevron { color: var(--danger-fg); }
+
+.settings-section-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+  background-image: linear-gradient(90deg, var(--surface) 0%, var(--surface) 55%, transparent 100%), url('/medical-generation-hero.svg');
+  background-repeat: no-repeat;
+  background-position: center, right center;
+  background-size: cover, 300px auto;
+  box-shadow: var(--shadow-sm);
+}
+.settings-section-hero-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: var(--primary-light);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.settings-section-hero h1 { font-size: 22px; letter-spacing: -0.03em; margin: 2px 0 0; }
+.settings-section-hero p { color: var(--text-2); font-size: 12.5px; margin-top: 4px; }
+.settings-section-hero .hero-eyebrow { margin-bottom: 2px; }
+.settings-detail { display: flex; flex-direction: column; gap: 20px; max-width: 860px; }
 .role-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 14px; }
 .role-option {
   text-align: left;
@@ -3965,6 +4077,39 @@ a.table-title:hover { color: var(--primary); }
   --btn-border: #0f766e;
   background: linear-gradient(135deg, #0f766e, #0b2545);
   color: #ffffff;
+}
+:root[data-theme='light'] .settings-hero,
+:root[data-theme='light'] .settings-section-hero {
+  background-color: #0b2545;
+  background-image: linear-gradient(90deg, rgba(11, 37, 69, 0.98) 0%, rgba(11, 37, 69, 0.9) 42%, rgba(11, 37, 69, 0.22) 100%), url('/medical-generation-hero.svg');
+  background-repeat: no-repeat;
+  background-position: center, right center;
+  background-size: cover, 430px auto;
+  border-color: #0b2545;
+  box-shadow: 0 16px 36px rgba(11, 37, 69, 0.18);
+}
+:root[data-theme='light'] .settings-section-hero h1 { color: #ffffff; }
+:root[data-theme='light'] .settings-section-hero p { color: #d6e6f5; }
+:root[data-theme='light'] .settings-section-hero-icon { background: rgba(125, 211, 252, 0.16); color: #7dd3fc; }
+:root[data-theme='light'] .settings-hero-user { border-color: rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08); }
+:root[data-theme='light'] .settings-hero-user-text strong { color: #ffffff; }
+:root[data-theme='light'] .settings-hero-user-text span { color: #b8cfe4; }
+@media (max-width: 760px) {
+  .settings-hero {
+    padding: 24px 22px;
+    background-image: linear-gradient(90deg, var(--surface) 0%, var(--surface) 62%, transparent 100%), url('/medical-generation-hero.svg');
+    background-position: center, right bottom;
+    background-size: cover, 260px auto;
+  }
+  :root[data-theme='light'] .settings-hero,
+  :root[data-theme='light'] .settings-section-hero {
+    background-image: linear-gradient(90deg, rgba(11, 37, 69, 0.98) 0%, rgba(11, 37, 69, 0.88) 66%, rgba(11, 37, 69, 0.22) 100%), url('/medical-generation-hero.svg');
+    background-position: center, right bottom;
+    background-size: cover, 260px auto;
+  }
+  .settings-row { padding: 15px 16px; }
+  .settings-section-hero { padding: 18px 20px; }
+  .settings-section-hero h1 { font-size: 20px; }
 }
 @media (max-width: 760px) {
   .hero-section {
