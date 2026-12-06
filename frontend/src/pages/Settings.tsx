@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -9,9 +9,11 @@ import {
   KeyRound,
   Lock,
   LogOut,
+  RefreshCw,
   Server,
   ShieldCheck,
   UserCog,
+  UserPlus,
 } from 'lucide-react';
 import {
   Alert,
@@ -20,11 +22,14 @@ import {
   Card,
   CardHeader,
   Field,
+  LoadingState,
   SectionTitle,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
+import { api } from '../lib/api';
 import { roleDescriptions } from '../data/mockData';
-import { initials } from '../lib/format';
+import { formatDate, initials } from '../lib/format';
+import type { AccessRequest, PublicUserSummary, UserListPage } from '../types';
 
 type SectionMeta = {
   id: string;
@@ -177,44 +182,253 @@ const SecuritySection = () => {
   );
 };
 
+type NotificationEntry =
+  | { id: string; kind: 'request'; request: AccessRequest }
+  | { id: string; kind: 'follow'; person: PublicUserSummary };
+
+const requestTone = (status: AccessRequest['status']): 'success' | 'warning' | 'danger' | 'neutral' => {
+  if (status === 'Approved') return 'success';
+  if (status === 'Pending') return 'warning';
+  if (status === 'Rejected') return 'danger';
+  return 'neutral';
+};
+
 const NotificationsSection = () => {
-  const [notifications, setNotifications] = useState({
+  const { user, requests, notify } = useDemo();
+  const [preferences, setPreferences] = useState({
     accessRequests: true,
+    follows: true,
     pipelineFailures: true,
     weeklyDigest: false,
-    productUpdates: false,
   });
+  const [followers, setFollowers] = useState<UserListPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busyIds, setBusyIds] = useState<string[]>([]);
+  const [freshIds, setFreshIds] = useState<string[]>([]);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const storageKey = `meddatahub_notifications_seen_${user.publicUserId || 'current'}`;
 
-  const toggleNotification = (key: keyof typeof notifications) => {
-    setNotifications((prev) => ({ ...prev, [key]: !prev[key] }));
+  const readSeen = (): string[] => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === 'string') : [];
+    } catch {
+      return [];
+    }
   };
 
+  const rememberSeen = (ids: string[]) => {
+    try {
+      const stored = new Set(readSeen());
+      ids.forEach((id) => stored.add(id));
+      localStorage.setItem(storageKey, JSON.stringify(Array.from(stored)));
+    } catch {
+      // Ignore storage failures; the feed still renders.
+    }
+  };
+
+  useEffect(() => {
+    if (!user.publicUserId) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setError('');
+    api.getFollowers(user.publicUserId, 100)
+      .then((result) => {
+        if (!active) return;
+        setFollowers(result);
+        const ids = result.items.map((person) => `follow:${person.publicUserId}`);
+        if (ids.length === 0) return;
+        const seen = new Set(readSeen());
+        const unseen = ids.filter((id) => !seen.has(id));
+        unseen.slice(0, 3).forEach((id) => {
+          const person = result.items.find((entry) => `follow:${entry.publicUserId}` === id);
+          if (person) notify('info', 'New follower', `${person.fullName} started following you.`);
+        });
+        rememberSeen(ids);
+        if (unseen.length > 0) {
+          setFreshIds((current) => Array.from(new Set([...current, ...unseen])));
+        }
+      })
+      .catch((caught: unknown) => {
+        if (active) setError(caught instanceof Error ? caught.message : 'Notifications could not be loaded.');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [user.publicUserId, refreshKey, notify, storageKey]);
+
+  useEffect(() => {
+    if (!user.publicUserId) return;
+    const pendingIncoming = requests.filter((request) => request.direction === 'Incoming' && request.status === 'Pending');
+    if (pendingIncoming.length === 0) return;
+    const seen = new Set(readSeen());
+    const unseen = pendingIncoming
+      .map((request) => `request:${request.id}`)
+      .filter((id) => !seen.has(id));
+    if (unseen.length === 0) return;
+    unseen.slice(0, 3).forEach((id) => {
+      const request = pendingIncoming.find((entry) => `request:${entry.id}` === id);
+      if (request) notify('info', 'New access request', `${request.requester} requested access to ${request.datasetTitle}.`);
+    });
+    rememberSeen(pendingIncoming.map((request) => `request:${request.id}`));
+    setFreshIds((current) => Array.from(new Set([...current, ...unseen])));
+  }, [requests, user.publicUserId, notify, storageKey]);
+
+  const togglePreference = (key: keyof typeof preferences) => {
+    setPreferences((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const followBack = async (person: PublicUserSummary) => {
+    setBusyIds((current) => [...current, person.publicUserId]);
+    setError('');
+    try {
+      const result = await api.followUser(person.publicUserId);
+      setFollowers((page) => page ? {
+        ...page,
+        items: page.items.map((entry) => entry.publicUserId === person.publicUserId
+          ? { ...entry, isFollowing: result.isFollowing, followersCount: result.followersCount }
+          : entry),
+      } : page);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Follow request failed.');
+    } finally {
+      setBusyIds((current) => current.filter((id) => id !== person.publicUserId));
+    }
+  };
+
+  const incoming = requests
+    .filter((request) => request.direction === 'Incoming')
+    .slice()
+    .sort((a, b) => (b.requestedAt || '').localeCompare(a.requestedAt || ''));
+  const entries: NotificationEntry[] = [
+    ...incoming.map((request) => ({ id: `request:${request.id}`, kind: 'request' as const, request })),
+    ...(followers?.items ?? []).map((person) => ({
+      id: `follow:${person.publicUserId}`,
+      kind: 'follow' as const,
+      person,
+    })),
+  ];
+
   return (
-    <Card>
-      <CardHeader title="Notifications" subtitle="Stored in this browser only" action={<Bell size={18} className="muted-icon" />} />
-      <div className="toggle-list">
-        {([
-          ['accessRequests', 'Access request decisions', 'Notify me when an access request is approved or rejected.'],
-          ['pipelineFailures', 'ETL failures', 'Alert me when an extract, transform or load stage fails.'],
-          ['weeklyDigest', 'Weekly repository digest', 'Summary of new datasets and governance activity.'],
-          ['productUpdates', 'Platform updates', 'Occasional product and documentation updates.'],
-        ] as const).map(([key, title, description]) => (
-          <label key={key} className="toggle-row">
-            <div>
-              <strong>{title}</strong>
-              <span>{description}</span>
-            </div>
-            <input
-              type="checkbox"
-              className="toggle-input"
-              checked={notifications[key]}
-              onChange={() => toggleNotification(key)}
-            />
-          </label>
-        ))}
-      </div>
-      <p className="field-hint">Notification delivery is not implemented. Preferences reset on page reload.</p>
-    </Card>
+    <>
+      <Card>
+        <CardHeader
+          title="Notifications"
+          subtitle="Follows and repository access requests"
+          action={
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<RefreshCw size={14} />}
+              onClick={() => setRefreshKey((key) => key + 1)}
+            >
+              Refresh
+            </Button>
+          }
+        />
+        {error ? <div className="people-error">{error}</div> : null}
+        {loading && !followers ? <LoadingState label="Loading notifications…" /> : null}
+        {!loading && entries.length === 0 ? (
+          <p className="field-hint">
+            No notifications yet. When someone follows you or requests access to a dataset, it will appear here.
+          </p>
+        ) : null}
+        {entries.length > 0 ? (
+          <div className="people-list">
+            {entries.map((entry) => {
+              const isNew = freshIds.includes(entry.id);
+              if (entry.kind === 'request') {
+                return (
+                  <div key={entry.id} className="people-row">
+                    <span className="people-avatar notification-avatar" aria-hidden="true">
+                      <KeyRound size={18} />
+                    </span>
+                    <div className="people-info">
+                      <span className="people-name">{entry.request.requester} requested access</span>
+                      <span className="people-id">
+                        {entry.request.datasetTitle} · {formatDate(entry.request.requestedAt)}
+                      </span>
+                      <p className="people-bio">{entry.request.purpose}</p>
+                    </div>
+                    <div className="people-actions">
+                      {isNew ? <Badge tone="info">New</Badge> : null}
+                      <Badge tone={requestTone(entry.request.status)}>{entry.request.status}</Badge>
+                      <Link to="/access-requests">
+                        <Button size="sm" variant="secondary">Review</Button>
+                      </Link>
+                    </div>
+                  </div>
+                );
+              }
+              const busy = busyIds.includes(entry.person.publicUserId);
+              return (
+                <div key={entry.id} className="people-row">
+                  <Link
+                    to={`/users/${entry.person.publicUserId}`}
+                    className="people-avatar"
+                    aria-label={`Open ${entry.person.fullName}'s profile`}
+                  >
+                    {initials(entry.person.fullName)}
+                  </Link>
+                  <div className="people-info">
+                    <Link to={`/users/${entry.person.publicUserId}`} className="people-name">
+                      {entry.person.fullName}
+                    </Link>
+                    <span className="people-id">{entry.person.publicUserId} started following you</span>
+                    {entry.person.bio ? <p className="people-bio">{entry.person.bio}</p> : null}
+                  </div>
+                  <div className="people-actions">
+                    {isNew ? <Badge tone="info">New</Badge> : null}
+                    {entry.person.isFollowing ? (
+                      <Badge tone="success">Following</Badge>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        icon={<UserPlus size={14} />}
+                        onClick={() => { void followBack(entry.person); }}
+                      >
+                        Follow back
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </Card>
+
+      <Card>
+        <CardHeader title="Notification preferences" subtitle="Stored in this browser only" />
+        <div className="toggle-list">
+          {([
+            ['accessRequests', 'Access request updates', 'Alert me when a dataset access request is created or decided.'],
+            ['follows', 'New followers', 'Notify me when someone starts following my profile.'],
+            ['pipelineFailures', 'ETL failures', 'Alert me when an extract, transform or load stage fails.'],
+            ['weeklyDigest', 'Weekly repository digest', 'Summary of new datasets and governance activity.'],
+          ] as const).map(([key, title, description]) => (
+            <label key={key} className="toggle-row">
+              <div>
+                <strong>{title}</strong>
+                <span>{description}</span>
+              </div>
+              <input
+                type="checkbox"
+                className="toggle-input"
+                checked={preferences[key]}
+                onChange={() => togglePreference(key)}
+              />
+            </label>
+          ))}
+        </div>
+        <p className="field-hint">Alerts are shown in-app. Preferences reset when this browser storage is cleared.</p>
+      </Card>
+    </>
   );
 };
 

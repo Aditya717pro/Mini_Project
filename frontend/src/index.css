@@ -3217,6 +3217,22 @@ a.table-title:hover { color: var(--primary); }
   color: var(--text);
 }
 
+.gh-follow-stat-btn {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.gh-follow-stat-btn:hover,
+.gh-follow-stat-btn:focus-visible {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
 .gh-dot-sep {
   color: var(--text-3);
 }

@@ -197,6 +197,45 @@ def test_follow_back_uses_directed_database_rows_and_updates_both_lists(
     assert stored == {(user_a.id, user_b.id), (user_b.id, user_a.id)}
 
 
+def test_owner_can_remove_a_follower(client: TestClient, db_session: Session) -> None:
+    follower = create_user(db_session, "follower-remove@example.org", UserRole.CONTRIBUTOR)
+    owner = create_user(db_session, "owner-remove@example.org", UserRole.RESEARCHER)
+    follower_headers = login(client, follower.email)
+    owner_headers = login(client, owner.email)
+
+    followed = client.post(f"/api/v1/users/{owner.public_user_id}/follow", headers=follower_headers)
+    assert followed.status_code == 200, followed.text
+    assert followed.json()["followersCount"] == 1
+
+    removed = client.delete(
+        f"/api/v1/users/followers/{follower.public_user_id}", headers=owner_headers
+    )
+    assert removed.status_code == 200, removed.text
+    assert removed.json() == {
+        "publicUserId": owner.public_user_id,
+        "isFollowing": False,
+        "followersCount": 0,
+    }
+
+    assert client.get(
+        f"/api/v1/users/{owner.public_user_id}/followers", headers=owner_headers
+    ).json()["items"] == []
+    assert client.get(
+        f"/api/v1/users/{follower.public_user_id}/following", headers=follower_headers
+    ).json()["items"] == []
+
+    repeated = client.delete(
+        f"/api/v1/users/followers/{follower.public_user_id}", headers=owner_headers
+    )
+    assert repeated.status_code == 200
+    assert repeated.json()["followersCount"] == 0
+
+    self_remove = client.delete(
+        f"/api/v1/users/followers/{owner.public_user_id}", headers=owner_headers
+    )
+    assert self_remove.status_code == 400
+
+
 def test_public_datasets_require_explicit_visibility_and_processed_artifacts(
     client: TestClient, db_session: Session, tmp_path: Path
 ) -> None:

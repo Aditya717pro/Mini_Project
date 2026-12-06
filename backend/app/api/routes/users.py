@@ -72,6 +72,27 @@ def unfollow_user(
     return result
 
 
+@router.delete("/followers/{public_user_id}", response_model=FollowStatus)
+def remove_follower(
+    public_user_id: str,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    viewer: CurrentUser,
+) -> FollowStatus:
+    follower = user_service.get_user_by_public_id(db, public_user_id)
+    result = user_service.remove_follower(db, viewer, follower)
+    log_audit(
+        db,
+        action="user.follower_removed",
+        resource_type="user",
+        resource_id=follower.id,
+        actor_id=viewer.id,
+        request=request,
+    )
+    db.commit()
+    return result
+
+
 @router.get("/{public_user_id}/followers", response_model=UserListPage)
 def list_followers(
     public_user_id: str,

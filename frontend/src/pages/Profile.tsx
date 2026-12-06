@@ -19,14 +19,16 @@ import {
   Plus,
   Trash2,
   UploadCloud,
+  UserMinus,
+  UserPlus,
   Users,
   Workflow,
 } from 'lucide-react';
 import { useDemo } from '../store/DemoStore';
-import { Badge, Button, Modal } from '../components/ui';
+import { Badge, Button, LoadingState, Modal } from '../components/ui';
 import { api } from '../lib/api';
-import { formatNumber } from '../lib/format';
-import type { PublicUserProfile } from '../types';
+import { formatNumber, initials } from '../lib/format';
+import type { PublicUserProfile, PublicUserSummary, UserListPage } from '../types';
 
 // Standard "head and half torso" profile avatar
 const StandardUserAvatar = () => (
@@ -80,6 +82,11 @@ export const Profile = () => {
   const [bio, setBio] = useState(() => user.bio || localStorage.getItem('app_profile_bio') || '');
   const [publicProfile, setPublicProfile] = useState<PublicUserProfile | null>(null);
   const [copied, setCopied] = useState(false);
+  const [relationTab, setRelationTab] = useState<'followers' | 'following' | null>(null);
+  const [relationPage, setRelationPage] = useState<UserListPage | null>(null);
+  const [relationLoading, setRelationLoading] = useState(false);
+  const [relationError, setRelationError] = useState('');
+  const [relationBusyIds, setRelationBusyIds] = useState<string[]>([]);
   const [location, setLocation] = useState(() => localStorage.getItem('app_profile_location') || '');
   const [organisation, setOrganisation] = useState(user.organisation || '');
   const [title, setTitle] = useState(user.title || 'student');
@@ -139,6 +146,23 @@ export const Profile = () => {
       .catch(() => { if (active) setPublicProfile(null); });
     return () => { active = false; };
   }, [user.publicUserId]);
+
+  useEffect(() => {
+    if (!relationTab || !user.publicUserId) return;
+    let active = true;
+    setRelationLoading(true);
+    setRelationError('');
+    const load = relationTab === 'followers'
+      ? api.getFollowers(user.publicUserId, 100)
+      : api.getFollowing(user.publicUserId, 100);
+    load
+      .then((result) => { if (active) setRelationPage(result); })
+      .catch((caught: unknown) => {
+        if (active) setRelationError(caught instanceof Error ? caught.message : 'This list could not be loaded.');
+      })
+      .finally(() => { if (active) setRelationLoading(false); });
+    return () => { active = false; };
+  }, [relationTab, user.publicUserId]);
 
   useEffect(() => {
     if (!avatarMenuOpen) return;
@@ -402,6 +426,74 @@ export const Profile = () => {
     setAvatarMenuOpen(false);
   };
 
+  const openRelations = (tab: 'followers' | 'following') => {
+    setRelationPage(null);
+    setRelationError('');
+    setRelationTab(tab);
+  };
+
+  const closeRelations = () => {
+    setRelationTab(null);
+    setRelationPage(null);
+    setRelationError('');
+    setRelationBusyIds([]);
+  };
+
+  const toggleRelationFollow = async (item: PublicUserSummary) => {
+    setRelationBusyIds((current) => [...current, item.publicUserId]);
+    setRelationError('');
+    try {
+      const result = item.isFollowing
+        ? await api.unfollowUser(item.publicUserId)
+        : await api.followUser(item.publicUserId);
+      const delta = result.isFollowing === item.isFollowing ? 0 : (result.isFollowing ? 1 : -1);
+      if (delta !== 0) {
+        setPublicProfile((current) => current ? {
+          ...current,
+          followingCount: Math.max(0, current.followingCount + delta),
+        } : current);
+      }
+      setRelationPage((page) => {
+        if (!page) return page;
+        if (relationTab === 'following' && !result.isFollowing) {
+          return {
+            ...page,
+            items: page.items.filter((entry) => entry.publicUserId !== item.publicUserId),
+            total: Math.max(0, page.total - 1),
+          };
+        }
+        return {
+          ...page,
+          items: page.items.map((entry) => entry.publicUserId === item.publicUserId
+            ? { ...entry, isFollowing: result.isFollowing, followersCount: result.followersCount }
+            : entry),
+        };
+      });
+    } catch (caught) {
+      setRelationError(caught instanceof Error ? caught.message : 'Follow request failed.');
+    } finally {
+      setRelationBusyIds((current) => current.filter((id) => id !== item.publicUserId));
+    }
+  };
+
+  const removeFollower = async (item: PublicUserSummary) => {
+    setRelationBusyIds((current) => [...current, item.publicUserId]);
+    setRelationError('');
+    try {
+      const result = await api.removeFollower(item.publicUserId);
+      setRelationPage((page) => page ? {
+        ...page,
+        items: page.items.filter((entry) => entry.publicUserId !== item.publicUserId),
+        total: Math.max(0, page.total - 1),
+      } : page);
+      setPublicProfile((current) => current ? { ...current, followersCount: result.followersCount } : current);
+    } catch (caught) {
+      setRelationError(caught instanceof Error ? caught.message : 'Follower could not be removed.');
+    } finally {
+      setRelationBusyIds((current) => current.filter((id) => id !== item.publicUserId));
+    }
+  };
+
   const copyPublicId = async () => {
     try {
       if (navigator.clipboard?.writeText) {
@@ -542,9 +634,21 @@ export const Profile = () => {
           {/* Follower Stats */}
           <div className="gh-followers-line">
             <Users size={16} className="gh-meta-icon" />
-            <span className="gh-follow-stat"><strong>{publicProfile?.followersCount ?? 0}</strong> followers</span>
+            <button
+              type="button"
+              className="gh-follow-stat gh-follow-stat-btn"
+              onClick={() => openRelations('followers')}
+            >
+              <strong>{publicProfile?.followersCount ?? 0}</strong> followers
+            </button>
             <span className="gh-dot-sep">·</span>
-            <span className="gh-follow-stat"><strong>{publicProfile?.followingCount ?? 0}</strong> following</span>
+            <button
+              type="button"
+              className="gh-follow-stat gh-follow-stat-btn"
+              onClick={() => openRelations('following')}
+            >
+              <strong>{publicProfile?.followingCount ?? 0}</strong> following
+            </button>
           </div>
 
           {/* User Meta Information (signup details only) */}
@@ -930,6 +1034,92 @@ export const Profile = () => {
         </div>
         <p className="gh-crop-hint">Drag anywhere on the picture to move the circle.</p>
         {pictureError ? <p className="gh-crop-error">{pictureError}</p> : null}
+      </Modal>
+
+      <Modal
+        open={relationTab !== null}
+        title={relationTab === 'following' ? 'Following' : 'Followers'}
+        subtitle={relationTab === 'following' ? 'People you follow' : 'People following you'}
+        onClose={closeRelations}
+        wide
+        footer={
+          <Button variant="secondary" onClick={closeRelations}>
+            Close
+          </Button>
+        }
+      >
+        {relationLoading ? <LoadingState label="Loading people…" /> : null}
+        {relationError ? <div className="people-error">{relationError}</div> : null}
+        {!relationLoading && relationPage && relationPage.items.length === 0 ? (
+          <p className="field-hint">
+            {relationTab === 'following' ? 'You are not following anyone yet.' : 'No one is following you yet.'}
+          </p>
+        ) : null}
+        {relationPage && relationPage.items.length > 0 ? (
+          <div className="people-list">
+            {relationPage.items.map((item) => {
+              const busy = relationBusyIds.includes(item.publicUserId);
+              return (
+                <div key={item.publicUserId} className="people-row">
+                  <Link to={`/users/${item.publicUserId}`} className="people-avatar" aria-label={`Open ${item.fullName}'s profile`}>
+                    {initials(item.fullName)}
+                  </Link>
+                  <div className="people-info">
+                    <Link to={`/users/${item.publicUserId}`} className="people-name">{item.fullName}</Link>
+                    <span className="people-id">{item.publicUserId}</span>
+                    {item.bio ? <p className="people-bio">{item.bio}</p> : null}
+                  </div>
+                  <div className="people-actions">
+                    {relationTab === 'followers' ? (
+                      <>
+                        {item.isFollowing ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={busy}
+                            icon={<Check size={14} />}
+                            onClick={() => { void toggleRelationFollow(item); }}
+                          >
+                            Following
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={busy}
+                            icon={<UserPlus size={14} />}
+                            onClick={() => { void toggleRelationFollow(item); }}
+                          >
+                            Follow back
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          icon={<UserMinus size={14} />}
+                          onClick={() => { void removeFollower(item); }}
+                        >
+                          Remove
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy}
+                        icon={<UserMinus size={14} />}
+                        onClick={() => { void toggleRelationFollow(item); }}
+                      >
+                        Unfollow
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

@@ -220,6 +220,23 @@ def unfollow_user(db: Session, viewer: User, target: User) -> FollowStatus:
     return follow_status(db, viewer, target)
 
 
+def remove_follower(db: Session, viewer: User, follower: User) -> FollowStatus:
+    if viewer.id == follower.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot remove yourself as a follower"
+        )
+    existing = db.scalar(
+        select(UserFollow).where(
+            UserFollow.follower_user_id == follower.id,
+            UserFollow.followed_user_id == viewer.id,
+        )
+    )
+    if existing is not None:
+        db.delete(existing)
+        db.flush()
+    return follow_status(db, viewer, viewer)
+
+
 def public_datasets(
     db: Session, target: User, limit: int, offset: int
 ) -> tuple[list[PublicProfileDataset], int]:

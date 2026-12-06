@@ -383,6 +383,9 @@ export const api = {
   unfollowUser: async (publicUserId: string): Promise<FollowStatus> =>
     request<FollowStatus>(`/users/${encodeURIComponent(publicUserId)}/follow`, { method: 'DELETE' }),
 
+  removeFollower: async (publicUserId: string): Promise<FollowStatus> =>
+    request<FollowStatus>(`/users/followers/${encodeURIComponent(publicUserId)}`, { method: 'DELETE' }),
+
   getFollowers: async (publicUserId: string, limit = 50, offset = 0): Promise<UserListPage> => {
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     return request<UserListPage>(`/users/${encodeURIComponent(publicUserId)}/followers?${params.toString()}`);
