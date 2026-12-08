@@ -155,10 +155,18 @@ export const EtlProcessing = () => {
   );
 
   const medicalFilter = selected?.medicalFilter ?? selected?.profile?.medicalFilter;
+  const summary = selected?.transformationSummary ?? {};
+  const preservation =
+    selected?.preservation ??
+    selected?.profile?.preservation ??
+    selected?.etlQualityReport?.preservation;
+  const etlOptions = selected?.etlOptions ?? selected?.profile?.etlOptions ?? selected?.etlQualityReport?.options;
+  const quality = selected?.etlQualityReport ?? summary.etlQualityReport;
+  const retainedColumns = quality?.retainedColumns ?? medicalFilter?.retainedColumns ?? [];
+  const retainedCount = retainedColumns.length || medicalFilter?.columnsRetained;
 
   const profile = selected?.profile;
   const profileIssues = profile?.issues ?? [];
-  const summary = selected?.transformationSummary ?? {};
   const rowIssues = summary.rowIssues ?? [];
   const errors = Object.entries(summary.errors ?? {});
   const warnings = Object.entries(summary.warnings ?? {});
@@ -177,7 +185,7 @@ export const EtlProcessing = () => {
       <PageHeader
         eyebrow="Pipeline"
         title="ETL processing"
-        description="Profile uploads, apply automatic medical-only column filtering and mappings, then run an atomic load that preserves original files and values."
+        description="Profile uploads, preserve all source columns and rows by default, apply approved mappings, then run an atomic load that keeps original files and values. Medical-only filtering and duplicate removal are opt-in."
         actions={
           <>
             <Button
@@ -288,7 +296,8 @@ export const EtlProcessing = () => {
                 <div className="job-facts">
                   <div><span>Rows before</span><strong>{count(selected.rowsIn)}</strong></div>
                   <div><span>Rows after</span><strong>{count(selected.rowsOut)}</strong></div>
-                  <div><span>Duplicates removed</span><strong>{count(summary.duplicatesRemoved ?? summary.duplicates)}</strong></div>
+                  <div><span>Duplicates detected</span><strong>{count(quality?.duplicatesDetected ?? summary.duplicates)}</strong></div>
+                  <div><span>Duplicates removed</span><strong>{count(quality?.duplicatesRemoved ?? summary.duplicatesRemoved ?? 0)}</strong></div>
                   <div>
                     <span>Dataset</span>
                     <Link to={`/datasets/${selected.datasetId}`} className="inline-link">{selected.datasetId}</Link>
@@ -305,7 +314,7 @@ export const EtlProcessing = () => {
                 ) : null}
                 {selected.status === 'Approved' ? (
                   <Alert tone="success" title="Mappings approved automatically">
-                    Medical-only mappings were approved during profiling by {selected.approvedBy || 'the pipeline'} at{' '}
+                    Column mappings were approved during profiling by {selected.approvedBy || 'the pipeline'} at{' '}
                     {formatDateTime(selected.approvedAt || selected.startedAt)}. No reviewer action is required.
                   </Alert>
                 ) : null}
@@ -415,18 +424,34 @@ export const EtlProcessing = () => {
 
               <Card>
                 <CardHeader
-                  title="Automatic medical-only mapping"
-                  subtitle="Medical columns and mappings were approved during profiling; no reviewer action is required."
+                  title="Column mapping & preservation"
+                  subtitle={
+                    preservation?.medicalOnly
+                      ? 'Medical-only column selection was explicitly enabled for this job.'
+                      : 'All source columns are preserved unless filtering or drops are explicitly requested.'
+                  }
                   action={<Badge tone="neutral">{selected.mappings.length} mappings</Badge>}
                 />
                 <div className="profile-summary">
                   <div>
-                    <span>Medical columns retained</span>
-                    <strong>{count(medicalFilter?.columnsRetained)}</strong>
+                    <span>Source columns</span>
+                    <strong>{count(quality?.columnsBefore ?? profile?.column_count)}</strong>
+                  </div>
+                  <div>
+                    <span>Columns retained</span>
+                    <strong>{count(retainedCount)}</strong>
                   </div>
                   <div>
                     <span>Columns excluded</span>
-                    <strong>{count(medicalFilter?.columnsExcluded)}</strong>
+                    <strong>{count(preservation?.columnsDropped ?? medicalFilter?.columnsExcluded ?? 0)}</strong>
+                  </div>
+                  <div>
+                    <span>Duplicates detected</span>
+                    <strong>{count(quality?.duplicatesDetected ?? summary.duplicates)}</strong>
+                  </div>
+                  <div>
+                    <span>Duplicates removed</span>
+                    <strong>{count(quality?.duplicatesRemoved ?? summary.duplicatesRemoved ?? 0)}</strong>
                   </div>
                   <div>
                     <span>Mappings applied</span>
@@ -434,7 +459,11 @@ export const EtlProcessing = () => {
                   </div>
                 </div>
                 <p className="field-hint">
-                  Non-medical and identifying columns are excluded before transformation. Original files remain unchanged.
+                  {retainedColumns.length ? `Retained: ${retainedColumns.join(', ')}. ` : ''}
+                  {etlOptions?.medicalOnly
+                    ? 'Medical-only filtering was requested. '
+                    : 'All original columns are preserved by default. '}
+                  Duplicate rows are reported, not removed, unless removal is explicitly requested. Original files remain unchanged.
                 </p>
               </Card>
 
@@ -442,38 +471,102 @@ export const EtlProcessing = () => {
               <Card>
                 <CardHeader
                   title="ETL quality report"
-                  subtitle="Backend-derived counts, deduplication, medical-only output, and post-load verification"
+                  subtitle="Backend-derived preservation, deduplication, column selection, and post-load verification"
                 />
                 <div className="job-facts">
-                  <div><span>Rows before</span><strong>{count(selected.etlQualityReport?.rowsBefore ?? selected.rowsIn)}</strong></div>
-                  <div><span>Rows after</span><strong>{count(selected.etlQualityReport?.rowsAfter ?? selected.rowsOut)}</strong></div>
-                  <div><span>Columns before</span><strong>{count(selected.etlQualityReport?.columnsBefore)}</strong></div>
-                  <div><span>Columns after</span><strong>{count(selected.etlQualityReport?.columnsAfter)}</strong></div>
-                  <div><span>Duplicates removed</span><strong>{count(selected.etlQualityReport?.duplicatesRemoved ?? summary.duplicatesRemoved ?? summary.duplicates)}</strong></div>
-                  <div><span>Verification</span><strong>{selected.etlQualityReport?.verificationPassed ? 'Passed' : selected.status === 'Completed' ? 'Unknown' : 'Pending'}</strong></div>
+                  <div><span>Rows before</span><strong>{count(quality?.rowsBefore ?? selected.rowsIn)}</strong></div>
+                  <div><span>Rows after</span><strong>{count(quality?.rowsAfter ?? selected.rowsOut)}</strong></div>
+                  <div><span>Rows preserved</span><strong>{quality?.rowsPreserved == null ? '—' : quality.rowsPreserved ? 'Yes' : 'No'}</strong></div>
+                  <div><span>Columns before</span><strong>{count(quality?.columnsBefore)}</strong></div>
+                  <div><span>Columns after</span><strong>{count(quality?.columnsAfter)}</strong></div>
+                  <div><span>Columns preserved</span><strong>{quality?.columnsPreserved == null ? '—' : quality.columnsPreserved ? 'Yes' : 'No'}</strong></div>
+                  <div><span>Duplicates detected</span><strong>{count(quality?.duplicatesDetected ?? summary.duplicates)}</strong></div>
+                  <div><span>Duplicates removed</span><strong>{count(quality?.duplicatesRemoved ?? summary.duplicatesRemoved ?? 0)}</strong></div>
+                  <div><span>Verification</span><strong>{quality?.verificationPassed ? 'Passed' : selected.status === 'Completed' ? 'Unknown' : 'Pending'}</strong></div>
                 </div>
+                {quality?.unexpectedDropDetected ? <Alert tone="warning" title="Unexpected data loss detected">Columns or rows changed even though no column filtering or duplicate removal was enabled.</Alert> : null}
+                {quality?.dataQuality ? (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead><tr><th>Metric</th><th className="num">Numerator</th><th className="num">Denominator</th><th className="num">%</th><th>Rule</th></tr></thead>
+                      <tbody>
+                        {(['completeness','uniqueness','validity','consistency'] as const).map((key) => {
+                          const m = (quality.dataQuality as any)[key];
+                          if (!m) return null;
+                          return <tr key={key}><td>{m.label || key}</td><td className="num">{m.numerator}</td><td className="num">{m.denominator}</td><td className="num">{m.percentage}%</td><td>{m.rule}</td></tr>;
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
+                {quality?.missingBeforeByColumn && quality?.missingAfterByColumn ? (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead><tr><th>Column</th><th className="num">Missing before</th><th className="num">Missing % before</th><th className="num">Missing after</th><th className="num">Missing % after</th></tr></thead>
+                      <tbody>
+                        {Object.keys(quality.missingAfterByColumn as any).slice(0, 30).map((col) => {
+                          const b: any = (quality.missingBeforeByColumn as any)[col] || {};
+                          const a: any = (quality.missingAfterByColumn as any)[col] || {};
+                          return <tr key={`miss-${col}`}><td><code className="code">{col}</code></td><td className="num">{b.missing ?? '—'}</td><td className="num">{b.missingPct ?? '—'}</td><td className="num">{a.missing ?? '—'}</td><td className="num">{a.missingPct ?? '—'}</td></tr>;
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
                 <div className="profile-summary">
-                  <p><strong>Medical columns retained:</strong> {(selected.etlQualityReport?.medicalColumnsRetained ?? []).join(', ') || '—'}</p>
-                  <p><strong>Dedup compared:</strong> {(selected.etlQualityReport?.columnsComparedForDuplicates ?? []).join(', ') || '—'}</p>
-                  <p><strong>Steps:</strong> {(selected.etlQualityReport?.processingSteps ?? []).join(' → ') || '—'}</p>
-                  <p><strong>Timestamp:</strong> {selected.etlQualityReport?.timestamp ?? '—'}</p>
-                  <p><strong>Source:</strong> {displayValue(selected.etlQualityReport?.source?.originalFilename ?? selected.etlQualityReport?.source ?? '—')}</p>
-                  <p><strong>Lineage:</strong> {(selected.etlQualityReport?.lineage ?? []).map((step) => displayValue(step.stage)).join(' → ') || '—'}</p>
+                  <p><strong>Retained columns:</strong> {retainedColumns.join(', ') || '—'}</p>
+                  <p><strong>Dedup compared:</strong> {(quality?.columnsComparedForDuplicates ?? []).join(', ') || '—'}</p>
+                  <p><strong>Medical-only:</strong> {etlOptions?.medicalOnly ? 'Yes' : 'No'} · <strong>Duplicate removal:</strong> {etlOptions?.removeDuplicates ? 'Yes' : 'No'}</p>
+                  <p><strong>Steps:</strong> {(quality?.processingSteps ?? []).join(' → ') || '—'}</p>
+                  <p><strong>Timestamp:</strong> {quality?.timestamp ?? '—'}</p>
+                  <p><strong>Source:</strong> {displayValue(quality?.source?.originalFilename ?? quality?.source ?? '—')}</p>
+                  <p><strong>Lineage:</strong> {(quality?.lineage ?? []).map((step) => displayValue(step.stage)).join(' → ') || '—'}</p>
                 </div>
                 <div className="table-wrap">
                   <table className="table">
                     <thead><tr><th>Deduplication policy</th><th>Detail</th></tr></thead>
                     <tbody>
-                      {detailRows(selected.etlQualityReport?.deduplication).length ? (
-                        detailRows(selected.etlQualityReport?.deduplication).map(([key, value]) => (
+                      {detailRows(quality?.deduplication).length ? (
+                        detailRows(quality?.deduplication).map(([key, value]) => (
                           <tr key={`dedup-${key}`}><td>{key}</td><td>{value}</td></tr>
                         ))
                       ) : (
-                        <tr><td>Exact match policy</td><td>Compared across every retained medical column; first occurrence kept.</td></tr>
+                        <tr>
+                          <td>Exact match policy</td>
+                          <td>
+                            {quality?.deduplicationEnabled
+                              ? 'Compared across every retained column; duplicates removed as explicitly requested.'
+                              : 'Duplicates are reported across every retained column; no rows are removed unless removal is explicitly enabled.'}
+                          </td>
+                        </tr>
                       )}
                     </tbody>
                   </table>
                 </div>
+                {detailRows(quality?.preservation).length ? (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead><tr><th>Preservation</th><th>Result</th></tr></thead>
+                      <tbody>
+                        {detailRows(quality?.preservation).map(([key, value]) => (
+                          <tr key={`preservation-${key}`}><td>{key}</td><td>{value}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
+                {detailRows(quality?.options).length ? (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead><tr><th>ETL option</th><th>Value</th></tr></thead>
+                      <tbody>
+                        {detailRows(quality?.options).map(([key, value]) => (
+                          <tr key={`option-${key}`}><td>{key}</td><td>{value}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
                 {detailRows(selected.etlQualityReport?.verification).length ? (
                   <div className="table-wrap">
                     <table className="table">
@@ -618,9 +711,9 @@ export const EtlProcessing = () => {
                 <div className="callout-icon"><FileText size={18} /></div>
                 <p>
                   Raw files are immutable. Processed outputs are staged atomically after automatic mappings, with
-                  validation, exact-row deduplication and rollback. Invalid values are flagged, not corrected; missing
-                  values are never imputed; ambiguous dates are never guessed. Exact duplicate removal compares every
-                  retained medical column and does not identify patients.
+                  validation, preservation reporting and rollback. Invalid values are flagged, not corrected; missing
+                  values are never imputed; ambiguous dates are never guessed. All original columns and rows are kept by
+                  default; medical-only filtering and duplicate removal are opt-in and never identify patients.
                 </p>
               </Card>
             </>

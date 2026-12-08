@@ -8,8 +8,15 @@ from typing import Any
 import pandas as pd
 
 from app.etl.duplicate_service import verify_no_exact_duplicates
-from app.etl.extract import ExtractionProfile, ExtractResult, build_profile, extract_dataset
+from app.etl.extract import (
+    MISSING_TOKENS,
+    ExtractionProfile,
+    ExtractResult,
+    build_profile,
+    extract_dataset,
+)
 from app.etl.load import publish_processed_output
+from app.etl.options import EtlOptions, preservation_summary
 from app.etl.transform import TransformResult, transform_dataset
 from app.models.enums import FileFormat
 from app.services.medical_column_service import filter_medical_columns
@@ -64,39 +71,75 @@ def run_pipeline(
     dataset_id: str,
     version_id: str,
     source_checksum: str = "",
+    options: EtlOptions | None = None,
 ) -> PipelineResult:
-    raw_profile = extract_dataset(raw_path, file_format)
+    options = options or EtlOptions()
+    raw_profile = extract_dataset(
+        raw_path, file_format, drop_empty_columns=options.drop_empty_columns
+    )
     extracted = raw_profile
     raw_rows = extracted.profile.row_count
     raw_columns = extracted.profile.column_count
     raw_column_names = [str(column) for column in extracted.dataframe.columns]
-    medical = filter_medical_columns(extracted.dataframe)
-    if len(medical.output_columns) == 0:
-        raise ValueError("No medical columns were detected after automatic privacy filtering")
-    extracted.dataframe = medical.frame
+    retained_columns = [str(column) for column in extracted.dataframe.columns]
+
+    medical: Any = None
+    excluded_columns: list[dict[str, Any]] = []
+    if options.medical_only:
+        medical = filter_medical_columns(extracted.dataframe)
+        if len(medical.output_columns) == 0:
+            raise ValueError("No medical columns were detected after automatic privacy filtering")
+        processed_frame = medical.frame
+        retained_columns = [str(column) for column in medical.frame.columns]
+        column_selection = medical.summary
+        excluded_columns = [
+            {
+                "sourceColumn": decision.source,
+                "reason": decision.reason,
+                "classification": decision.category,
+            }
+            for decision in medical.decisions
+            if not decision.approved
+        ]
+        effective_mapping = _effective_mapping(
+            approved_mapping, medical.mapping, retained_columns
+        )
+    else:
+        processed_frame = extracted.dataframe
+        column_selection = preservation_summary(processed_frame, options)
+        effective_mapping = {
+            str(source): str(target) if target is not None else None
+            for source, target in approved_mapping.items()
+            if str(source) in set(retained_columns)
+        }
+
     medical_profile = build_profile(
-        medical.frame,
+        processed_frame,
         extracted.profile.sheet_name,
         duplicate_columns=extracted.profile.duplicate_columns,
         source_filename=extracted.profile.source_filename,
         source_format=extracted.profile.source_format,
         sheets=extracted.profile.sheets,
     )
+    extracted.dataframe = processed_frame
     extracted.profile = medical_profile
-    effective_mapping = _effective_mapping(
-        approved_mapping,
-        medical.mapping,
-        [str(column) for column in medical.frame.columns],
-    )
-    transformed = transform_dataset(
-        medical.frame,
-        effective_mapping,
-        mapping_notes={
+
+    mapping_notes = (
+        {
             decision.source: decision.reason
             for decision in medical.decisions
             if not decision.approved or not decision.common_target
-        },
-        medical_filter=medical.summary,
+        }
+        if medical is not None
+        else {}
+    )
+    transformed = transform_dataset(
+        processed_frame,
+        effective_mapping,
+        mapping_notes=mapping_notes,
+        medical_filter=column_selection,
+        remove_duplicates=options.remove_duplicates,
+        deduplicate_columns=options.deduplicate_columns,
     )
     output_frame = transformed.dataframe.drop(
         columns=[
@@ -109,16 +152,23 @@ def run_pipeline(
     transformed.dataframe = output_frame
 
     output_columns = [str(column) for column in output_frame.columns]
-    excluded_columns = [
-        {
-            "sourceColumn": decision.source,
-            "reason": decision.reason,
-            "classification": decision.category,
-        }
-        for decision in medical.decisions
-        if not decision.approved
-    ]
     timestamp = datetime.now(UTC).isoformat()
+    preservation = {
+        "columnsPreserved": len(output_columns) == raw_columns,
+        "rowsPreserved": len(output_frame) == raw_rows,
+        "columnsBefore": raw_columns,
+        "columnsAfter": len(output_columns),
+        "rowsBefore": raw_rows,
+        "rowsAfter": len(output_frame),
+        "columnsDropped": max(raw_columns - len(output_columns), 0),
+        "rowsDropped": max(raw_rows - len(output_frame), 0),
+        "medicalOnly": options.medical_only,
+        "deduplicationEnabled": options.remove_duplicates,
+        "duplicatesDetected": transformed.duplicate_count,
+        "duplicatesRemoved": transformed.duplicates_removed,
+        "sourceColumns": raw_column_names,
+        "outputColumns": output_columns,
+    }
     lineage = [
         {
             "stage": "extract",
@@ -128,22 +178,41 @@ def run_pipeline(
             "rows": raw_rows,
             "columns": raw_columns,
         },
-        {
-            "stage": "medical_filter",
-            "rows": len(medical.frame),
-            "columns": len(medical.frame.columns),
-            "excludedColumns": excluded_columns,
-        },
+        (
+            {
+                "stage": "medical_filter",
+                "rows": len(processed_frame),
+                "columns": len(processed_frame.columns),
+                "excludedColumns": excluded_columns,
+            }
+            if options.medical_only
+            else {
+                "stage": "preserve_columns",
+                "rows": len(processed_frame),
+                "columns": len(processed_frame.columns),
+                "policy": column_selection.get("policy"),
+            }
+        ),
         {
             "stage": "normalise_and_validate",
             "mappings": effective_mapping,
             "normalisations": transformed.normalization_summary,
         },
-        {
-            "stage": "exact_deduplicate",
-            "rowsBefore": transformed.deduplication_report["rowsBeforeDedup"],
-            "rowsAfter": transformed.deduplication_report["rowsAfterDedup"],
-        },
+        (
+            {
+                "stage": "exact_deduplicate",
+                "rowsBefore": transformed.deduplication_report["rowsBeforeDedup"],
+                "rowsAfter": transformed.deduplication_report["rowsAfterDedup"],
+            }
+            if options.remove_duplicates
+            else {
+                "stage": "duplicate_detection",
+                "rowsBefore": len(output_frame),
+                "rowsAfter": len(output_frame),
+                "duplicatesDetected": transformed.duplicate_count,
+                "duplicatesRemoved": 0,
+            }
+        ),
         {
             "stage": "load",
             "outputRows": len(output_frame),
@@ -159,8 +228,11 @@ def run_pipeline(
         "rows_out": len(output_frame),
         "columns_in": raw_columns,
         "columns_out": len(output_frame.columns),
+        "etl_options": options.as_dict(),
         "approved_mapping": effective_mapping,
-        "medical_filter": medical.summary,
+        "medical_filter": column_selection,
+        "column_selection": column_selection,
+        "preservation": preservation,
         "source_metadata": {
             "datasetId": dataset_id,
             "versionId": version_id,
@@ -181,6 +253,7 @@ def run_pipeline(
         "logs": transformed.logs,
         "missing_counts": transformed.column_missing_counts,
         "missing_counts_by_target": transformed.missing_counts,
+        "missing_tokens": sorted(MISSING_TOKENS),
         "duplicate_count": transformed.duplicate_count,
         "duplicates_removed": transformed.duplicates_removed,
         "deduplication_report": transformed.deduplication_report,
@@ -206,10 +279,14 @@ def run_pipeline(
             if item.get("action") in {"unit_conversion", "unit_not_stated"}
         ],
         "preservation_policy": (
-            "Original uploaded file retained unchanged; approved medical values preserved without excluded columns; "
-            "exact duplicate rows removed from the processed output only."
+            "Original uploaded file retained unchanged; every source column and row is preserved unless "
+            "medical-only column selection or duplicate-row removal is explicitly enabled."
         ),
-        "privacy_policy": "No patient identifiers or excluded raw values are written to reports or logs.",
+        "privacy_policy": (
+            "No patient identifiers or excluded raw values are written to reports or logs."
+            if options.medical_only
+            else "Source values are written only to the governed processed dataset; reports and logs exclude raw rows."
+        ),
     }
 
     processed_path, log_path = publish_processed_output(
@@ -225,6 +302,8 @@ def run_pipeline(
     except (OSError, pd.errors.ParserError) as error:
         raise ValueError(f"Processed output could not be verified: {error}") from error
     remaining_duplicates = verify_no_exact_duplicates(loaded, output_columns)
+    expected_remaining = 0 if options.remove_duplicates else transformed.duplicate_count
+    duplicates_verified = remaining_duplicates == expected_remaining
     row_order_verified = (
         list(loaded.columns) == output_columns
         and len(loaded) == len(output_frame)
@@ -244,14 +323,74 @@ def run_pipeline(
         "rowCountMatches": len(loaded) == len(output_frame),
         "rowOrderAndValuesMatch": row_order_verified,
         "remainingExactDuplicates": remaining_duplicates,
+        "expectedRemainingExactDuplicates": expected_remaining,
+        "duplicatesVerified": duplicates_verified,
+        "deduplicationEnabled": options.remove_duplicates,
         "passed": (
             list(loaded.columns) == output_columns
             and len(loaded) == len(output_frame)
             and row_order_verified
-            and remaining_duplicates == 0
+            and duplicates_verified
         ),
     }
     transformation_log["load_verification"] = verification
+
+    raw_missing = {
+        column.name: {"missing": column.missing, "missingPct": column.missing_pct}
+        for column in raw_profile.profile.columns
+    }
+    processed_missing = {
+        column: {
+            "missing": int(transformed.column_missing_counts.get(column, 0)),
+            "missingPct": round((int(transformed.column_missing_counts.get(column, 0)) / len(output_frame) * 100), 4)
+            if len(output_frame)
+            else 0.0,
+        }
+        for column in output_columns
+    }
+    total_cells = len(output_frame) * max(len(output_columns), 1)
+    missing_cells = sum(int(item["missing"]) for item in processed_missing.values())
+    invalid_cells = sum(int(v) for v in transformed.error_counts.values())
+    completeness_pct = round(((total_cells - missing_cells) / total_cells) * 100, 4) if total_cells else 100.0
+    validity_pct = round(((total_cells - invalid_cells) / total_cells) * 100, 4) if total_cells else 100.0
+    uniqueness_pct = round(((len(output_frame) - transformed.duplicate_count) / len(output_frame)) * 100, 4) if len(output_frame) else 100.0
+    consistency_issues = len(transformed.warning_counts) + len([c for c in transformed.derived_checks if c.get("status") not in {"ok", "not_assessable", None}])
+    consistency_pct = round(((max(len(output_frame), 1) - min(consistency_issues, max(len(output_frame), 1))) / max(len(output_frame), 1)) * 100, 4)
+    data_quality = {
+        "completeness": {
+            "label": "Completeness",
+            "numerator": total_cells - missing_cells,
+            "denominator": total_cells,
+            "percentage": completeness_pct,
+            "rule": "Non-missing cell values / total output cells. Missing tokens (including '?') are counted as missing, not invalid.",
+        },
+        "uniqueness": {
+            "label": "Uniqueness",
+            "numerator": max(len(output_frame) - transformed.duplicate_count, 0),
+            "denominator": len(output_frame),
+            "percentage": uniqueness_pct,
+            "rule": "Rows not detected as exact duplicates / total output rows. Detection uses configured columns (all retained by default).",
+        },
+        "validity": {
+            "label": "Validity",
+            "numerator": max(total_cells - invalid_cells, 0),
+            "denominator": total_cells,
+            "percentage": validity_pct,
+            "rule": "Cells without validation errors / total output cells. Missing values are excluded from invalid-value counts.",
+        },
+        "consistency": {
+            "label": "Consistency",
+            "numerator": max(max(len(output_frame), 1) - min(consistency_issues, max(len(output_frame), 1)), 0),
+            "denominator": max(len(output_frame), 1),
+            "percentage": consistency_pct,
+            "rule": "Rows not implicated by warning/derived-consistency checks / total rows. Warnings (e.g. ambiguous dates, range categories) are reported separately.",
+        },
+        "missingBeforeByColumn": raw_missing,
+        "missingAfterByColumn": processed_missing,
+        "overallScoreExcluded": True,
+    }
+    unexpected_drops = (not options.medical_only and not options.remove_duplicates and (len(output_frame) != raw_rows or len(output_columns) != raw_columns))
+    preservation["unexpectedDropDetected"] = unexpected_drops
 
     etl_quality_report = {
         "timestamp": timestamp,
@@ -262,12 +401,23 @@ def run_pipeline(
         "rowsRemovedByDeduplication": transformed.duplicates_removed,
         "columnsBefore": raw_columns,
         "columnsAfter": len(output_frame.columns),
+        "rowsPreserved": preservation["rowsPreserved"],
+        "columnsPreserved": preservation["columnsPreserved"],
+        "rowsDropped": preservation["rowsDropped"],
+        "columnsDropped": preservation["columnsDropped"],
         "duplicateCount": transformed.duplicate_count,
+        "duplicatesDetected": transformed.duplicate_count,
         "duplicatesRemoved": transformed.duplicates_removed,
-        "medicalColumnsRetained": output_columns,
+        "deduplicationEnabled": options.remove_duplicates,
+        "medicalOnly": options.medical_only,
+        "retainedColumns": output_columns,
+        "medicalColumnsRetained": output_columns if options.medical_only else [],
         "columnsComparedForDuplicates": transformed.deduplication_report["columnsCompared"],
         "excludedColumns": excluded_columns,
+        "missingTokens": sorted(MISSING_TOKENS),
         "missingByColumn": transformed.column_missing_counts,
+        "missingBeforeByColumn": raw_missing,
+        "missingAfterByColumn": processed_missing,
         "errorsByColumn": transformed.error_counts,
         "warningsByColumn": transformed.warning_counts,
         "deduplication": transformed.deduplication_report,
@@ -277,16 +427,20 @@ def run_pipeline(
         "profileIssues": raw_profile.profile.issues,
         "ambiguousDateColumns": raw_profile.profile.ambiguous_date_columns,
         "unitConversions": transformation_log["unit_conversions"],
+        "options": options.as_dict(),
+        "preservation": preservation,
+        "dataQuality": data_quality,
+        "unexpectedDropDetected": unexpected_drops,
         "lineage": lineage,
         "source": transformation_log["source_metadata"],
         "loadVerification": verification,
         "processingSteps": [
             "extract",
-            "medical_column_filter",
+            "medical_column_filter" if options.medical_only else "preserve_columns",
             "safe_type_normalisation",
             "validation_flagging",
             "exact_duplicate_detection",
-            "exact_duplicate_removal",
+            "exact_duplicate_removal" if options.remove_duplicates else "duplicate_rows_preserved",
             "load",
             "post_load_verification",
         ],

@@ -138,6 +138,35 @@ export interface MedicalFilterSummary {
   retainedCategories?: Record<string, number>;
   excludedCategories?: Record<string, number>;
   excludedColumnNames?: string[];
+  retainedColumns?: string[];
+  medicalOnly?: boolean;
+  policy?: string;
+}
+
+export interface EtlOptionsSummary {
+  medicalOnly?: boolean;
+  removeDuplicates?: boolean;
+  deduplicateColumns?: string[];
+  dropEmptyColumns?: boolean;
+  columnSelection?: string;
+  policy?: string;
+}
+
+export interface EtlPreservationSummary {
+  columnsPreserved?: boolean;
+  rowsPreserved?: boolean;
+  columnsBefore?: number;
+  columnsAfter?: number;
+  rowsBefore?: number;
+  rowsAfter?: number;
+  columnsDropped?: number;
+  rowsDropped?: number;
+  medicalOnly?: boolean;
+  deduplicationEnabled?: boolean;
+  duplicatesDetected?: number;
+  duplicatesRemoved?: number;
+  sourceColumns?: string[];
+  outputColumns?: string[];
 }
 
 export interface EtlProfileIssue {
@@ -169,6 +198,9 @@ export interface EtlProfile {
   issues?: EtlProfileIssue[];
   preview_rows?: Record<string, unknown>[];
   medicalFilter?: MedicalFilterSummary;
+  columnSelection?: MedicalFilterSummary;
+  etlOptions?: EtlOptionsSummary;
+  preservation?: EtlPreservationSummary;
 }
 
 export interface EtlRowIssue {
@@ -181,6 +213,14 @@ export interface EtlRowIssue {
   message?: string;
 }
 
+export interface DataQualityMetric {
+  label?: string;
+  numerator?: number;
+  denominator?: number;
+  percentage?: number;
+  rule?: string;
+}
+
 export interface EtlQualityReport {
   timestamp?: string;
   datasetId?: string;
@@ -190,10 +230,31 @@ export interface EtlQualityReport {
   columnsBefore?: number | null;
   columnsAfter?: number | null;
   duplicateCount?: number | null;
+  duplicatesDetected?: number | null;
   duplicatesRemoved?: number | null;
+  deduplicationEnabled?: boolean;
   rowsRemovedByDeduplication?: number | null;
+  rowsPreserved?: boolean;
+  columnsPreserved?: boolean;
+  rowsDropped?: number;
+  columnsDropped?: number;
+  medicalOnly?: boolean;
+  retainedColumns?: string[];
   medicalColumnsRetained?: string[];
   columnsComparedForDuplicates?: string[];
+  missingTokens?: string[];
+  missingBeforeByColumn?: Record<string, { missing?: number; missingPct?: number }>;
+  missingAfterByColumn?: Record<string, { missing?: number; missingPct?: number }>;
+  options?: EtlOptionsSummary;
+  preservation?: EtlPreservationSummary;
+  dataQuality?: {
+    completeness?: DataQualityMetric;
+    uniqueness?: DataQualityMetric;
+    validity?: DataQualityMetric;
+    consistency?: DataQualityMetric;
+    overallScoreExcluded?: boolean;
+  };
+  unexpectedDropDetected?: boolean;
   processingSteps?: string[];
   verificationPassed?: boolean;
   excludedColumns?: Array<{ sourceColumn?: string; reason?: string; classification?: string }>;
@@ -247,6 +308,8 @@ export interface EtlJob {
   transformationSummary?: EtlTransformationSummary;
   etlQualityReport?: EtlQualityReport;
   medicalFilter?: MedicalFilterSummary;
+  preservation?: EtlPreservationSummary;
+  etlOptions?: EtlOptionsSummary;
 }
 
 export type RequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Withdrawn';

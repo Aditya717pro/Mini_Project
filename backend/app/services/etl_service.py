@@ -10,6 +10,7 @@ from fastapi import HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.etl.options import EtlOptions
 from app.etl.pipeline import run_pipeline
 from app.models.dataset import DatasetVersion
 from app.models.enums import DatasetStatus, JobStatus
@@ -78,6 +79,7 @@ def run_etl(
         )
 
     processed_version_id = str(uuid4())
+    options = EtlOptions.from_profile(job.profile_json)
     try:
         pipeline = run_pipeline(
             raw_path=raw_path,
@@ -87,14 +89,21 @@ def run_etl(
             dataset_id=dataset.id,
             version_id=processed_version_id,
             source_checksum=version.checksum_sha256 or "",
+            options=options,
         )
         set_job_progress(db, job, stage="load", progress=75)
         log_job(
             db,
             job,
             "load",
-            "Processed output published atomically. Original upload remains available; "
-            "only approved medical columns are retained.",
+            (
+                "Processed output published atomically. Original upload remains available; "
+                "medical-only columns were retained because that option was enabled."
+                if options.medical_only
+                else "Processed output published atomically. Every original column and row was preserved; "
+                "duplicate rows were "
+                + ("removed because that option was enabled." if options.remove_duplicates else "reported only.")
+            ),
             rows_in=pipeline.transformation_log.get("rows_in", len(pipeline.extracted.dataframe)),
             rows_out=pipeline.transformation_log.get("rows_out", len(pipeline.transformed.dataframe)),
             duplicates_removed=pipeline.transformation_log.get("duplicates_removed", 0),
@@ -223,9 +232,15 @@ def verify_processed_output(*, pipeline, processed_path: Path, storage: StorageS
             "differ from the transformation result"
         )
 
+    etl_options = EtlOptions.from_dict(pipeline.transformation_log.get("etl_options") or {})
     duplicate_count = verify_no_exact_duplicates(processed, expected_columns)
-    if duplicate_count:
+    expected_remaining = 0 if etl_options.remove_duplicates else pipeline.transformed.duplicate_count
+    if etl_options.remove_duplicates and duplicate_count:
         raise ValueError("Post-load verification failed: exact duplicates remain in processed output")
+    if duplicate_count != expected_remaining:
+        raise ValueError(
+            "Post-load verification failed: duplicate count does not match the preservation policy"
+        )
     resolved = storage.resolve(str(processed_path), kind="processed")
     checksum = sha256(processed_path.read_bytes()).hexdigest()
     return {
@@ -239,6 +254,9 @@ def verify_processed_output(*, pipeline, processed_path: Path, storage: StorageS
         "schemaMatches": list(processed.columns) == expected_columns,
         "rowOrderAndValuesMatch": mismatches == 0,
         "exactDuplicatesRemaining": duplicate_count,
+        "expectedExactDuplicatesRemaining": expected_remaining,
+        "deduplicationEnabled": etl_options.remove_duplicates,
+        "medicalOnly": etl_options.medical_only,
         "retainedColumnsVerified": expected_columns,
         "internalColumnsFound": internal_columns,
     }

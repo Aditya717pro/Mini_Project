@@ -13,7 +13,7 @@ import pandas as pd
 
 from app.models.enums import FileFormat
 
-MISSING_TOKENS = {"", "na", "n/a", "null", "none", "nan", "<na>"}
+MISSING_TOKENS = {"", "?", "na", "n/a", "null", "none", "nan", "<na>"}
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{1,2}-\d{1,2}$")
 YEAR_FIRST_DATE_PATTERN = re.compile(r"^\d{4}/\d{1,2}/\d{1,2}$")
 AMBIGUOUS_DATE_PATTERN = re.compile(r"^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$")
@@ -174,7 +174,9 @@ def _read_csv(path: Path) -> tuple[pd.DataFrame, str, list[str], list[SheetProfi
     )
 
 
-def _read_xlsx(path: Path) -> tuple[pd.DataFrame, str, list[str], list[SheetProfile]]:
+def _read_xlsx(
+    path: Path, *, drop_empty_columns: bool = False
+) -> tuple[pd.DataFrame, str, list[str], list[SheetProfile]]:
     workbook = pd.ExcelFile(path, engine="openpyxl")
     frames: list[pd.DataFrame] = []
     sheets: list[SheetProfile] = []
@@ -204,7 +206,8 @@ def _read_xlsx(path: Path) -> tuple[pd.DataFrame, str, list[str], list[SheetProf
                 f"Duplicate column names in worksheet '{sheet_name}' are not supported: {', '.join(sheet_duplicates)}"
             )
         frame = pd.read_excel(workbook, sheet_name=sheet_name, dtype=object, engine="openpyxl")
-        frame = frame.dropna(axis=1, how="all")
+        if drop_empty_columns:
+            frame = frame.dropna(axis=1, how="all")
         if len(frame) == 0:
             sheets.append(SheetProfile(name=sheet_name, row_count=0, column_count=0))
             continue
@@ -361,12 +364,19 @@ def build_profile(
     )
 
 
-def extract_dataset(path: str | Path, file_format: FileFormat) -> ExtractResult:
+def extract_dataset(
+    path: str | Path,
+    file_format: FileFormat,
+    *,
+    drop_empty_columns: bool = False,
+) -> ExtractResult:
     source = Path(path)
     if file_format == FileFormat.CSV:
         frame, sheet_name, duplicates, sheets = _read_csv(source)
     elif file_format == FileFormat.XLSX:
-        frame, sheet_name, duplicates, sheets = _read_xlsx(source)
+        frame, sheet_name, duplicates, sheets = _read_xlsx(
+            source, drop_empty_columns=drop_empty_columns
+        )
     elif file_format == FileFormat.JSON:
         frame, sheet_name, duplicates, sheets = _read_json(source)
     else:

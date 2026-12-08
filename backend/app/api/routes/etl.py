@@ -66,14 +66,22 @@ def _stages(job: ETLJob) -> list[EtlStageResponse]:
     issue_count = len((job.profile_json or {}).get("issues") or [])
     log = (job.dataset_version.transformation_log_json or {}) if job.dataset_version else {}
     report = log.get("etl_quality_report") or {}
+    options = log.get("etl_options") or {}
+    duplicates_removed = report.get("duplicatesRemoved", log.get("duplicates_removed", 0))
+    duplicates_detected = report.get("duplicatesDetected", log.get("duplicate_count", 0))
     details = (
         f"{job.rows_in:,} rows extracted; {issue_count} profiling finding(s).",
         (
-            f"{report.get('duplicatesRemoved', log.get('duplicates_removed', 0))} exact duplicate row(s) "
-            "removed from processed output."
+            f"{duplicates_removed} exact duplicate row(s) removed from processed output."
+            if options.get("removeDuplicates")
+            else f"{duplicates_detected} duplicate row(s) reported; all rows preserved."
         ),
         "Processed output published atomically; original upload retained unchanged.",
-        "Post-load verification checks processed output, counts, and duplicate absence.",
+        (
+            "Post-load verification checks processed output, counts, and duplicate absence."
+            if options.get("removeDuplicates")
+            else "Post-load verification checks processed output, counts, and preserved rows."
+        ),
     )
     stage_states = states[job.status]
     if job.status == JobStatus.RUNNING and job.current_stage == "load":
@@ -139,6 +147,9 @@ def to_job_response(job: ETLJob) -> EtlJobResponse:
             "etlQualityReport": etl_quality_report,
             "rowIssues": log.get("row_issues", []),
             "profileIssues": log.get("profile_issues", []),
+            "preservation": log.get("preservation", {}),
+            "etlOptions": log.get("etl_options", {}),
+            "medicalFilter": log.get("medical_filter", {}),
         }
     return EtlJobResponse(
         id=job.id,

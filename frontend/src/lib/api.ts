@@ -294,6 +294,10 @@ export interface UploadPayload {
   license: string;
   labelColumn: string;
   researchTask: string;
+  medicalOnly?: boolean;
+  removeDuplicates?: boolean;
+  deduplicateColumns?: string[];
+  dropEmptyColumns?: boolean;
 }
 
 export const toCurrentUser = (user: ApiUser): CurrentUser => ({
@@ -488,6 +492,10 @@ export const api = {
         license: payload.license,
         label_column: payload.labelColumn || null,
         research_task: payload.researchTask,
+        medical_only: payload.medicalOnly ?? false,
+        remove_duplicates: payload.removeDuplicates ?? false,
+        deduplicate_columns: payload.deduplicateColumns ?? [],
+        drop_empty_columns: payload.dropEmptyColumns ?? false,
       }),
     );
     const response = await request<ApiUploadResponse>('/datasets/', { method: 'POST', body: form });

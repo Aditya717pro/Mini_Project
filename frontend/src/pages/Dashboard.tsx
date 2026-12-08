@@ -63,7 +63,8 @@ export const Dashboard = () => {
   const uploadedDataset = datasets.find((dataset) => dataset.id === uploadedDatasetId);
   const uploadedJob = jobs.find((job) => job.id === uploadedJobId);
   const uploadedQuality = uploadedJob?.etlQualityReport ?? uploadedJob?.transformationSummary?.etlQualityReport;
-  const uploadedDuplicates = uploadedQuality?.duplicatesRemoved ?? uploadedJob?.transformationSummary?.duplicatesRemoved ?? uploadedJob?.transformationSummary?.duplicates;
+  const uploadedDuplicates = uploadedQuality?.duplicatesDetected ?? uploadedQuality?.duplicateCount ?? uploadedJob?.transformationSummary?.duplicates;
+  const uploadedDuplicatesRemoved = uploadedQuality?.duplicatesRemoved ?? uploadedJob?.transformationSummary?.duplicatesRemoved ?? 0;
 
   const available = datasets.filter((dataset) => dataset.status === 'Available');
   const monthlyData = useMemo(() => {
@@ -124,8 +125,9 @@ export const Dashboard = () => {
             </p>
             {uploadedJob ? (
               <p className="muted small">
-                Final ETL summary: {formatNumber(uploadedJob.rowsIn)} rows in → {formatNumber(uploadedJob.rowsOut)} medical rows
-                out · {uploadedDuplicates == null ? '—' : formatNumber(uploadedDuplicates)} exact duplicates removed ·{' '}
+                Final ETL summary: {formatNumber(uploadedJob.rowsIn)} rows in → {formatNumber(uploadedJob.rowsOut)} rows out ·{' '}
+                {uploadedDuplicates == null ? '-' : formatNumber(uploadedDuplicates)} exact duplicates detected,{' '}
+                {formatNumber(uploadedDuplicatesRemoved)} removed ·{' '}
                 {uploadedQuality?.verificationPassed ? 'post-load verification passed' : 'verification pending'}.
               </p>
             ) : null}

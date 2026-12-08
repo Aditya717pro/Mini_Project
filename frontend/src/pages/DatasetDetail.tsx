@@ -258,7 +258,7 @@ export const DatasetDetail = () => {
         <Card>
           <CardHeader
             title="Data Preview"
-            subtitle="Read-only preview of the current medical-only dataset version"
+            subtitle="Read-only preview of the current processed dataset version"
             action={preview ? <Badge tone={preview.kind === 'Processed' ? 'success' : 'neutral'}>{preview.kind} · {preview.versionLabel}</Badge> : undefined}
           />
           {!hasAccess ? (

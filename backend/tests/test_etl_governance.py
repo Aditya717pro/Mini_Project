@@ -24,8 +24,8 @@ SYNTHETIC_CSV = (
 )
 
 
-def metadata(title: str = "Synthetic governance cohort") -> dict:
-    return {
+def metadata(title: str = "Synthetic governance cohort", **overrides) -> dict:
+    payload = {
         "title": title,
         "description": "Synthetic data only; no real patient records.",
         "domain": "Women's health",
@@ -41,6 +41,8 @@ def metadata(title: str = "Synthetic governance cohort") -> dict:
         "label_column": "outcome",
         "research_task": "Synthetic classification",
     }
+    payload.update(overrides)
+    return payload
 
 
 def contributor_headers(
@@ -57,6 +59,7 @@ def upload(
     headers: dict[str, str],
     content: str | bytes,
     title: str = "Synthetic governance cohort",
+    **metadata_overrides,
 ) -> dict:
     if isinstance(content, str):
         content = content.encode("utf-8")
@@ -64,7 +67,7 @@ def upload(
         "/api/v1/datasets/",
         headers=headers,
         files={"file": ("synthetic.csv", content, "text/csv")},
-        data={"metadata": json.dumps(metadata(title))},
+        data={"metadata": json.dumps(metadata(title, **metadata_overrides))},
     )
     assert response.status_code == 201, response.text
     job = client.get(f"/api/v1/etl/jobs/{response.json()['jobId']}", headers=headers)
@@ -159,22 +162,37 @@ def test_upload_creates_queued_job_without_approvals(client: TestClient, db_sess
     assert profiled["status"] == "Approved"
     assert profiled["profile"]["row_count"] == 5
     assert profiled["mappings"]
-    assert all(item["decision"] == "Approved" for item in profiled["mappings"])
-    assert "participant_id" in profiled["profile"]["medicalFilter"]["excludedColumnNames"]
+    assert all(item["decision"] in {"Approved", "Unmapped"} for item in profiled["mappings"])
+    assert profiled["profile"]["etlOptions"]["medicalOnly"] is False
+    assert profiled["profile"]["medicalFilter"]["columnsRetained"] == 8
+    assert profiled["profile"]["medicalFilter"]["columnsExcluded"] == 0
 
 
-def test_profile_auto_approves_medical_mappings(client: TestClient, db_session: Session) -> None:
+def test_profile_auto_approves_high_confidence_mappings_and_preserves_columns(
+    client: TestClient, db_session: Session
+) -> None:
     headers = contributor_headers(client, db_session)
     job_id = upload(client, headers, SYNTHETIC_CSV)["jobId"]
     profiled = profile(client, headers, job_id)
 
     assert profiled["status"] == "Approved"
     assert profiled["approvedBy"]
-    sources = {item["source"] for item in profiled["mappings"]}
-    assert "age" in sources
-    assert "sex" in sources
-    assert "participant_id" not in sources
-    assert "visit_date" not in sources
+    mappings = {item["source"]: item for item in profiled["mappings"]}
+    assert set(mappings) == {
+        "participant_id",
+        "age",
+        "sex",
+        "region",
+        "visit_date",
+        "outcome",
+        "weight_kg",
+        "notes",
+    }
+    assert mappings["age"]["target"] == "age_years"
+    assert mappings["sex"]["target"] == "sex_at_birth"
+    assert mappings["weight_kg"]["target"] == "weight_kg"
+    assert profiled["profile"]["preservation"]["columnsPreserved"] is True
+    assert profiled["profile"]["preservation"]["rowsPreserved"] is True
 
 
 def test_rejected_mapping_leaves_source_unmapped(client: TestClient, db_session: Session) -> None:
@@ -197,15 +215,16 @@ def test_rejected_mapping_leaves_source_unmapped(client: TestClient, db_session:
     assert stored is not None and stored.approved_mapping_json["age"] is None
 
 
-def test_ambiguous_dates_are_excluded_from_processed_output(client: TestClient, db_session: Session) -> None:
+def test_ambiguous_dates_are_preserved_and_flagged(client: TestClient, db_session: Session) -> None:
     headers = contributor_headers(client, db_session, "dates@example.org")
     content = "participant_id,visit_date,age\nP001,03/04/2025,34\nP002,2025-01-02,29\n"
     job_id = upload(client, headers, content, "Synthetic date cohort")["jobId"]
     approve_and_prepare(client, headers, job_id)
     finished = run_job(client, headers, job_id)
 
-    assert "visit_date" in finished["profile"]["medicalFilter"]["excludedColumnNames"]
-    assert "visit_date" not in finished["transformationSummary"]["warnings"]
+    assert finished["profile"]["preservation"]["columnsPreserved"] is True
+    assert finished["profile"]["preservation"]["rowsPreserved"] is True
+    assert finished["transformationSummary"]["warnings"].get("visit_date") == 1
 
     version = db_session.scalar(
         select(DatasetVersion).join(Dataset).where(Dataset.title == "Synthetic date cohort")
@@ -214,10 +233,9 @@ def test_ambiguous_dates_are_excluded_from_processed_output(client: TestClient, 
     processed = StorageService(client.app.state.settings).resolve(
         version.processed_file_path, kind="processed"
     ).read_text(encoding="utf-8")
-    assert processed.splitlines()[0] == "age"
-    assert "visit_date" not in processed
-    assert "03/04/2025" not in processed
-    assert "2025-01-02" not in processed
+    assert processed.splitlines()[0] == "participant_id,visit_date,age"
+    assert "03/04/2025" in processed
+    assert "2025-01-02" in processed
 
 
 def test_duplicate_column_names_rejected(client: TestClient, db_session: Session) -> None:
@@ -343,7 +361,9 @@ def test_cancel_and_reject_lifecycle(client: TestClient, db_session: Session) ->
     assert rejected.json()["rejectionReason"] == "Synthetic policy rejection"
 
 
-def test_exact_duplicate_rows_are_removed_and_reported(client: TestClient, db_session: Session) -> None:
+def test_exact_duplicate_rows_are_reported_and_preserved_by_default(
+    client: TestClient, db_session: Session
+) -> None:
     headers = contributor_headers(client, db_session, "duplicates-rows@example.org")
     content = (
         "participant_id,age,sex,diagnosis\n"
@@ -361,16 +381,73 @@ def test_exact_duplicate_rows_are_removed_and_reported(client: TestClient, db_se
     summary = finished["transformationSummary"]
     report = finished.get("etlQualityReport") or summary.get("etlQualityReport") or {}
     assert summary["duplicates"] == 1
+    assert summary["duplicatesRemoved"] == 0
+    assert summary["rowsIn"] == 4
+    assert summary["rowsOut"] == 4
+    assert report["rowsBefore"] == 4
+    assert report["rowsAfter"] == 4
+    assert report["duplicatesDetected"] == 1
+    assert report["duplicatesRemoved"] == 0
+    assert report["deduplicationEnabled"] is False
+    assert report["preservation"]["rowsPreserved"] is True
+    assert report["preservation"]["columnsPreserved"] is True
+    assert set(report.get("retainedColumns") or []) == {
+        "participant_id",
+        "age",
+        "sex",
+        "diagnosis",
+    }
+    assert report.get("verificationPassed") is True
+
+    version = db_session.scalar(select(DatasetVersion).where(DatasetVersion.dataset_id == dataset_id))
+    assert version is not None and version.processed_file_path
+    lines = StorageService(client.app.state.settings).resolve(
+        version.processed_file_path, kind="processed"
+    ).read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 5  # header + 4 preserved rows
+    assert lines[0] == "participant_id,age,sex,diagnosis"
+    assert "_duplicate_record" not in lines[0]
+    assert "_source_row_number" not in lines[0]
+    assert lines.count("P001,34,Female,Hypertension") == 2
+
+    detail = client.get(f"/api/v1/datasets/{dataset_id}", headers=headers)
+    assert detail.status_code == 200
+    assert detail.json()["records"] == 4
+
+
+def test_exact_duplicate_rows_can_be_removed_when_opted_in(
+    client: TestClient, db_session: Session
+) -> None:
+    headers = contributor_headers(client, db_session, "duplicates-opt-in@example.org")
+    content = (
+        "participant_id,age,sex,diagnosis\n"
+        "P001,34,Female,Hypertension\n"
+        "P002,,Male,Diabetes\n"
+        "P001,34,Female,Hypertension\n"
+        "P003,34,Female,Diabetes\n"
+    )
+    payload = upload(
+        client,
+        headers,
+        content,
+        "Synthetic duplicate removal",
+        removeDuplicates=True,
+    )
+    dataset_id = payload["dataset"]["id"]
+    job_id = payload["jobId"]
+    approve_and_prepare(client, headers, job_id)
+    finished = run_job(client, headers, job_id)
+
+    summary = finished["transformationSummary"]
+    report = finished.get("etlQualityReport") or summary.get("etlQualityReport") or {}
+    assert summary["duplicates"] == 1
     assert summary["duplicatesRemoved"] == 1
     assert summary["rowsIn"] == 4
     assert summary["rowsOut"] == 3
     assert report["rowsBefore"] == 4
     assert report["rowsAfter"] == 3
     assert report["duplicatesRemoved"] == 1
-    assert report["rowsRemovedByDeduplication"] == 1
-    expected_columns = {"age", "sex", "diagnosis"}
-    assert set(report.get("medicalColumnsRetained") or []) == expected_columns
-    assert set(report.get("columnsComparedForDuplicates") or []) == expected_columns
+    assert report["deduplicationEnabled"] is True
     assert report.get("verificationPassed") is True
 
     version = db_session.scalar(select(DatasetVersion).where(DatasetVersion.dataset_id == dataset_id))
@@ -379,17 +456,8 @@ def test_exact_duplicate_rows_are_removed_and_reported(client: TestClient, db_se
         version.processed_file_path, kind="processed"
     ).read_text(encoding="utf-8").splitlines()
     assert len(lines) == 4  # header + 3 rows
-    assert lines[0] == "age,sex,diagnosis"
-    assert "_duplicate_record" not in lines[0]
-    assert "_source_row_number" not in lines[0]
-    assert all("P001" not in line and "P002" not in line and "P003" not in line for line in lines)
-    assert lines.count("34,Female,Hypertension") == 1
-    assert any(line.startswith(",Male,Diabetes") for line in lines)
-    assert "34,Female,Diabetes" in lines
-
-    detail = client.get(f"/api/v1/datasets/{dataset_id}", headers=headers)
-    assert detail.status_code == 200
-    assert detail.json()["records"] == 3
+    assert lines[0] == "participant_id,age,sex,diagnosis"
+    assert lines.count("P001,34,Female,Hypertension") == 1
 
 def test_no_duplicate_repository_entry_on_etl_retry(client: TestClient, db_session: Session) -> None:
     headers = contributor_headers(client, db_session, "retry@example.org")
@@ -480,7 +548,7 @@ def test_failed_etl_job_retry_reuses_job_and_dataset(
     assert blocked.status_code == 409
 
 
-def test_repo_download_returns_medical_only_deduped_processed_output(client: TestClient, db_session: Session) -> None:
+def test_repo_download_returns_preserved_processed_output(client: TestClient, db_session: Session) -> None:
     headers = contributor_headers(client, db_session, "download-processed@example.org")
     content = (
         "participant_id,age,sex,diagnosis,notes\n"
@@ -497,13 +565,43 @@ def test_repo_download_returns_medical_only_deduped_processed_output(client: Tes
     download = client.get(f"/api/v1/datasets/{dataset_id}/download", headers=headers)
     assert download.status_code == 200
     frame = pd.read_csv(pd.io.common.BytesIO(download.content))
+    assert list(frame.columns) == ["participant_id", "age", "sex", "diagnosis", "notes"]
+    assert len(frame) == 3
+    assert int(frame.duplicated().sum()) == 1
+    assert frame["participant_id"].astype(str).str.startswith("P00").all()
+
+
+def test_repo_download_can_request_medical_only_deduped_output(client: TestClient, db_session: Session) -> None:
+    headers = contributor_headers(client, db_session, "download-opt-in@example.org")
+    content = (
+        "participant_id,age,sex,diagnosis,notes\n"
+        "P001,34,Female,Hypertension,free text\n"
+        "P001,34,Female,Hypertension,free text\n"
+        "P002,40,Male,Diabetes,another note\n"
+    )
+    payload = upload(
+        client,
+        headers,
+        content,
+        "Synthetic opt-in download cohort",
+        medicalOnly=True,
+        removeDuplicates=True,
+    )
+    dataset_id = payload["dataset"]["id"]
+    job_id = payload["jobId"]
+    approve_and_prepare(client, headers, job_id)
+    run_job(client, headers, job_id)
+
+    download = client.get(f"/api/v1/datasets/{dataset_id}/download", headers=headers)
+    assert download.status_code == 200
+    frame = pd.read_csv(pd.io.common.BytesIO(download.content))
     assert list(frame.columns) == ["age", "sex", "diagnosis"]
     assert len(frame) == 2
     assert not frame.duplicated().any()
     assert not frame.astype(str).apply(lambda column: column.str.contains("P00", regex=False)).any().any()
 
 
-def test_repo_preview_returns_medical_only_deduped_rows_and_quality(client: TestClient, db_session: Session) -> None:
+def test_repo_preview_returns_preserved_rows_and_quality(client: TestClient, db_session: Session) -> None:
     headers = contributor_headers(client, db_session, "preview-processed@example.org")
     content = (
         "participant_id,age,sex,diagnosis,notes\n"
@@ -522,14 +620,40 @@ def test_repo_preview_returns_medical_only_deduped_rows_and_quality(client: Test
     preview = response.json()
     assert preview["datasetId"] == dataset_id
     assert preview["kind"] == "Processed"
-    assert preview["columns"] == ["age", "sex", "diagnosis"]
-    assert preview["totalRows"] == 2
-    assert preview["totalColumns"] == 3
+    assert preview["columns"] == ["participant_id", "age", "sex", "diagnosis", "notes"]
+    assert preview["totalRows"] == 3
+    assert preview["totalColumns"] == 5
     assert preview["truncated"] is False
     assert preview["rows"] == [
-        {"age": "34", "sex": "Female", "diagnosis": "Hypertension"},
-        {"age": "40", "sex": "Male", "diagnosis": "Diabetes"},
+        {
+            "participant_id": "P001",
+            "age": "34",
+            "sex": "Female",
+            "diagnosis": "Hypertension",
+            "notes": "free text",
+        },
+        {
+            "participant_id": "P001",
+            "age": "34",
+            "sex": "Female",
+            "diagnosis": "Hypertension",
+            "notes": "free text",
+        },
+        {
+            "participant_id": "P002",
+            "age": "40",
+            "sex": "Male",
+            "diagnosis": "Diabetes",
+            "notes": "another note",
+        },
     ]
     assert preview["verification"]["passed"] is True
-    assert preview["etlQualityReport"]["duplicatesRemoved"] == 1
-    assert preview["etlQualityReport"]["columnsComparedForDuplicates"] == ["age", "sex", "diagnosis"]
+    assert preview["etlQualityReport"]["duplicatesRemoved"] == 0
+    assert preview["etlQualityReport"]["duplicatesDetected"] == 1
+    assert preview["etlQualityReport"]["columnsComparedForDuplicates"] == [
+        "participant_id",
+        "age",
+        "sex",
+        "diagnosis",
+        "notes",
+    ]

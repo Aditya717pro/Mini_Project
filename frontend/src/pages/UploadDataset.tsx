@@ -85,6 +85,8 @@ interface FormState {
   studyDesign: string;
   license: string;
   labelColumn: string;
+  medicalOnly: boolean;
+  removeDuplicates: boolean;
 }
 
 const emptyForm: FormState = {
@@ -97,6 +99,8 @@ const emptyForm: FormState = {
   studyDesign: '',
   license: 'CC BY-NC 4.0',
   labelColumn: '',
+  medicalOnly: false,
+  removeDuplicates: false,
 };
 
 const formatIcon = (format: FileFormat) => {
@@ -392,6 +396,8 @@ export const UploadDataset = () => {
       studyDesign: form.studyDesign,
       license: form.license,
       labelColumn: form.labelColumn,
+      medicalOnly: form.medicalOnly,
+      removeDuplicates: form.removeDuplicates,
     };
 
     setSubmitting(true);
@@ -609,8 +615,8 @@ export const UploadDataset = () => {
                   </table>
                 </div>
                 <p className="field-hint">
-                  Types are inferred from the first parsed rows and may not reflect clinical definitions. Medical-only
-                  filtering and mappings are applied automatically.
+                  Types are inferred from the first parsed rows and may not reflect clinical definitions. All columns and
+                  rows are preserved by default; filtering and duplicate removal can be enabled below.
                 </p>
               </>
             ) : null}
@@ -709,6 +715,36 @@ export const UploadDataset = () => {
                 </label>
               ))}
             </div>
+            <SectionTitle>ETL preservation (optional)</SectionTitle>
+            <p className="field-hint">
+              All source columns and rows are preserved by default. Enable these only when the output should be filtered
+              or deduplicated.
+            </p>
+            <label className="toggle-row">
+              <div>
+                <strong>Medical-only column selection</strong>
+                <span>Exclude non-medical, identifier, and free-text columns from the processed output.</span>
+              </div>
+              <input
+                type="checkbox"
+                className="toggle-input"
+                checked={form.medicalOnly}
+                onChange={(event) => setField('medicalOnly', event.target.checked)}
+              />
+            </label>
+            <label className="toggle-row">
+              <div>
+                <strong>Remove exact duplicate rows</strong>
+                <span>Drop exact duplicates across retained columns. Duplicates are reported but kept when disabled.</span>
+              </div>
+              <input
+                type="checkbox"
+                className="toggle-input"
+                checked={form.removeDuplicates}
+                onChange={(event) => setField('removeDuplicates', event.target.checked)}
+              />
+            </label>
+
             <Alert tone="warning">
               Uploading does not publish a dataset. Every dataset enters governance review, and file downloads remain
               disabled for pending or rejected datasets.
@@ -727,6 +763,10 @@ export const UploadDataset = () => {
               <InfoRow label="Access">{form.access}</InfoRow>
               <InfoRow label="Domain">{form.domain}</InfoRow>
               <InfoRow label="Label column">{form.labelColumn || 'None'}</InfoRow>
+              <InfoRow label="Columns / rows">
+                {form.medicalOnly ? 'Medical-only selection' : 'Preserve all columns'} ·{' '}
+                {form.removeDuplicates ? 'Remove exact duplicates' : 'Keep duplicate rows'}
+              </InfoRow>
             </div>
 
             <div className="form-actions">

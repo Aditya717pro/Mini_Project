@@ -90,6 +90,10 @@ export interface UploadInput {
   studyDesign: string;
   license: string;
   labelColumn: string;
+  medicalOnly?: boolean;
+  removeDuplicates?: boolean;
+  deduplicateColumns?: string[];
+  dropEmptyColumns?: boolean;
 }
 
 export interface AccessRequestInput {
@@ -559,6 +563,10 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
           license: input.license,
           labelColumn: input.labelColumn,
           researchTask: 'General clinical research',
+          medicalOnly: input.medicalOnly,
+          removeDuplicates: input.removeDuplicates,
+          deduplicateColumns: input.deduplicateColumns,
+          dropEmptyColumns: input.dropEmptyColumns,
         });
         setDatasets((prev) => [result.dataset, ...prev.filter((item) => item.id !== result.dataset.id)]);
         const job = await api.getJob(result.jobId);

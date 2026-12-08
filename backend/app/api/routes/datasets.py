@@ -405,7 +405,8 @@ def preview_dataset_endpoint(
             frame = pd.read_csv(path, dtype=str, keep_default_na=False)
         else:
             file_format = str(getattr(dataset.format, "value", dataset.format)).upper()
-            frame = read_medical_frame(path, file_format)
+            frame = extract_dataset(path, FileFormat(file_format)).dataframe
+            frame = frame.astype("string").where(~frame.isna(), None)
     except (ValueError, OSError, pd.errors.ParserError) as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     columns = [str(column) for column in frame.columns]
@@ -482,12 +483,14 @@ def download_dataset_endpoint(
         content = path.read_bytes()
         media = "text/csv"
     else:
-        try:
-            frame = read_medical_frame(path, file_format)
-        except (ValueError, OSError) as error:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
-        content, media = serialize_filtered_frame(frame, file_format)
-    filename = f"medical-only-{dataset.title.replace(' ', '_')}_{version.version_label}.{file_format.lower()}"
+        content = path.read_bytes()
+        media = {
+            "CSV": "text/csv",
+            "XLSX": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "JSON": "application/json",
+        }.get(file_format, "application/octet-stream")
+    prefix = "processed" if kind == "processed" else "original"
+    filename = f"{prefix}-{dataset.title.replace(' ', '_')}_{version.version_label}.{file_format.lower()}"
     quoted = quote(filename, safe="")
     return Response(
         content=content,

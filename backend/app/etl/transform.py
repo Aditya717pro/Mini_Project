@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -280,6 +281,15 @@ def _representation_warnings(series: pd.Series) -> pd.Series:
     return warnings
 
 
+_RANGE_CATEGORY_PATTERN = re.compile(r"^\s*[\[(].+,.+[\])]\s*$|^\s*[<>]=?\s*\d")
+
+
+def _looks_like_range_category(value: Any) -> bool:
+    if is_missing(value):
+        return False
+    return bool(_RANGE_CATEGORY_PATTERN.match(str(value).strip()))
+
+
 def _validate_values(series: pd.Series, target: str) -> tuple[pd.Series, pd.Series]:
     dtype = COMMON_SCHEMA.get(target, {}).get("dtype", "string")
     errors = pd.Series(False, index=series.index)
@@ -287,12 +297,18 @@ def _validate_values(series: pd.Series, target: str) -> tuple[pd.Series, pd.Seri
 
     if dtype == "numeric":
         numbers: dict[Any, float | None] = {}
+        non_numeric_preserved = 0
         for index, value in series.items():
             numbers[index] = None if is_missing(value) else _safe_number(value)
-        errors = pd.Series(
-            [not is_missing(value) and numbers[index] is None for index, value in series.items()],
-            index=series.index,
-        )
+        for index, value in series.items():
+            if is_missing(value) or numbers[index] is not None:
+                continue
+            # Preserve categorical/range values (e.g. "[75-100)") without treating as invalid numeric data.
+            if _looks_like_range_category(value):
+                warnings.at[index] = True
+                non_numeric_preserved += 1
+            else:
+                errors.at[index] = True
         if target in REVIEW_RANGES:
             lower, upper = REVIEW_RANGES[target]
             hard_lower, hard_upper = INVALID_RANGES.get(target, (lower, upper))
@@ -303,6 +319,9 @@ def _validate_values(series: pd.Series, target: str) -> tuple[pd.Series, pd.Seri
                     errors.at[index] = True
                 elif number < lower or number > upper:
                     warnings.at[index] = True
+        if non_numeric_preserved:
+            # column-level context is recorded by caller via warnings/errors counts/logs
+            pass
     elif dtype == "date":
         for index, value in series.items():
             if is_missing(value):
@@ -406,6 +425,8 @@ def transform_dataset(
     *,
     mapping_notes: dict[str, str] | None = None,
     medical_filter: dict[str, Any] | None = None,
+    remove_duplicates: bool = False,
+    deduplicate_columns: list[str] | None = None,
 ) -> TransformResult:
     result = TransformResult(dataframe=dataframe.copy().reset_index(drop=True))
     notes = mapping_notes or {}
@@ -421,7 +442,7 @@ def transform_dataset(
         result,
         "preserve_originals",
         "",
-        f"Preserved {len(original_columns)} approved medical columns and their original order.",
+        f"Preserved {len(original_columns)} source column(s) and their original order.",
     )
     if medical_filter:
         _log(
@@ -563,25 +584,43 @@ def transform_dataset(
         )
 
     retained_columns = [str(column) for column in frame.columns]
-    detection = detect_exact_duplicates(frame, retained_columns)
-    duplicate_mask = detection["duplicateMask"]
-    deduped = frame.loc[~duplicate_mask].copy().reset_index(drop=True)
-    kept_original_rows = [int(original_rows.at[index]) for index in frame.index[~duplicate_mask]]
+    requested_columns = [str(column) for column in (deduplicate_columns or retained_columns)]
+    compared_columns = [column for column in requested_columns if column in retained_columns]
+    if not compared_columns:
+        compared_columns = retained_columns
+    detection = detect_exact_duplicates(frame, compared_columns)
+    duplicate_count = int(detection["duplicateCount"])
+
+    if remove_duplicates:
+        duplicate_mask = detection["duplicateMask"]
+        deduped = frame.loc[~duplicate_mask].copy().reset_index(drop=True)
+        kept_original_rows = [int(original_rows.at[index]) for index in frame.index[~duplicate_mask]]
+        duplicates_removed = duplicate_count
+    else:
+        deduped = frame.copy()
+        kept_original_rows = [int(original_rows.at[index]) for index in frame.index]
+        duplicates_removed = 0
     new_row_by_original = {original: position + 1 for position, original in enumerate(kept_original_rows)}
 
     result.dataframe = deduped
-    result.duplicate_count = int(detection["duplicateCount"])
-    result.duplicates_removed = int(detection["duplicateCount"])
+    result.duplicate_count = duplicate_count
+    result.duplicates_removed = duplicates_removed
     result.deduplication_report = {
         "columnsCompared": detection["columnsCompared"],
         "columnCount": len(detection["columnsCompared"]),
-        "duplicateCount": result.duplicate_count,
-        "duplicatesRemoved": result.duplicates_removed,
+        "duplicateCount": duplicate_count,
+        "duplicatesDetected": duplicate_count,
+        "duplicatesRemoved": duplicates_removed,
+        "removalPerformed": remove_duplicates,
         "rowsBeforeDedup": len(frame),
         "rowsAfterDedup": len(deduped),
         "duplicateSourceRows": detection["duplicateSourceRows"],
         "keptSourceRows": detection["keptSourceRows"],
-        "policy": "Exact match across every retained medical column; first occurrence kept; original order preserved.",
+        "policy": (
+            "Opt-in exact match across the selected columns; first occurrence kept; original order preserved."
+            if remove_duplicates
+            else "Duplicates are reported only. All rows are preserved because removal is opt-in."
+        ),
         "normalization": (
             "Values were type-normalised and safe category representations canonicalised before comparison. "
             "Missing tokens, numeric formatting, boolean tokens, dates and whitespace were compared consistently."
@@ -605,28 +644,41 @@ def transform_dataset(
         "missingByColumn": result.column_missing_counts,
         "derivedChecks": derived_checks,
         "preservedValues": True,
+        "duplicatesDetected": duplicate_count,
+        "duplicatesRemoved": duplicates_removed,
+        "deduplicationEnabled": remove_duplicates,
+        "rowsPreserved": not remove_duplicates,
     }
 
     _log(
         result,
         "duplicate_detection",
         "",
-        f"Compared {len(retained_columns)} retained medical column(s) after type normalisation and validation; "
-        f"found {result.duplicate_count} exact duplicate record(s).",
+        f"Compared {len(detection['columnsCompared'])} column(s) after type normalisation and validation; "
+        f"found {duplicate_count} exact duplicate record(s).",
     )
-    _log(
-        result,
-        "duplicate_removal",
-        "",
-        f"Removed {result.duplicates_removed} exact duplicate record(s); "
-        "kept the first occurrence and original row order.",
-        "WARN" if result.duplicates_removed else "INFO",
-    )
+    if remove_duplicates:
+        _log(
+            result,
+            "duplicate_removal",
+            "",
+            f"Removed {duplicates_removed} exact duplicate record(s); "
+            "kept the first occurrence and original row order.",
+            "WARN" if duplicates_removed else "INFO",
+        )
+    else:
+        _log(
+            result,
+            "duplicate_preservation",
+            "",
+            f"Preserved all {len(frame)} row(s); {duplicate_count} exact duplicate record(s) were reported but "
+            "not removed because duplicate removal is opt-in.",
+        )
     _log(
         result,
         "validation_summary",
         "",
-        f"Recorded {result.review_count} row-level finding(s) after deduplication. No invalid value was changed, "
-        "imputed or discarded, and no excluded column was exposed.",
+        f"Recorded {result.review_count} row-level finding(s) after duplicate handling. No invalid value was "
+        "changed, imputed or discarded, and no source column was silently dropped.",
     )
     return result

@@ -24,6 +24,12 @@ class DatasetMetadataInput(BaseModel):
     intended_tasks: list[str] = Field(default_factory=list, alias="intendedTasks", max_length=20)
     label_column: str | None = Field(default=None, alias="labelColumn", max_length=120)
     research_task: str = Field(default="", alias="researchTask", max_length=250)
+    medical_only: bool = Field(default=False, alias="medicalOnly")
+    remove_duplicates: bool = Field(default=False, alias="removeDuplicates")
+    deduplicate_columns: list[str] = Field(
+        default_factory=list, alias="deduplicateColumns", max_length=200
+    )
+    drop_empty_columns: bool = Field(default=False, alias="dropEmptyColumns")
 
 
 class DatasetVisibilityInput(BaseModel):

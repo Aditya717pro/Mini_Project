@@ -438,11 +438,14 @@ def read_medical_bytes(
     fmt = str(file_format).upper()
     buffer = io.BytesIO(content)
     if fmt == "CSV":
-        frame = pd.read_csv(buffer)
+        frame = pd.read_csv(buffer, dtype=str, keep_default_na=False)
+        frame = frame.replace(["?", "NA", "N/A", "na", "n/a", "null", "NULL", "None", "nan", "NaN", ""], pd.NA)
     elif fmt == "XLSX":
-        frame = pd.read_excel(buffer)
+        frame = pd.read_excel(buffer, dtype=object)
+        frame = frame.replace(["?", "NA", "N/A", "na", "n/a", "null", "NULL", "None", "nan", "NaN", ""], pd.NA)
     elif fmt == "JSON":
         frame = pd.read_json(buffer)
+        frame = frame.replace(["?", "NA", "N/A", "na", "n/a", "null", "NULL", "None", "nan", "NaN", ""], pd.NA)
     else:
         raise ValueError(f"Unsupported format: {file_format}")
     result = filter_medical_columns(frame, reference_date=reference_date)

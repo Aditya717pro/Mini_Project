@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.etl.extract import build_profile, extract_dataset
+from app.etl.options import EtlOptions, preservation_summary
 from app.etl.transform import suggest_mappings
 from app.models.dataset import DatasetVersion
 from app.models.enums import JobStatus
@@ -15,6 +16,8 @@ from app.models.etl import ETLJob, ETLMappingDecision
 from app.services.job_service import claim_job, fail_job, log_job
 from app.services.medical_column_service import filter_medical_columns
 from app.services.storage_service import StorageService
+
+AUTO_MAPPING_CONFIDENCE = 0.92
 
 
 def profile_job(db: Session, *, settings: Settings, job: ETLJob) -> ETLJob:
@@ -37,20 +40,58 @@ def profile_job(db: Session, *, settings: Settings, job: ETLJob) -> ETLJob:
         version = db.get(DatasetVersion, job.dataset_version_id)
         if version is None:
             raise ValueError("Dataset version not found")
+        options = EtlOptions.from_profile(job.profile_json)
         storage = StorageService(settings)
         raw_path = storage.resolve(version.raw_file_path, kind="raw")
-        extracted = extract_dataset(raw_path, job.dataset.format)
-        medical = filter_medical_columns(extracted.dataframe)
-        if len(medical.output_columns) == 0:
-            raise ValueError("No medical columns were detected after automatic privacy filtering")
-        sanitized_profile = build_profile(medical.frame, extracted.profile.sheet_name)
-        profile = sanitized_profile.as_dict()
-        profile["medicalFilter"] = medical.summary
+        extracted = extract_dataset(
+            raw_path, job.dataset.format, drop_empty_columns=options.drop_empty_columns
+        )
+
+        if options.medical_only:
+            medical = filter_medical_columns(extracted.dataframe)
+            if len(medical.output_columns) == 0:
+                raise ValueError("No medical columns were detected after automatic privacy filtering")
+            profile_frame = medical.frame
+            column_selection = medical.summary
+            mapping = medical.mapping
+            excluded_count = int(medical.summary["columnsExcluded"])
+        else:
+            profile_frame = extracted.dataframe
+            column_selection = preservation_summary(profile_frame, options)
+            mapping = {}
+            excluded_count = 0
+
+        sanitized_profile = build_profile(profile_frame, extracted.profile.sheet_name)
         suggestions = suggest_mappings([column.name for column in sanitized_profile.columns])
+        if not options.medical_only:
+            mapping = {
+                str(item.get("source")): (
+                    str(item.get("target"))
+                    if item.get("target")
+                    and float(item.get("confidence") or 0.0) >= AUTO_MAPPING_CONFIDENCE
+                    else None
+                )
+                for item in suggestions
+            }
+
+        profile = sanitized_profile.as_dict()
+        profile["medicalFilter"] = column_selection
+        profile["columnSelection"] = column_selection
+        profile["etlOptions"] = options.as_dict()
+        profile["preservation"] = {
+            "columnsPreserved": len(profile_frame.columns) == extracted.profile.column_count,
+            "rowsPreserved": len(profile_frame) == extracted.profile.row_count,
+            "columnsBefore": extracted.profile.column_count,
+            "columnsAfter": len(profile_frame.columns),
+            "rowsBefore": extracted.profile.row_count,
+            "rowsAfter": len(profile_frame),
+            "medicalOnly": options.medical_only,
+            "deduplicationEnabled": options.remove_duplicates,
+        }
         job.profile_json = profile
         job.suggested_mapping_json = suggestions
         job.rows_in = sanitized_profile.row_count
-        job.approved_mapping_json = medical.mapping
+        job.approved_mapping_json = mapping
         for decision in db.scalars(select(ETLMappingDecision).where(ETLMappingDecision.job_id == job.id)):
             db.delete(decision)
         for item in suggestions:
@@ -62,7 +103,11 @@ def profile_job(db: Session, *, settings: Settings, job: ETLJob) -> ETLJob:
                 target=target,
                 decision="Approved" if target else "Unmapped",
                 confidence=float(item.get("confidence") or 0.0),
-                note="Automatic medical-only review; no contributor action required.",
+                note=(
+                    "Automatic review; high-confidence mappings are applied and every source column is preserved."
+                    if not options.medical_only
+                    else "Automatic medical-only review; no contributor action required."
+                ),
                 decided_by_id=job.initiated_by_id,
                 decided_at=datetime.now(UTC),
             )
@@ -85,10 +130,14 @@ def profile_job(db: Session, *, settings: Settings, job: ETLJob) -> ETLJob:
             db,
             job,
             "transform",
-            "Automatic medical-only mapping decisions generated; non-medical columns were excluded.",
+            (
+                "Automatic medical-only mapping decisions generated; non-medical columns were excluded."
+                if options.medical_only
+                else "Automatic high-confidence mappings generated; all source columns are preserved by default."
+            ),
             suggestions=len(job.suggested_mapping_json),
-            excluded=medical.summary["columnsExcluded"],
-            level="WARN",
+            excluded=excluded_count,
+            level="WARN" if options.medical_only and excluded_count else "INFO",
         )
         db.commit()
         db.refresh(job)

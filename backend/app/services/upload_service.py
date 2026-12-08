@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.etl.extract import ExtractResult, build_profile, extract_dataset
+from app.etl.options import EtlOptions, preservation_summary
 from app.etl.transform import suggest_mappings
 from app.models.dataset import Dataset, DatasetMetadata, DatasetVersion
 from app.models.enums import DatasetStatus, FileFormat, JobStatus
@@ -59,16 +60,44 @@ def create_upload(
     try:
         raw_path = storage.save_raw(dataset_id, "v1.0", filename, content)
         raw_relative_path = storage.relative_path(raw_path, kind="raw")
-        extracted: ExtractResult = extract_dataset(raw_path, file_format)
-        medical = filter_medical_columns(extracted.dataframe)
-        if len(medical.output_columns) == 0:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="No medical columns were detected. The original file was retained but cannot be processed.",
-            )
-        profile = build_profile(medical.frame, extracted.profile.sheet_name)
+        options = EtlOptions(
+            medical_only=bool(getattr(metadata, "medical_only", False)),
+            remove_duplicates=bool(getattr(metadata, "remove_duplicates", False)),
+            deduplicate_columns=list(getattr(metadata, "deduplicate_columns", []) or []),
+            drop_empty_columns=bool(getattr(metadata, "drop_empty_columns", False)),
+        )
+        extracted: ExtractResult = extract_dataset(
+            raw_path, file_format, drop_empty_columns=options.drop_empty_columns
+        )
+        if options.medical_only:
+            medical = filter_medical_columns(extracted.dataframe)
+            if len(medical.output_columns) == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="No medical columns were detected. The original file was retained but cannot be processed.",
+                )
+            profile_frame = medical.frame
+            column_selection = medical.summary
+            excluded_count = int(medical.summary["columnsExcluded"])
+        else:
+            profile_frame = extracted.dataframe
+            column_selection = preservation_summary(profile_frame, options)
+            excluded_count = 0
+        profile = build_profile(profile_frame, extracted.profile.sheet_name)
         profile_payload = profile.as_dict()
-        profile_payload["medicalFilter"] = medical.summary
+        profile_payload["medicalFilter"] = column_selection
+        profile_payload["columnSelection"] = column_selection
+        profile_payload["etlOptions"] = options.as_dict()
+        profile_payload["preservation"] = {
+            "columnsPreserved": len(profile_frame.columns) == extracted.profile.column_count,
+            "rowsPreserved": len(profile_frame) == extracted.profile.row_count,
+            "columnsBefore": extracted.profile.column_count,
+            "columnsAfter": len(profile_frame.columns),
+            "rowsBefore": extracted.profile.row_count,
+            "rowsAfter": len(profile_frame),
+            "medicalOnly": options.medical_only,
+            "deduplicationEnabled": options.remove_duplicates,
+        }
         suggestions = suggest_mappings([column.name for column in profile.columns])
 
         dataset = Dataset(
@@ -157,16 +186,21 @@ def create_upload(
             ETLJobLog(
                 job_id=job_id,
                 stage="transform",
-                level="WARN",
+                level="WARN" if options.medical_only and excluded_count else "INFO",
                 message=(
-                    "Automatic medical-only filtering retained clinical measurements, medical details, age and gender. "
-                    f"{medical.summary['columnsExcluded']} non-medical or identifying column(s) were excluded; "
+                    "Automatic medical-only filtering was explicitly requested. "
+                    f"{excluded_count} non-medical or identifying column(s) were excluded; "
                     "original values and files were not modified."
+                    if options.medical_only
+                    else (
+                        "All source columns and rows are preserved by default. Medical-only column selection "
+                        "and duplicate-row removal are opt-in; original values and files were not modified."
+                    )
                 ),
                 details_json={
                     "suggestions": len(suggestions),
-                    "medicalFilter": medical.summary,
-                    "approvedMappings": len([value for value in medical.mapping.values() if value]),
+                    "medicalFilter": column_selection,
+                    "etlOptions": options.as_dict(),
                 },
             )
         )
