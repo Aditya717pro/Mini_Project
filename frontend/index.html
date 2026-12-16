@@ -12,20 +12,14 @@
     try {
       var storedTheme = localStorage.getItem('meddatahub.theme');
       var themePref = storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : 'default';
-      var resolvedTheme = themePref;
-      if (themePref === 'default') {
-        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        resolvedTheme = prefersDark ? 'dark' : 'light';
-      }
+      var resolvedTheme = themePref === 'default' ? 'dark' : themePref;
       document.documentElement.dataset.theme = resolvedTheme;
       document.documentElement.dataset.themePreference = themePref;
       document.documentElement.style.colorScheme = resolvedTheme;
     } catch (error) {
-      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      var fallbackTheme = prefersDark ? 'dark' : 'light';
-      document.documentElement.dataset.theme = fallbackTheme;
+      document.documentElement.dataset.theme = 'dark';
       document.documentElement.dataset.themePreference = 'default';
-      document.documentElement.style.colorScheme = fallbackTheme;
+      document.documentElement.style.colorScheme = 'dark';
     }
   </script>
 </head>

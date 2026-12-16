@@ -243,9 +243,9 @@ const initialTheme = (): ThemeMode => {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (stored === 'default' || stored === 'light' || stored === 'dark') return stored;
   } catch {
-    return 'default';
+    return 'dark';
   }
-  return 'light';
+  return 'dark';
 };
 
 export const DemoProvider = ({ children }: { children: ReactNode }) => {

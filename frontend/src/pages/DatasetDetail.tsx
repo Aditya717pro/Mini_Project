@@ -164,7 +164,7 @@ export const DatasetDetail = () => {
           justifyContent: 'space-between',
           padding: '12px 16px',
           borderRadius: '12px',
-          background: hasAccess ? 'rgba(11, 37, 69, 0.06)' : 'rgba(11, 37, 69, 0.1)',
+          background: hasAccess ? 'rgba(249, 115, 22, 0.08)' : 'rgba(249, 115, 22, 0.14)',
           border: `1px solid ${hasAccess ? 'var(--primary)' : 'var(--amber)'}`,
           margin: '12px 0 16px'
         }}>

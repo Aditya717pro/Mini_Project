@@ -39,14 +39,14 @@ const StandardUserAvatar = () => (
       width: '100%',
       height: '100%',
       borderRadius: '50%',
-      background: 'linear-gradient(135deg, #0b2545 0%, #0f766e 100%)',
+      background: 'linear-gradient(135deg, #f97316 0%, #000000 100%)',
     }}
     aria-label="User avatar"
   >
     <defs>
       <linearGradient id="avatarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#ffffff" />
-        <stop offset="100%" stopColor="#7dd3fc" />
+        <stop offset="0%" stopColor="#000000" />
+        <stop offset="100%" stopColor="#f97316" />
       </linearGradient>
     </defs>
     {/* Head */}
@@ -61,10 +61,10 @@ const StandardUserAvatar = () => (
 
 const formatColor = (format: string) => {
   const upper = (format || '').toUpperCase();
-  if (upper === 'CSV') return '#0b2545';
-  if (upper === 'JSON') return '#123a6b';
-  if (upper === 'XLSX') return '#33547d';
-  return '#64748b';
+  if (upper === 'CSV') return '#f97316';
+  if (upper === 'JSON') return '#fdba74';
+  if (upper === 'XLSX') return '#ea580c';
+  return '#7c2d12';
 };
 
 const CROP_CANVAS_SIZE = 320;
@@ -188,11 +188,11 @@ export const Profile = () => {
     context.beginPath();
     context.rect(0, 0, canvas.width, canvas.height);
     context.arc(cropCenter.x, cropCenter.y, cropRadius, 0, Math.PI * 2);
-    context.fillStyle = 'rgba(2, 6, 23, 0.58)';
+    context.fillStyle = 'rgba(0, 0, 0, 0.68)';
     context.fill('evenodd');
     context.beginPath();
     context.arc(cropCenter.x, cropCenter.y, cropRadius, 0, Math.PI * 2);
-    context.strokeStyle = '#ffffff';
+    context.strokeStyle = '#f97316';
     context.lineWidth = 2;
     context.setLineDash([7, 5]);
     context.stroke();
@@ -403,7 +403,7 @@ export const Profile = () => {
     if (!outputContext) return;
     const sourceScale = 1 / geometry.scale;
     const cropSize = cropRadius * 2 * sourceScale;
-    outputContext.fillStyle = '#ffffff';
+    outputContext.fillStyle = '#000000';
     outputContext.fillRect(0, 0, output.width, output.height);
     outputContext.drawImage(
       image,
