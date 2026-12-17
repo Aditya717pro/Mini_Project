@@ -52,7 +52,7 @@ const tooltipStyle = {
   boxShadow: 'var(--shadow)',
 };
 
-const CHART_ORANGE_PALETTE = ['#f97316', '#fb923c', '#fdba74', '#ea580c', '#7c2d12'];
+const CHART_PALETTE = ['#40566B', '#78958A', '#527A9B', '#B9C9BE', '#477B62'];
 
 export const Dashboard = () => {
   const { datasets, jobs } = useDemo();
@@ -183,7 +183,7 @@ export const Dashboard = () => {
                 <Tooltip contentStyle={tooltipStyle} />
                 <Bar dataKey="count" name="Datasets" radius={[6, 6, 0, 0]}>
                   {domainData.map((entry, index) => (
-                    <Cell key={entry.name} fill={CHART_ORANGE_PALETTE[index % CHART_ORANGE_PALETTE.length]} />
+                    <Cell key={entry.name} fill={CHART_PALETTE[index % CHART_PALETTE.length]} />
                   ))}
                 </Bar>
               </BarChart>
@@ -200,21 +200,21 @@ export const Dashboard = () => {
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={monthlyData} margin={{ top: 12, right: 16, left: -16, bottom: 8 }}>
                 <defs>
-                  <linearGradient id="areaGlowUploads" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#f97316" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="#f97316" stopOpacity={0.0} />
+                  <linearGradient id="areaFillUploads" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#40566B" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="#40566B" stopOpacity={0} />
                   </linearGradient>
-                  <linearGradient id="areaGlowPublished" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#ea580c" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#ea580c" stopOpacity={0.0} />
+                  <linearGradient id="areaFillPublished" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#78958A" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#78958A" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--text-2)' }} axisLine={{ stroke: 'var(--border)' }} tickLine={false} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--text-2)' }} axisLine={false} tickLine={false} />
                 <Tooltip contentStyle={tooltipStyle} />
-                <Area type="monotone" dataKey="uploads" name="Uploads" stroke="#f97316" strokeWidth={2.5} fill="url(#areaGlowUploads)" />
-                <Area type="monotone" dataKey="published" name="Published" stroke="#ea580c" strokeWidth={2} fill="url(#areaGlowPublished)" />
+                <Area type="monotone" dataKey="uploads" name="Uploads" stroke="#40566B" strokeWidth={2.5} fill="url(#areaFillUploads)" />
+                <Area type="monotone" dataKey="published" name="Published" stroke="#78958A" strokeWidth={2} fill="url(#areaFillPublished)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>

@@ -39,14 +39,14 @@ const StandardUserAvatar = () => (
       width: '100%',
       height: '100%',
       borderRadius: '50%',
-      background: 'linear-gradient(135deg, #f97316 0%, #000000 100%)',
+      background: '#EEF3EF',
     }}
     aria-label="User avatar"
   >
     <defs>
       <linearGradient id="avatarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#000000" />
-        <stop offset="100%" stopColor="#f97316" />
+        <stop offset="0%" stopColor="#40566B" />
+        <stop offset="100%" stopColor="#78958A" />
       </linearGradient>
     </defs>
     {/* Head */}
@@ -61,10 +61,10 @@ const StandardUserAvatar = () => (
 
 const formatColor = (format: string) => {
   const upper = (format || '').toUpperCase();
-  if (upper === 'CSV') return '#f97316';
-  if (upper === 'JSON') return '#fdba74';
-  if (upper === 'XLSX') return '#ea580c';
-  return '#7c2d12';
+  if (upper === 'CSV') return '#40566B';
+  if (upper === 'JSON') return '#78958A';
+  if (upper === 'XLSX') return '#527A9B';
+  return '#68746F';
 };
 
 const CROP_CANVAS_SIZE = 320;
@@ -188,11 +188,11 @@ export const Profile = () => {
     context.beginPath();
     context.rect(0, 0, canvas.width, canvas.height);
     context.arc(cropCenter.x, cropCenter.y, cropRadius, 0, Math.PI * 2);
-    context.fillStyle = 'rgba(0, 0, 0, 0.68)';
+    context.fillStyle = 'rgba(38, 50, 56, 0.55)';
     context.fill('evenodd');
     context.beginPath();
     context.arc(cropCenter.x, cropCenter.y, cropRadius, 0, Math.PI * 2);
-    context.strokeStyle = '#f97316';
+    context.strokeStyle = '#40566B';
     context.lineWidth = 2;
     context.setLineDash([7, 5]);
     context.stroke();
@@ -403,7 +403,7 @@ export const Profile = () => {
     if (!outputContext) return;
     const sourceScale = 1 / geometry.scale;
     const cropSize = cropRadius * 2 * sourceScale;
-    outputContext.fillStyle = '#000000';
+    outputContext.fillStyle = '#F6F6F1';
     outputContext.fillRect(0, 0, output.width, output.height);
     outputContext.drawImage(
       image,

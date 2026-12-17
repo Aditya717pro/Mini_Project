@@ -8,7 +8,7 @@ export interface PasswordResetRequestResult {
   previewUrl?: string | null;
 }
 
-export type ThemeMode = 'default' | 'light' | 'dark';
+export type ThemeMode = 'light';
 
 export type AccessLevel = 'Open' | 'Controlled' | 'Restricted';
 

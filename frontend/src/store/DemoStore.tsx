@@ -238,15 +238,7 @@ const THEME_STORAGE_KEY = 'meddatahub.theme';
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : 'Unexpected API error');
 
-const initialTheme = (): ThemeMode => {
-  try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === 'default' || stored === 'light' || stored === 'dark') return stored;
-  } catch {
-    return 'dark';
-  }
-  return 'dark';
-};
+const initialTheme = (): ThemeMode => 'light';
 
 export const DemoProvider = ({ children }: { children: ReactNode }) => {
   const navigate = useNavigate();
@@ -298,52 +290,15 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       // Storage unavailable or disabled
     }
 
-    const applyTheme = () => {
-      let resolved: 'light' | 'dark' = 'light';
-      if (theme === 'default') {
-        const prefersDark =
-          typeof window !== 'undefined' &&
-          window.matchMedia &&
-          window.matchMedia('(prefers-color-scheme: dark)').matches;
-        resolved = prefersDark ? 'dark' : 'light';
-      } else {
-        resolved = theme;
-      }
-      document.documentElement.dataset.theme = resolved;
-      document.documentElement.dataset.themePreference = theme;
-      document.documentElement.style.colorScheme = resolved;
-    };
-
-    applyTheme();
-
-    if (theme === 'default' && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      const handleSystemThemeChange = () => {
-        applyTheme();
-      };
-      if (mediaQuery.addEventListener) {
-        mediaQuery.addEventListener('change', handleSystemThemeChange);
-        return () => mediaQuery.removeEventListener('change', handleSystemThemeChange);
-      } else if ('addListener' in mediaQuery) {
-        (mediaQuery as { addListener: (cb: () => void) => void }).addListener(handleSystemThemeChange);
-        return () =>
-          (mediaQuery as { removeListener: (cb: () => void) => void }).removeListener(handleSystemThemeChange);
-      }
-    }
+    document.documentElement.dataset.theme = 'light';
+    document.documentElement.dataset.themePreference = 'light';
+    document.documentElement.style.colorScheme = 'light';
   }, [theme]);
 
   const setTheme = useCallback(
-    (next: ThemeMode) => {
-      setThemeState(next);
-      if (next === 'default') {
-        const prefersDark =
-          typeof window !== 'undefined' &&
-          window.matchMedia &&
-          window.matchMedia('(prefers-color-scheme: dark)').matches;
-        notify('info', 'Theme: System', prefersDark ? 'Dark mode' : 'Light mode');
-      } else {
-        notify('info', `Theme: ${next === 'dark' ? 'Dark' : 'Light'}`);
-      }
+    (_next: ThemeMode) => {
+      setThemeState('light');
+      notify('info', 'Theme: Light', 'MedDataHub uses the light theme only.');
     },
     [notify],
   );

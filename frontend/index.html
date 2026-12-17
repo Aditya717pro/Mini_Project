@@ -9,18 +9,10 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <title>MedDataHub</title>
   <script>
-    try {
-      var storedTheme = localStorage.getItem('meddatahub.theme');
-      var themePref = storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : 'default';
-      var resolvedTheme = themePref === 'default' ? 'dark' : themePref;
-      document.documentElement.dataset.theme = resolvedTheme;
-      document.documentElement.dataset.themePreference = themePref;
-      document.documentElement.style.colorScheme = resolvedTheme;
-    } catch (error) {
-      document.documentElement.dataset.theme = 'dark';
-      document.documentElement.dataset.themePreference = 'default';
-      document.documentElement.style.colorScheme = 'dark';
-    }
+    // Strict light-only UI: any stored theme is ignored; dark/default never resolve.
+    document.documentElement.dataset.theme = 'light';
+    document.documentElement.dataset.themePreference = 'light';
+    document.documentElement.style.colorScheme = 'light';
   </script>
 </head>
 

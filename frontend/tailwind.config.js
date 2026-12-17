@@ -8,17 +8,35 @@ export default {
     extend: {
       colors: {
         med: {
-          blue: '#f97316',
-          teal: '#fdba74',
-          ink: '#000000',
-          mist: '#111111',
+          blue: '#40566B',
+          teal: '#78958A',
+          ink: '#263238',
+          mist: '#F6F6F1',
+          sage: '#B9C9BE',
+          white: '#FFFFFF',
+          slate: '#E5E8E2',
+          text: '#68746F',
+          muted: '#929C96',
+          border: '#E2E6E1',
+          'sage-bg': '#EEF3EF',
+          'blue-bg': '#EDF2F6',
+          success: '#477B62',
+          warning: '#B88742',
+          error: '#B65F5F',
+          info: '#527A9B',
         },
       },
+      ringColor: {
+        DEFAULT: 'rgba(120, 149, 138, 0.28)',
+      },
+      ringOffsetColor: {
+        DEFAULT: '#FFFFFF',
+      },
       boxShadow: {
-        card: '0 14px 40px rgba(249, 115, 22, 0.16)',
+        card: '0 2px 8px rgba(38, 50, 56, 0.06)',
       },
       borderRadius: {
-        card: '18px',
+        card: '12px',
       },
     },
   },
