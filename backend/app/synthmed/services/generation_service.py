@@ -2268,54 +2268,49 @@ def run_generation_job(
                 model_selection = dict(config.get("modelSelection") or {})
                 automatic_request = condition_service.is_automatic_model(config.get("requestedModel"))
                 primary_model = model
-                candidates = condition_service.automatic_candidates(model) if automatic_request else (model,)
                 attempts_log: list[dict[str, Any]] = []
                 generated_result: dict[str, Any] | None = None
-                for candidate_index, candidate_model in enumerate(candidates):
-                    attempt = {"model": candidate_model, "status": "Started"}
-                    attempts_log.append(attempt)
-                    try:
-                        generated_result = _train_and_generate_model(
-                            job=job,
-                            db=db,
-                            settings=settings,
-                            storage=storage,
-                            prepared=prepared,
-                            model=candidate_model,
-                            mode=mode,
-                            sampling_plan=sampling_plan,
-                            normalized_conditions=normalized_conditions,
-                            preservation_plan=preservation_plan,
-                            source_preserving=source_preserving,
-                            profile=profile,
-                            anchor_meta_accum=anchor_meta_accum,
-                        )
-                        model = candidate_model
-                        attempt["status"] = "Succeeded"
-                        break
-                    except Exception as candidate_error:
-                        attempt["status"] = "Failed"
-                        attempt["error"] = str(candidate_error)[:600]
-                        if candidate_index + 1 == len(candidates):
-                            config = dict(job.config_json or {})
-                            failed_selection = dict(config.get("modelSelection") or {})
-                            failed_selection["attempts"] = json_safe(attempts_log)
-                            failed_selection["fallbackUsed"] = bool(automatic_request and len(attempts_log) > 1)
-                            failed_selection["fallbackReason"] = "All automatic model candidates failed."
-                            config["modelSelection"] = json_safe(failed_selection)
-                            job.config_json = json_safe(config)
-                            db.commit()
-                            raise
-                        logger.warning(
-                            "Automatic model %s failed for job %s; trying next candidate",
-                            candidate_model,
-                            job.id,
-                        )
-                        db.rollback()
-                        job = db.get(SynthMedGenerationJob, job_id)
-                        if job is None:
-                            return None
-                        config = dict(job.config_json or {})
+                attempt = {"model": model, "status": "Started"}
+                attempts_log.append(attempt)
+                try:
+                    generated_result = _train_and_generate_model(
+                        job=job,
+                        db=db,
+                        settings=settings,
+                        storage=storage,
+                        prepared=prepared,
+                        model=model,
+                        mode=mode,
+                        sampling_plan=sampling_plan,
+                        normalized_conditions=normalized_conditions,
+                        preservation_plan=preservation_plan,
+                        source_preserving=source_preserving,
+                        profile=profile,
+                        anchor_meta_accum=anchor_meta_accum,
+                    )
+                    attempt["status"] = "Succeeded"
+                except Exception as candidate_error:
+                    attempt["status"] = "Failed"
+                    attempt["error"] = str(candidate_error)[:600]
+                    config = dict(job.config_json or {})
+                    failed_selection = dict(config.get("modelSelection") or {})
+                    failed_selection["attempts"] = json_safe(attempts_log)
+                    failed_selection["fallbackUsed"] = False
+                    failed_selection["fallbackReason"] = (
+                        f"Selected model {model} failed. Automatic fallback is disabled to prevent silent model substitution."
+                        if automatic_request
+                        else f"Selected model {model} failed. No fallback was attempted."
+                    )
+                    config["modelSelection"] = json_safe(failed_selection)
+                    config["selectedModel"] = model
+                    config["samplerUsed"] = model
+                    job.config_json = json_safe(config)
+                    job.selected_model = model
+                    job.model_name = condition_service.MODEL_LABELS.get(model, model)
+                    db.commit()
+                    raise RuntimeError(
+                        f"{condition_service.MODEL_LABELS.get(model, model)} generation failed: {candidate_error}"
+                    ) from candidate_error
                 if generated_result is None:
                     raise RuntimeError("No synthesis model produced a validated dataset.")
                 synthetic = generated_result["synthetic"]
@@ -2331,17 +2326,11 @@ def run_generation_job(
                 config["strategyLabel"] = model_label
                 config["generationStrategyLabel"] = model_label
                 model_selection["selectedModel"] = model
-                model_selection["candidateOrder"] = list(candidates)
+                model_selection["candidateOrder"] = [model]
                 model_selection["attempts"] = json_safe(attempts_log)
-                model_selection["fallbackUsed"] = bool(automatic_request and model != primary_model)
-                if model_selection["fallbackUsed"]:
-                    failed = [item for item in attempts_log if item.get("status") == "Failed"]
-                    model_selection["fallbackReason"] = (
-                        f"Automatic model {primary_model} failed validation or sampling; "
-                        f"completed with {model}."
-                        if failed
-                        else f"Automatic generation completed with {model}."
-                    )
+                model_selection["fallbackUsed"] = False
+                if automatic_request:
+                    model_selection["fallbackReason"] = "Automatic selection chose a model; no fallback substitution was attempted."
                 config["modelSelection"] = json_safe(model_selection)
                 job.config_json = json_safe(config)
                 job.selected_model = model

@@ -446,10 +446,10 @@ def test_automatic_selection_policy_uses_dataset_signals() -> None:
     assert "dominant-category share" in dominant_selection["reason"]
 
 
-def test_automatic_fallback_records_actual_model_and_keeps_failed_attempts(
+def test_automatic_selection_does_not_silently_fallback_to_other_model(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    email = f"auto-fallback-{uuid4().hex}@example.test"
+    email = f"auto-no-fallback-{uuid4().hex}@example.test"
     register_user(client, email)
     headers = auth_headers(client, email)
     source_id = upload(client, headers, FICTIONAL_CSV)
@@ -461,20 +461,17 @@ def test_automatic_fallback_records_actual_model_and_keeps_failed_attempts(
 
     monkeypatch.setitem(condition_service.MODEL_CLASSES, "CTGAN", FailingCTGAN)
     job = start_job(client, headers, source_id, model="AUTO")
-    assert job["status"] == "Completed", job["error"]
-    assert job["selectedModel"] == "TVAE"
-    assert job["requestedRecordCount"] == 8
-    assert job["generatedRecordCount"] == 8
+    assert job["status"] == "Failed"
+    assert job["selectedModel"] == "CTGAN"
+    assert job["generatedDatasetId"] == ""
+    assert "forced CTGAN training failure" in job["error"]
     selection = job["modelSelection"]
-    assert selection["fallbackUsed"] is True
-    assert selection["selectedModel"] == "TVAE"
-    assert selection["attempts"][0] == {
-        "model": "CTGAN",
-        "status": "Failed",
-        "error": "forced CTGAN training failure",
-    }
-    assert selection["attempts"][1]["status"] == "Succeeded"
-    assert "failed validation or sampling" in selection["fallbackReason"]
+    assert selection["fallbackUsed"] is False
+    assert selection["selectedModel"] == "CTGAN"
+    assert len(selection["attempts"]) == 1
+    assert selection["attempts"][0]["model"] == "CTGAN"
+    assert selection["attempts"][0]["status"] == "Failed"
+    assert "No fallback" in selection["fallbackReason"] or "no fallback" in selection["fallbackReason"].lower()
 
 
 def test_automatic_model_failure_marks_job_failed_without_generated_dataset(
