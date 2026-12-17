@@ -23,10 +23,10 @@ if (!existsSync(venvPython)) {
 const migration = spawnSync(venvPython, ['-m', 'alembic', 'upgrade', 'head'], {
   cwd: backend,
   stdio: 'inherit',
+  env: { ...process.env },
 });
 if (migration.status !== 0) {
-  console.error('Database migration failed. Check backend/.env and the migration history.');
-  process.exit(migration.status ?? 1);
+  console.error('Database migration failed. The server will still try to start; check backend/.env and DB state.');
 }
 
 const children = [];
@@ -68,12 +68,13 @@ function start(name, child) {
   children.push(child);
   child.on('error', (error) => {
     console.error(`[${name}] failed to start: ${error.message}`);
-    shutdown(1);
   });
   child.on('exit', (code, signal) => {
     if (shuttingDown) return;
     console.error(`[${name}] stopped (code ${code ?? 'null'}, signal ${signal ?? 'none'})`);
-    shutdown(code ?? 1);
+    if (name === 'backend') {
+      console.error('[backend] Frontend is still running. Fix the backend error, then restart with "npm run dev".');
+    }
   });
 }
 
@@ -82,8 +83,8 @@ start('frontend', frontendProcess);
 
 const backendProcess = spawn(
   venvPython,
-  ['-m', 'uvicorn', 'app.main:app', '--reload', '--host', '127.0.0.1', '--port', '8000'],
-  { cwd: backend, stdio: 'inherit' },
+  ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000'],
+  { cwd: backend, stdio: 'inherit', env: { ...process.env } },
 );
 start('backend', backendProcess);
 

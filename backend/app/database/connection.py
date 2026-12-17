@@ -12,16 +12,18 @@ def build_engine(
 ) -> Engine:
     """Create an engine without opening a connection.
 
-    SQLite is supported for tests and local development. Production deployments
-    should supply a MySQL URL through the DATABASE_URL environment variable.
+    SQLite is the default for simple local development. MySQL is supported when
+    DATABASE_URL points to MySQL.
     """
 
     kwargs: dict[str, Any] = {
         "pool_pre_ping": True,
-        "pool_recycle": 3600,
         "echo": echo,
     }
-    if database_url.startswith("mysql"):
+    if database_url.startswith("sqlite"):
+        kwargs["connect_args"] = {"check_same_thread": False}
+    elif database_url.startswith("mysql"):
+        kwargs["pool_recycle"] = 3600
         kwargs["connect_args"] = {"connect_timeout": connect_timeout}
     return create_engine(database_url, **kwargs)
 

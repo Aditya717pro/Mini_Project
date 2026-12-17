@@ -17,7 +17,7 @@ from app.synthmed.services.medical_schema_service import (
     MEASUREMENTS,
 )
 
-RETAINED_CATEGORIES = {"age", "gender", "medical_detail", "medical_measurement"}
+RETAINED_CATEGORIES = {"age", "gender", "medical_detail", "medical_measurement", "other_tabular"}
 EXCLUDED_CATEGORIES = {
     "personal_identifier",
     "location",
@@ -26,7 +26,6 @@ EXCLUDED_CATEGORIES = {
     "date_of_birth",
     "administrative",
     "non_medical",
-    "ambiguous",
     "internal_review",
 }
 
@@ -207,7 +206,43 @@ def classify_column_name(name: str) -> tuple[str, str]:
         return "medical_measurement", "Recognised clinical measurement alias or unit-bearing measurement name."
     if MEDICAL_DETAIL_PATTERN.search(key):
         return "medical_detail", "Recognised medical detail terminology."
-    return "ambiguous", "No reliable medical terminology detected; excluded conservatively."
+    return "other_tabular", "No reliable PII/administrative signal detected; retained as a non-PII tabular column."
+
+
+_NUM_RANGE_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)\s*$")
+_MONTHS = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+}
+_MONTH_RANGE_RE = re.compile(
+    r"^\s*(?:(?P<a>\d{1,2})\s*-\s*(?P<bmon>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|"
+    r"(?P<amon>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s*-\s*(?P<b>\d{1,2}))\s*$",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_numeric_interval(value: str) -> bool:
+    text = str(value).strip()
+    if not text:
+        return False
+    match = _NUM_RANGE_RE.match(text)
+    if match:
+        try:
+            low = float(match.group(1))
+            high = float(match.group(2))
+        except ValueError:
+            return False
+        return low <= high
+    month = _MONTH_RANGE_RE.match(text)
+    if not month:
+        return False
+    if month.group("a") is not None:
+        left = int(month.group("a"))
+        right = _MONTHS[month.group("bmon").lower()]
+    else:
+        left = _MONTHS[month.group("amon").lower()]
+        right = int(month.group("b"))
+    return 0 <= min(left, right) <= 31 and 0 <= max(left, right) <= 31 and left <= right
 
 
 def _content_reason(series: pd.Series, category: str) -> str | None:
@@ -223,6 +258,9 @@ def _content_reason(series: pd.Series, category: str) -> str | None:
     if sample.str.match(LONG_ID_PATTERN).mean() >= 0.5:
         return "identifier_like_token_pattern"
     if category in RETAINED_CATEGORIES:
+        return None
+    interval_share = float(sample.map(_looks_like_numeric_interval).mean())
+    if interval_share >= 0.5:
         return None
     parsed = pd.to_datetime(sample, errors="coerce", format="mixed")
     if parsed.notna().mean() >= 0.8:

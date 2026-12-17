@@ -1045,17 +1045,18 @@ def _upsert_report(
 def analyse_source(db: Session, source: SynthMedSourceDataset, settings: Settings) -> dict[str, Any]:
     storage = SynthMedStorageService(settings)
     path = storage.resolve_source(source.stored_path)
-    frame = read_source_dataframe(path, source.file_format)
     raw_frame = read_raw_dataframe(path, source.file_format)
-    analysis = analyse_dataframe(frame)
     medical = medical_schema_service.profile_medical_schema(raw_frame)
+    approved = [str(column) for column in (medical.get("approvedOutputColumns") or []) if column in raw_frame.columns]
+    frame = raw_frame.loc[:, approved].copy() if approved else raw_frame.copy()
+    analysis = analyse_dataframe(frame)
     model_selection = condition_service.select_automatic_model({"frame": frame, "analysis": analysis}, {})
     return {
         "sourceDatasetId": source.id,
         "datasetName": source.dataset_name,
         "originalFilename": source.original_filename,
         **json_safe(analysis),
-        "approvedOutputColumns": medical["approvedOutputColumns"],
+        "approvedOutputColumns": approved,
         "excludedColumnNames": medical["medicalFilter"]["excludedColumnNames"],
         "medicalFilter": medical["medicalFilter"],
         "automaticModel": model_selection["selectedModel"],
@@ -1063,10 +1064,10 @@ def analyse_source(db: Session, source: SynthMedSourceDataset, settings: Setting
         "modelSelection": json_safe(model_selection),
         "generationReady": analysis["totalRecords"] >= 10 and analysis["totalColumns"] >= 2,
         "guidance": (
-            "Medical columns are selected automatically. Identifiers, dates, location, institution and "
-            "administrative fields are excluded before generation."
+            "Supported source columns are selected automatically. Detected identifiers/PII columns are excluded; "
+            "all other supported columns are preserved for generation."
             if analysis["totalRecords"] >= 10 and analysis["totalColumns"] >= 2
-            else "CTGAN needs at least 10 records and 2 medical columns for meaningful training."
+            else "Synthetic generation needs at least 10 records and 2 supported columns for meaningful training."
         ),
     }
 
@@ -1115,7 +1116,9 @@ def start_generation_job(
     config["clinicalSetup"] = clinical_setup
 
     storage = SynthMedStorageService(settings)
-    frame = read_source_dataframe(storage.resolve_source(source.stored_path), source.file_format)
+    raw_frame = read_raw_dataframe(storage.resolve_source(source.stored_path), source.file_format)
+    approved = [str(column) for column in (config.get("approvedOutputColumns") or []) if column in raw_frame.columns]
+    frame = raw_frame.loc[:, approved].copy() if approved else raw_frame.copy()
     prepared_for_plan = prepare_dataframe(frame, config)
 
     if strict_generation:
@@ -2979,20 +2982,21 @@ def models_payload() -> dict[str, Any]:
 def dataset_columns_payload(
     db: Session, source: SynthMedSourceDataset, user: User, settings: Settings, model: str = "CTGAN"
 ) -> dict[str, Any]:
+    storage = SynthMedStorageService(settings)
+    raw_frame = read_raw_dataframe(storage.resolve_source(source.stored_path), source.file_format)
+    medical = medical_schema_service.profile_medical_schema(raw_frame)
+    approved = [str(column) for column in (medical.get("approvedOutputColumns") or []) if column in raw_frame.columns]
+    frame = raw_frame.loc[:, approved].copy() if approved else raw_frame.copy()
     validation = condition_service.validate_conditions(
         source=source,
-        config={"model": model, "conditions": [], "selectedColumns": None},
+        config={"model": model, "conditions": [], "selectedColumns": approved or None, "approvedOutputColumns": approved},
         settings=settings,
     )
-    storage = SynthMedStorageService(settings)
-    frame = read_source_dataframe(storage.resolve_source(source.stored_path), source.file_format)
-    raw_frame = read_raw_dataframe(storage.resolve_source(source.stored_path), source.file_format)
     analysis = analyse_dataframe(frame)
-    medical = medical_schema_service.profile_medical_schema(raw_frame)
     return {
         "sourceDatasetId": source.id,
-        "totalColumns": int(len(frame.columns)),
-        "approvedOutputColumns": medical["approvedOutputColumns"],
+        "totalColumns": int(len(raw_frame.columns)),
+        "approvedOutputColumns": approved,
         "medicalFilter": medical["medicalFilter"],
         "eligibleColumns": validation["eligibleColumns"],
         "ineligibleColumns": validation["ineligibleColumns"],
@@ -3004,7 +3008,7 @@ def dataset_columns_payload(
         "generationReady": analysis["totalRecords"] >= 10 and analysis["totalColumns"] >= 2,
         "guidance": (
             "Only eligible columns can be used as exact equality conditions. "
-            "Patient identifiers are excluded from generation and condition validation."
+            "Detected identifier/PII columns are excluded from generation and condition validation."
         ),
     }
 
