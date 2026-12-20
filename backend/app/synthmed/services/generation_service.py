@@ -29,7 +29,6 @@ from app.db.session import SessionLocal
 from app.models.enums import UserRole
 from app.models.user import User
 from app.services.audit_service import log_audit
-from app.services.medical_column_service import read_medical_frame as read_source_dataframe
 from app.synthmed.models import (
     SynthMedEvaluationReport,
     SynthMedGeneratedDataset,
@@ -41,6 +40,7 @@ from app.synthmed.services import (
     clinical_reference_service,
     condition_service,
     medical_schema_service,
+    numeric_range_service,
     strict_source_aligned_service,
     versioning_service,
 )
@@ -142,10 +142,16 @@ def _status(job: SynthMedGenerationJob, value: str, **updates: Any) -> None:
 
 def _error_details(error: Exception) -> dict[str, Any]:
     tb = traceback.format_exc()[-2000:]
-    msg = str(error)[:1200] or f"{type(error).__name__} raised during generation."
+    details: dict[str, Any] = {}
+    if isinstance(error, strict_source_aligned_service.StrictGenerationRejection):
+        message = error.public_message
+        details["attemptDiagnostics"] = error.diagnostics
+    else:
+        message = str(error)[:1200] or f"{type(error).__name__} raised during generation."
     return {
         "type": type(error).__name__,
-        "message": f"{msg}\n{tb}"[:3000],
+        "message": message[:600],
+        "details": json_safe(details),
         "traceback": tb,
     }
 
@@ -1049,6 +1055,9 @@ def analyse_source(db: Session, source: SynthMedSourceDataset, settings: Setting
     medical = medical_schema_service.profile_medical_schema(raw_frame)
     approved = [str(column) for column in (medical.get("approvedOutputColumns") or []) if column in raw_frame.columns]
     frame = raw_frame.loc[:, approved].copy() if approved else raw_frame.copy()
+    frame, _, numeric_range_report = numeric_range_service.apply_numeric_range_conversion(
+        frame, {"convertNumericRanges": True}, approved
+    )
     analysis = analyse_dataframe(frame)
     model_selection = condition_service.select_automatic_model({"frame": frame, "analysis": analysis}, {})
     return {
@@ -1057,6 +1066,8 @@ def analyse_source(db: Session, source: SynthMedSourceDataset, settings: Setting
         "originalFilename": source.original_filename,
         **json_safe(analysis),
         "approvedOutputColumns": approved,
+        "numericRangeColumns": list(numeric_range_report.get("detectedColumns") or []),
+        "numericRangeDetection": json_safe(numeric_range_report),
         "excludedColumnNames": medical["medicalFilter"]["excludedColumnNames"],
         "medicalFilter": medical["medicalFilter"],
         "automaticModel": model_selection["selectedModel"],
@@ -1119,6 +1130,7 @@ def start_generation_job(
     raw_frame = read_raw_dataframe(storage.resolve_source(source.stored_path), source.file_format)
     approved = [str(column) for column in (config.get("approvedOutputColumns") or []) if column in raw_frame.columns]
     frame = raw_frame.loc[:, approved].copy() if approved else raw_frame.copy()
+    frame, config, _ = numeric_range_service.apply_numeric_range_conversion(frame, config, approved)
     prepared_for_plan = prepare_dataframe(frame, config)
 
     if strict_generation:
@@ -1509,8 +1521,9 @@ def _validate_synthetic_frame(
             failures.append(f"Unexpected categories for {resolved}: {unexpected}")
 
     age_column = _resolve_age_column(list(synthetic.columns), config)
+    age_is_categorical = bool(age_column) and age_column in set(config.get("categoricalColumns") or [])
     age_bounds = _age_bounds(config, prepared["frame"], age_column)
-    if age_column and age_column in synthetic.columns:
+    if age_column and age_column in synthetic.columns and not age_is_categorical:
         numeric_age = pd.to_numeric(synthetic[age_column], errors="coerce")
         invalid_mask = numeric_age.isna() | (numeric_age % 1 != 0)
         if strict_generation and bool(config.get("preserveMissingness", True)):
@@ -2173,7 +2186,22 @@ def run_generation_job(
             if source is None:
                 raise RuntimeError("Source dataset no longer exists.")
             source_path = storage.resolve_source(source.stored_path)
-            frame = read_source_dataframe(source_path, source.file_format)
+            config = dict(job.config_json or {})
+            raw_frame = read_raw_dataframe(source_path, source.file_format)
+            approved_output_columns = [
+                str(column)
+                for column in (config.get("approvedOutputColumns") or raw_frame.columns)
+                if column in raw_frame.columns
+            ]
+            frame = (
+                raw_frame.loc[:, approved_output_columns].copy()
+                if approved_output_columns
+                else raw_frame.copy()
+            )
+            frame, config, numeric_range_report = numeric_range_service.apply_numeric_range_conversion(
+                frame, config, approved_output_columns
+            )
+            job.config_json = json_safe(config)
             prepared = prepare_dataframe(frame, job.config_json)
             preservation_plan = dict(
                 job.config_json.get("sourcePreservationPlanInternal")
@@ -2185,8 +2213,21 @@ def run_generation_job(
                     normalized_conditions,
                 )
             )
+            plan_tolerances = preservation_plan.get("numericTolerances")
+            if isinstance(plan_tolerances, dict):
+                merged_tolerances = dict(config.get("numericTolerances") or {})
+                for column, value in plan_tolerances.items():
+                    if str(column) not in merged_tolerances:
+                        merged_tolerances[str(column)] = value
+                if merged_tolerances:
+                    config["numericTolerances"] = json_safe(merged_tolerances)
+                    job.config_json = json_safe(config)
 
-            preprocessing_path = _save_report(storage, job.id, "preprocessing_report.json", prepared["report"])
+            preprocessing_payload = dict(prepared["report"])
+            preprocessing_payload["numericRangeConversions"] = json_safe(numeric_range_report)
+            preprocessing_path = _save_report(
+                storage, job.id, "preprocessing_report.json", preprocessing_payload
+            )
             metadata_path = _save_report(storage, job.id, "metadata.json", prepared["metadataDict"])
 
             profile = str(job.config_json.get("generationProfile") or "Standard")
@@ -2213,9 +2254,6 @@ def run_generation_job(
                 "rejectionCounts": {},
             }
             final_alignment: dict[str, Any] | None = None
-            approved_output_columns = [
-                str(column) for column in (job.config_json.get("approvedOutputColumns") or frame.columns)
-            ]
             strict_positions: list[int] = []
 
             if strict_generation:
@@ -2270,7 +2308,6 @@ def run_generation_job(
                 config = dict(job.config_json or {})
                 model_selection = dict(config.get("modelSelection") or {})
                 automatic_request = condition_service.is_automatic_model(config.get("requestedModel"))
-                primary_model = model
                 attempts_log: list[dict[str, Any]] = []
                 generated_result: dict[str, Any] | None = None
                 attempt = {"model": model, "status": "Started"}
@@ -2300,9 +2337,10 @@ def run_generation_job(
                     failed_selection["attempts"] = json_safe(attempts_log)
                     failed_selection["fallbackUsed"] = False
                     failed_selection["fallbackReason"] = (
-                        f"Selected model {model} failed. Automatic fallback is disabled to prevent silent model substitution."
+                        f"No fallback was attempted: selected model {model} failed and automatic fallback is disabled "
+                        "to prevent silent model substitution."
                         if automatic_request
-                        else f"Selected model {model} failed. No fallback was attempted."
+                        else f"No fallback was attempted: selected model {model} failed."
                     )
                     config["modelSelection"] = json_safe(failed_selection)
                     config["selectedModel"] = model
@@ -2333,7 +2371,9 @@ def run_generation_job(
                 model_selection["attempts"] = json_safe(attempts_log)
                 model_selection["fallbackUsed"] = False
                 if automatic_request:
-                    model_selection["fallbackReason"] = "Automatic selection chose a model; no fallback substitution was attempted."
+                    model_selection["fallbackReason"] = (
+                        "Automatic selection chose a model; no fallback substitution was attempted."
+                    )
                 config["modelSelection"] = json_safe(model_selection)
                 job.config_json = json_safe(config)
                 job.selected_model = model
@@ -2344,6 +2384,14 @@ def run_generation_job(
                     if source_preserving
                     else None
                 )
+
+            synthetic, range_constraint = numeric_range_service.constrain_generated_ranges(
+                synthetic, job.config_json
+            )
+            config = dict(job.config_json or {})
+            config["numericRangeConstraints"] = json_safe(range_constraint)
+            job.config_json = json_safe(config)
+            rejection_report["numericRangeConstraints"] = json_safe(range_constraint)
 
             if strict_generation:
                 final_bmi_correction = dict(bmi_correction)
@@ -2562,7 +2610,7 @@ def run_generation_job(
                 report_type="preprocessing",
                 method="SynthMed deterministic preprocessing pipeline",
                 score=None,
-                payload=prepared["report"],
+                payload=preprocessing_payload,
                 file_path=preprocessing_path,
             )
             clinical_payload = {
@@ -2626,6 +2674,8 @@ def run_generation_job(
                 "clinicalValidation": clinical_report_public,
                 "schemaValidation": schema_validation,
                 "rejectionSampling": rejection_report,
+                "numericRangeConversions": json_safe(job.config_json.get("numericRangeConversions") or {}),
+                "numericRangeConstraints": json_safe(job.config_json.get("numericRangeConstraints") or {}),
                 "sourcePreservation": preservation_report,
                 "sourceIdentity": json_safe(job.config_json.get("sourceIdentity") or {}),
                 "artifactVerification": json_safe(job.config_json.get("artifactVerification") or {}),
@@ -2987,9 +3037,18 @@ def dataset_columns_payload(
     medical = medical_schema_service.profile_medical_schema(raw_frame)
     approved = [str(column) for column in (medical.get("approvedOutputColumns") or []) if column in raw_frame.columns]
     frame = raw_frame.loc[:, approved].copy() if approved else raw_frame.copy()
+    validation_config = {
+        "model": model,
+        "conditions": [],
+        "selectedColumns": approved or None,
+        "approvedOutputColumns": approved,
+    }
+    frame, validation_config, numeric_range_report = numeric_range_service.apply_numeric_range_conversion(
+        frame, validation_config, approved
+    )
     validation = condition_service.validate_conditions(
         source=source,
-        config={"model": model, "conditions": [], "selectedColumns": approved or None, "approvedOutputColumns": approved},
+        config=validation_config,
         settings=settings,
     )
     analysis = analyse_dataframe(frame)
@@ -3000,6 +3059,8 @@ def dataset_columns_payload(
         "medicalFilter": medical["medicalFilter"],
         "eligibleColumns": validation["eligibleColumns"],
         "ineligibleColumns": validation["ineligibleColumns"],
+        "numericRangeColumns": list(numeric_range_report.get("detectedColumns") or []),
+        "numericRangeDetection": json_safe(numeric_range_report),
         "numericalColumns": analysis["numericalColumns"],
         "categoricalColumns": analysis["categoricalColumns"],
         "booleanColumns": analysis["booleanColumns"],
