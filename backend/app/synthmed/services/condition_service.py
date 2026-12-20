@@ -22,6 +22,7 @@ from app.synthmed.services.dataset_service import (
     read_source_dataframe,
 )
 from app.synthmed.services.medical_schema_service import profile_medical_schema
+from app.synthmed.services.numeric_range_service import apply_numeric_range_conversion
 from app.synthmed.services.storage_service import SynthMedStorageService
 
 SUPPORTED_OPERATOR = "eq"
@@ -429,10 +430,25 @@ def validate_conditions(
 
     requested_model = config.get("model")
     prepared: dict[str, Any] | None = None
+    numeric_range_report: dict[str, Any] = {}
     try:
         storage = SynthMedStorageService(settings)
         frame = read_source_dataframe(storage.resolve_source(source.stored_path), source.file_format)
-        prepared = prepare_dataframe(frame, dict(config))
+        validation_config = dict(config)
+        conversion_columns = [
+            str(column)
+            for column in (
+                validation_config.get("approvedOutputColumns")
+                or validation_config.get("selectedColumns")
+                or frame.columns
+            )
+            if column in frame.columns
+        ]
+        frame, validation_config, numeric_range_report = apply_numeric_range_conversion(
+            frame, validation_config, conversion_columns
+        )
+        config = validation_config
+        prepared = prepare_dataframe(frame, config)
     except (HTTPException, ValueError, FileNotFoundError, OSError) as error:
         detail = error.detail if isinstance(error, HTTPException) else str(error)
         return {
@@ -445,6 +461,7 @@ def validate_conditions(
             "samplingPlan": [],
             "errors": [f"Source dataset could not be prepared for condition validation: {detail}"],
             "warnings": [],
+            "numericRangeConversions": numeric_range_report,
         }
 
     config = dict(config)
@@ -466,6 +483,7 @@ def validate_conditions(
             "samplingPlan": [],
             "errors": [str(error)],
             "warnings": [],
+            "numericRangeConversions": numeric_range_report,
         }
     model = capabilities.model
 
@@ -697,6 +715,7 @@ def validate_conditions(
         "samplingPlan": plan,
         "errors": errors,
         "warnings": warnings,
+        "numericRangeConversions": numeric_range_report,
     }
 
 

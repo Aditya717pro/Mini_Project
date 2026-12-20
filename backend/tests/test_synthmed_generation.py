@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 from uuid import uuid4
 
 import pandas as pd
@@ -46,6 +47,29 @@ FICTIONAL_CSV = (
     b"P0018,39,190.7,stable,2025-01-18,false\n"
     b"P0019,44,203.5,review,2025-01-19,true\n"
     b"P0020,30,169.9,stable,2025-01-20,false\n"
+)
+
+RANGE_CSV = (
+    b"age,tumor-size,breast-quad,menopause,Class\n"
+    b"20-29,0-4,left,pre,no-recurrence-events\n"
+    b"30-39,5-9,right,post,recurrence-events\n"
+    b"40-49,10-14,central,pre,no-recurrence-events\n"
+    b"50-59,15-19,left,post,recurrence-events\n"
+    b"20-29,5-9,right,pre,no-recurrence-events\n"
+    b"30-39,10-14,central,post,recurrence-events\n"
+    b"40-49,15-19,left,pre,no-recurrence-events\n"
+    b"50-59,0-4,right,post,recurrence-events\n"
+    b"20-29,10-14,central,pre,no-recurrence-events\n"
+    b"30-39,15-19,left,post,recurrence-events\n"
+    b"40-49,0-4,right,pre,no-recurrence-events\n"
+    b"50-59,5-9,central,post,recurrence-events\n"
+    b"20-29,15-19,left,pre,no-recurrence-events\n"
+    b"30-39,0-4,right,post,recurrence-events\n"
+    b"40-49,5-9,central,pre,no-recurrence-events\n"
+    b"50-59,10-14,left,post,recurrence-events\n"
+    b"20-29,0-4,right,pre,no-recurrence-events\n"
+    b"30-39,5-9,central,post,recurrence-events\n"
+    b"40-49,10-14,left,pre,no-recurrence-events\n"
 )
 
 IDENTIFIER_ONLY_CSV = "patient_id\n" + "".join(f"P{i:04d}\n" for i in range(12))
@@ -118,8 +142,8 @@ def test_ctgan_workflow_end_to_end(app: FastAPI, client: TestClient, db_session:
     analysis = analysis_response.json()
     assert analysis["datasetName"] == "Fictional cohort"
     assert analysis["totalRecords"] == 20
-    assert analysis["totalColumns"] == 3
-    assert set(analysis["approvedOutputColumns"]) == {"age", "cholesterol", "diagnosis"}
+    assert analysis["totalColumns"] == 4
+    assert set(analysis["approvedOutputColumns"]) == {"age", "cholesterol", "diagnosis", "smoker"}
     assert "patient_id" in analysis["excludedColumnNames"]
     assert "visit_date" in analysis["excludedColumnNames"]
     assert "age" in analysis["numericalColumns"]
@@ -144,7 +168,7 @@ def test_ctgan_workflow_end_to_end(app: FastAPI, client: TestClient, db_session:
     detail = detail_response.json()
     assert detail["generationJobId"] == job["id"]
     assert detail["recordCount"] == 8
-    assert detail["columnCount"] == 3, detail
+    assert detail["columnCount"] == 4, detail
     assert set(detail["availableFormats"]) == {"CSV", "XLSX", "JSON"}
     assert {"quality", "privacy", "preprocessing", "generation"}.issubset(set(detail["reportTypes"]))
 
@@ -154,7 +178,7 @@ def test_ctgan_workflow_end_to_end(app: FastAPI, client: TestClient, db_session:
     assert preview["totalRecords"] == 8
     assert len(preview["rows"]) == 3
     assert "patient_id" not in preview["columns"]
-    assert set(preview["columns"]) == {"age", "cholesterol", "diagnosis"}
+    assert set(preview["columns"]) == {"age", "cholesterol", "diagnosis", "smoker"}
 
     quality_response = client.get(f"{API}/generated/{generated_id}/quality", headers=headers)
     assert quality_response.status_code == 200, quality_response.text
@@ -212,6 +236,104 @@ def test_ctgan_workflow_end_to_end(app: FastAPI, client: TestClient, db_session:
         )
     )
     assert audit is not None
+
+
+def test_numeric_interval_ranges_are_converted_and_clipped(
+    client: TestClient, db_session: Session
+) -> None:
+    register_user(client, "range-owner@example.test")
+    headers = auth_headers(client, "range-owner@example.test")
+    source_id = upload(client, headers, RANGE_CSV, "ranges.csv")
+    columns = ["age", "tumor-size", "breast-quad", "menopause", "Class"]
+
+    analysis_response = client.post(f"{API}/generation/analyse/{source_id}", headers=headers)
+    assert analysis_response.status_code == 200, analysis_response.text
+    analysis = analysis_response.json()
+    assert set(analysis["numericRangeColumns"]) == {"age", "tumor-size"}
+    assert analysis["numericRangeDetection"]["applied"] is True
+
+    job = start_job(
+        client,
+        headers,
+        source_id,
+        model="GaussianCopula",
+        selectedColumns=columns,
+        approvedOutputColumns=columns,
+        categoricalColumns=["breast-quad", "menopause", "Class"],
+        numericalColumns=["age", "tumor-size"],
+        identifierColumns=[],
+        primaryKey=None,
+        recordCount=8,
+        seed=11,
+        convertNumericRanges=True,
+    )
+    assert job["status"] == "Completed", db_session.get(SynthMedGenerationJob, job["id"]).error_json
+
+    stored_job = db_session.get(SynthMedGenerationJob, job["id"])
+    assert stored_job is not None
+    conversions = stored_job.config_json["numericRangeConversions"]
+    assert set(conversions["detectedColumns"]) == {"age", "tumor-size"}
+    assert conversions["applied"] is True
+    constraints = stored_job.config_json["numericRangeConstraints"]
+    assert constraints["enabled"] is True
+    assert set(constraints["columns"]) == {"age", "tumor-size"}
+
+    download = client.get(
+        f"{API}/generated/{job['generatedDatasetId']}/download",
+        headers=headers,
+        params={"file_format": "CSV"},
+    )
+    assert download.status_code == 200, download.text
+    frame = pd.read_csv(io.BytesIO(download.content))
+    assert list(frame.columns) == columns
+    for column, lower, upper in (("age", 20, 59), ("tumor-size", 0, 19)):
+        numeric = pd.to_numeric(frame[column], errors="coerce")
+        assert numeric.notna().all()
+        assert numeric.between(lower, upper).all()
+
+
+def test_numeric_interval_ranges_can_remain_categorical(
+    client: TestClient, db_session: Session
+) -> None:
+    register_user(client, "range-disabled@example.test")
+    headers = auth_headers(client, "range-disabled@example.test")
+    source_id = upload(client, headers, RANGE_CSV, "ranges-disabled.csv")
+    columns = ["age", "tumor-size", "breast-quad", "menopause", "Class"]
+
+    job = start_job(
+        client,
+        headers,
+        source_id,
+        model="GaussianCopula",
+        selectedColumns=columns,
+        approvedOutputColumns=columns,
+        categoricalColumns=columns,
+        numericalColumns=[],
+        identifierColumns=[],
+        primaryKey=None,
+        recordCount=8,
+        seed=13,
+        convertNumericRanges=False,
+    )
+    assert job["status"] == "Completed", db_session.get(SynthMedGenerationJob, job["id"]).error_json
+
+    stored_job = db_session.get(SynthMedGenerationJob, job["id"])
+    assert stored_job is not None
+    conversions = stored_job.config_json["numericRangeConversions"]
+    assert set(conversions["detectedColumns"]) == {"age", "tumor-size"}
+    assert conversions["applied"] is False
+
+    download = client.get(
+        f"{API}/generated/{job['generatedDatasetId']}/download",
+        headers=headers,
+        params={"file_format": "CSV"},
+    )
+    assert download.status_code == 200, download.text
+    frame = pd.read_csv(io.BytesIO(download.content))
+    age_values = set(frame["age"].dropna().astype(str))
+    tumor_values = set(frame["tumor-size"].dropna().astype(str))
+    assert age_values <= {"20-29", "30-39", "40-49", "50-59"}
+    assert tumor_values <= {"0-4", "5-9", "10-14", "15-19"}
 
 
 def test_generation_authentication_ownership_and_failure(client: TestClient, db_session: Session) -> None:
@@ -493,8 +615,9 @@ def test_automatic_model_failure_marks_job_failed_without_generated_dataset(
     assert job["progressPercent"] < 100
     assert job["progressOperation"] == "Failed"
     assert job["generatedDatasetId"] == ""
-    assert job["modelSelection"]["fallbackUsed"] is True
-    assert len(job["modelSelection"]["attempts"]) == 3
+    assert job["modelSelection"]["fallbackUsed"] is False
+    assert "No fallback" in job["modelSelection"]["fallbackReason"]
+    assert len(job["modelSelection"]["attempts"]) == 1
     generated_rows = db_session.scalars(
         select(SynthMedGeneratedDataset).where(SynthMedGeneratedDataset.source_dataset_id == source_id)
     ).all()

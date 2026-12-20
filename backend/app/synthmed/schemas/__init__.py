@@ -85,6 +85,8 @@ class SynthMedGenerationAnalysisResponse(BaseModel):
     constantColumns: list[str] = Field(default_factory=list)
     duplicateRecords: int = 0
     approvedOutputColumns: list[str] = Field(default_factory=list)
+    numericRangeColumns: list[str] = Field(default_factory=list)
+    numericRangeDetection: dict[str, Any] = Field(default_factory=dict)
     excludedColumnNames: list[str] = Field(default_factory=list)
     medicalFilter: dict[str, Any] = Field(default_factory=dict)
     automaticModel: str = "GaussianCopula"
@@ -216,7 +218,9 @@ class SynthMedConditionValidationRequest(BaseModel):
     numericalColumns: list[str] = Field(default_factory=list)
     categoricalValues: dict[str, list[str]] = Field(default_factory=dict)
     numericRanges: dict[str, dict[str, float | None]] = Field(default_factory=dict)
+    convertNumericRanges: bool = True
     preserveMissingness: bool = True
+
     generationProfile: Literal["Standard", "NormalRange", "ClinicalDistribution"] = "Standard"
     clinicalVariables: list[SynthMedClinicalVariable] = Field(default_factory=list)
     referenceOverrides: list[SynthMedReferenceOverride] = Field(default_factory=list)
@@ -243,9 +247,11 @@ class SynthMedConditionValidationResponse(BaseModel):
     samplingPlan: list[dict[str, Any]] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    numericRangeConversions: dict[str, Any] = Field(default_factory=dict)
 
 
 class SynthMedModelCapabilityListResponse(BaseModel):
+
     models: list[SynthMedModelCapability]
     sdvVersion: str
     message: str = ""
@@ -262,6 +268,8 @@ class SynthMedDatasetColumnsResponse(BaseModel):
     datetimeColumns: list[str] = Field(default_factory=list)
     potentialIdentifierColumns: list[str] = Field(default_factory=list)
     approvedOutputColumns: list[str] = Field(default_factory=list)
+    numericRangeColumns: list[str] = Field(default_factory=list)
+    numericRangeDetection: dict[str, Any] = Field(default_factory=dict)
     medicalFilter: dict[str, Any] = Field(default_factory=dict)
     generationReady: bool
     guidance: str = ""
@@ -269,6 +277,7 @@ class SynthMedDatasetColumnsResponse(BaseModel):
 
 
 class SynthMedGenerationStartRequest(BaseModel):
+
     sourceDatasetId: str
     datasetName: str = ""
     model: str = "AUTO"
@@ -288,6 +297,8 @@ class SynthMedGenerationStartRequest(BaseModel):
     recordCount: int = Field(default=1000, ge=1, le=1000000)
     preserveMissingness: bool = True
     numericRanges: dict[str, dict[str, float | None]] = Field(default_factory=dict)
+    convertNumericRanges: bool = True
+
     categoricalValues: dict[str, list[str]] = Field(default_factory=dict)
     generationProfile: Literal["Standard", "NormalRange", "ClinicalDistribution"] = "Standard"
     clinicalVariables: list[SynthMedClinicalVariable] = Field(default_factory=list)

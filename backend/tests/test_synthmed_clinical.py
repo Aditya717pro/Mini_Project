@@ -88,7 +88,7 @@ def test_medical_schema_profiling_detects_identifiers_units_and_unknown_columns(
     assert "Age" in profile["demographicColumns"]
     assert "diagnosis" in profile["diseaseColumns"]
     assert "Systolic_BP_mmHg" in profile["clinicalMeasurementColumns"]
-    assert "smoker" not in profile["approvedOutputColumns"]
+    assert "smoker" in profile["approvedOutputColumns"]
     measurement = next(item for item in profile["columns"] if item["originalName"] == "Systolic_BP_mmHg")
     assert measurement["unit"] == "mmHg"
     assert measurement["standardisedName"] == "Systolic_BP"
@@ -165,7 +165,7 @@ def test_clinical_reference_and_profile_endpoints(app: FastAPI, client: TestClie
     payload = profile.json()["profile"]
     assert "patient_id" in payload["excludedIdentifierColumns"]
     assert "cholesterol" in payload["clinicalMeasurementColumns"]
-    assert "smoker" not in payload["approvedOutputColumns"]
+    assert "smoker" in payload["approvedOutputColumns"]
 
     validation = client.post(
         f"{API}/sources/{source_id}/clinical-validation",

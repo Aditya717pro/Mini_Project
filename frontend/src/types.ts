@@ -504,6 +504,9 @@ export interface SynthMedDatasetColumns {
   booleanColumns: string[];
   datetimeColumns: string[];
   potentialIdentifierColumns: string[];
+  approvedOutputColumns?: string[];
+  numericRangeColumns?: string[];
+  numericRangeDetection?: Record<string, unknown>;
   generationReady: boolean;
   guidance: string;
 }
@@ -531,6 +534,7 @@ export interface SynthMedConditionValidationRequest {
   preserveMissingness: boolean;
   categoricalValues?: Record<string, string[]>;
   numericRanges?: Record<string, { min?: number | null; max?: number | null }>;
+  convertNumericRanges?: boolean;
   generationProfile?: SynthMedGenerationProfile;
   clinicalVariables?: SynthMedClinicalVariable[];
   referenceOverrides?: SynthMedReferenceOverride[];
@@ -553,6 +557,7 @@ export interface SynthMedConditionValidationResponse {
   samplingPlan: Record<string, unknown>[];
   errors: string[];
   warnings: string[];
+  numericRangeConversions?: Record<string, unknown>;
 }
 
 export interface SynthMedConditionResult {
@@ -752,6 +757,8 @@ export interface SynthMedGenerationAnalysis {
   quasiIdentifierColumns: string[];
   constantColumns: string[];
   approvedOutputColumns: string[];
+  numericRangeColumns?: string[];
+  numericRangeDetection?: Record<string, unknown>;
   excludedColumnNames: string[];
   medicalFilter?: MedicalFilterSummary;
   automaticModel?: SynthMedModelName;
@@ -932,6 +939,7 @@ export interface SynthMedGenerationStartPayload {
   batchSize: number;
   recordCount: number;
   preserveMissingness: boolean;
+  convertNumericRanges?: boolean;
   generationProfile?: SynthMedGenerationProfile;
   enforceStrictSchema?: boolean;
   approvedOutputColumns?: string[];

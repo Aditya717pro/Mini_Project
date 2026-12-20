@@ -467,6 +467,13 @@ def filter_medical_columns(
     )
 
 
+def _normalise_missing_tokens(frame: pd.DataFrame) -> pd.DataFrame:
+    missing_tokens = {"?", "NA", "N/A", "na", "n/a", "null", "NULL", "None", "nan", "NaN", ""}
+    return frame.map(
+        lambda value: pd.NA if isinstance(value, str) and value.strip() in missing_tokens else value
+    )
+
+
 def read_medical_bytes(
     content: bytes,
     file_format: str,
@@ -477,13 +484,13 @@ def read_medical_bytes(
     buffer = io.BytesIO(content)
     if fmt == "CSV":
         frame = pd.read_csv(buffer, dtype=str, keep_default_na=False)
-        frame = frame.replace(["?", "NA", "N/A", "na", "n/a", "null", "NULL", "None", "nan", "NaN", ""], pd.NA)
+        frame = _normalise_missing_tokens(frame)
     elif fmt == "XLSX":
         frame = pd.read_excel(buffer, dtype=object)
-        frame = frame.replace(["?", "NA", "N/A", "na", "n/a", "null", "NULL", "None", "nan", "NaN", ""], pd.NA)
+        frame = _normalise_missing_tokens(frame)
     elif fmt == "JSON":
         frame = pd.read_json(buffer)
-        frame = frame.replace(["?", "NA", "N/A", "na", "n/a", "null", "NULL", "None", "nan", "NaN", ""], pd.NA)
+        frame = _normalise_missing_tokens(frame)
     else:
         raise ValueError(f"Unsupported format: {file_format}")
     result = filter_medical_columns(frame, reference_date=reference_date)

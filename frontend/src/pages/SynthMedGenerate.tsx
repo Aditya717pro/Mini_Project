@@ -184,6 +184,7 @@ export const SynthMedGenerate = () => {
   const [batchSize, setBatchSize] = useState('100');
   const [recordCount, setRecordCount] = useState('1000');
   const [preserveMissingness, setPreserveMissingness] = useState(true);
+  const [convertNumericRanges, setConvertNumericRanges] = useState(true);
   const [generationStrategy, setGenerationStrategy] = useState<SynthMedGenerationStrategy>(initialStrategy);
   const strategyLabel =
     generationStrategy === 'StrictSourceAligned' ? 'Medical Numerical Perturbation' : 'Distribution-Based';
@@ -447,6 +448,11 @@ export const SynthMedGenerate = () => {
     [selectedColumns, identifierColumns],
   );
 
+  const numericRangeColumns = useMemo(
+    () => columnInfo?.numericRangeColumns ?? analysis?.numericRangeColumns ?? [],
+    [columnInfo, analysis],
+  );
+
   const categoricalColumns = useMemo(() => {
     const categorical = new Set([
       ...(columnInfo?.categoricalColumns ?? []),
@@ -455,8 +461,12 @@ export const SynthMedGenerate = () => {
         .filter((column) => column.sdtype === 'categorical' || column.sdtype === 'boolean')
         .map((column) => column.name),
     ]);
+    for (const column of numericRangeColumns) {
+      if (convertNumericRanges) categorical.delete(column);
+      else categorical.add(column);
+    }
     return includedColumns.filter((column) => categorical.has(column));
-  }, [columnInfo, includedColumns]);
+  }, [columnInfo, includedColumns, numericRangeColumns, convertNumericRanges]);
 
   const numericalColumns = useMemo(() => {
     const numerical = new Set([
@@ -465,8 +475,12 @@ export const SynthMedGenerate = () => {
         .filter((column) => column.sdtype === 'numerical')
         .map((column) => column.name),
     ]);
+    for (const column of numericRangeColumns) {
+      if (convertNumericRanges) numerical.add(column);
+      else numerical.delete(column);
+    }
     return includedColumns.filter((column) => numerical.has(column));
-  }, [columnInfo, includedColumns]);
+  }, [columnInfo, includedColumns, numericRangeColumns, convertNumericRanges]);
 
   const capability = models?.models.find((item) => item.model === effectiveModel) ?? null;
   const modelOptions = MODEL_OPTIONS;
@@ -493,8 +507,11 @@ export const SynthMedGenerate = () => {
     columnInfo?.eligibleColumns.forEach((column) => {
       mapping[column.name] = column.sdtype;
     });
+    numericRangeColumns.forEach((column) => {
+      mapping[column] = convertNumericRanges ? 'numerical' : 'categorical';
+    });
     return mapping;
-  }, [columnInfo]);
+  }, [columnInfo, numericRangeColumns, convertNumericRanges]);
 
   const recordValue = Number(recordCount);
   const cohortSum = conditions.reduce((sum, condition) => sum + (Number(condition.numRows) || 0), 0);
@@ -529,6 +546,7 @@ export const SynthMedGenerate = () => {
         categoricalColumns,
         numericalColumns,
         preserveMissingness,
+        convertNumericRanges,
         sourcePreservingMode,
         conditionPayload,
       }),
@@ -542,6 +560,7 @@ export const SynthMedGenerate = () => {
       categoricalColumns,
       numericalColumns,
       preserveMissingness,
+      convertNumericRanges,
       sourcePreservingMode,
       conditionPayload,
     ],
@@ -564,6 +583,7 @@ export const SynthMedGenerate = () => {
     categoricalColumns,
     numericalColumns,
     preserveMissingness,
+    convertNumericRanges,
     approvedOutputColumns: includedColumns,
     enforceStrictSchema: true,
     sourcePreservingMode,
@@ -701,6 +721,7 @@ export const SynthMedGenerate = () => {
         batchSize: batchValue,
         recordCount: recordValue,
         preserveMissingness,
+        convertNumericRanges,
         approvedOutputColumns: includedColumns,
         enforceStrictSchema: true,
         sourcePreservingMode,
@@ -851,6 +872,12 @@ export const SynthMedGenerate = () => {
                         <p className="field-hint">
                           Identifiers, dates, location, institution and administrative fields are excluded before generation.
                         </p>
+                        {numericRangeColumns.length > 0 ? (
+                          <p className="field-hint">
+                            Numeric interval labels detected in {numericRangeColumns.join(', ')} can be converted to
+                            bounded numeric values before generation.
+                          </p>
+                        ) : null}
                       </>
                     ) : null}
                   </Card>
@@ -1077,6 +1104,22 @@ export const SynthMedGenerate = () => {
                           Preserve missing values
                         </label>
                         <div className="field-hint">Missing values are never replaced with zero or a medical default.</div>
+                      </div>
+                      <div className="field">
+                        <span className="field-label">Numeric interval ranges</span>
+                        <label className="check-row">
+                          <input
+                            type="checkbox"
+                            checked={convertNumericRanges}
+                            onChange={(event) => setConvertNumericRanges(event.target.checked)}
+                          />
+                          Convert ranges to bounded numeric values
+                        </label>
+                        <div className="field-hint">
+                          {numericRangeColumns.length > 0
+                            ? `Detected in ${numericRangeColumns.join(', ')}. Values are sampled within their observed bounds and clipped after generation. Disable to retain the original interval labels.`
+                            : 'No numeric interval labels were detected in the approved columns.'}
+                        </div>
                       </div>
                       <div className="field">
                         <Field

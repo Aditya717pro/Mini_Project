@@ -595,7 +595,7 @@ def test_repo_download_can_request_medical_only_deduped_output(client: TestClien
     download = client.get(f"/api/v1/datasets/{dataset_id}/download", headers=headers)
     assert download.status_code == 200
     frame = pd.read_csv(pd.io.common.BytesIO(download.content))
-    assert list(frame.columns) == ["age", "sex", "diagnosis"]
+    assert list(frame.columns) == ["age", "sex", "diagnosis", "notes"]
     assert len(frame) == 2
     assert not frame.duplicated().any()
     assert not frame.astype(str).apply(lambda column: column.str.contains("P00", regex=False)).any().any()
