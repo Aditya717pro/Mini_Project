@@ -26,6 +26,13 @@ import {
   SectionTitle,
 } from '../components/ui';
 import { api } from '../lib/api';
+import {
+  createSubmissionGuard,
+  describeStatusFetchFailure,
+  runGuardedSubmission,
+  statusFetchHttpStatus,
+  uploadModalCopy,
+} from '../lib/uploadReliability';
 import { useDemo, type UploadInput } from '../store/DemoStore';
 import { domains } from '../data/mockData';
 import { extractFile, MAX_FILE_BYTES, UploadValidationError } from '../lib/extract';
@@ -60,20 +67,6 @@ const ACCESS_OPTIONS: { value: AccessLevel; title: string; description: string }
 type AutoEtlStage = 'idle' | 'running' | 'success' | 'failed';
 
 const ETL_JOB_STORAGE_KEY = 'meddatahub.etl.activeJob';
-
-const etlStageLabel = (job: EtlJob | null) => {
-  if (!job) return 'Creating ETL job';
-  if (job.status === 'Queued') return 'Extracting source file';
-  if (job.status === 'Profiling') return 'Profiling medical columns';
-  if (job.status === 'Approved') return 'Applying medical-only mappings';
-  if (job.status === 'Processing' || job.status === 'Running') {
-    if (job.currentStage === 'verify') return 'Verifying processed output';
-    if (job.currentStage === 'load') return 'Loading processed dataset';
-    if (job.currentStage === 'transform') return 'Transforming medical columns';
-    return 'Extracting source file';
-  }
-  return 'Finalising repository record';
-};
 
 interface FormState {
   title: string;
@@ -131,7 +124,10 @@ export const UploadDataset = () => {
   const [autoEtlStage, setAutoEtlStage] = useState<AutoEtlStage>('idle');
   const [autoEtlJob, setAutoEtlJob] = useState<EtlJob | null>(null);
   const [autoEtlError, setAutoEtlError] = useState('');
+  const [autoEtlStatusError, setAutoEtlStatusError] = useState('');
+  const [autoEtlStatusErrorCode, setAutoEtlStatusErrorCode] = useState<number | null>(null);
   const [etlPeakProgress, setEtlPeakProgress] = useState(0);
+  const submitGuardRef = useRef(createSubmissionGuard());
   const etlPollTimerRef = useRef<number | null>(null);
   const etlJobIdRef = useRef('');
   const etlTaskRef = useRef('General clinical research');
@@ -251,8 +247,15 @@ export const UploadDataset = () => {
     }
   }, []);
 
+  const recordStatusFetchFailure = useCallback((jobId: string, error: unknown) => {
+    setAutoEtlStatusError(describeStatusFetchFailure(jobId, error));
+    setAutoEtlStatusErrorCode(statusFetchHttpStatus(error));
+  }, []);
+
   const handleEtlJobUpdate = useCallback(
     (job: EtlJob) => {
+      setAutoEtlStatusError('');
+      setAutoEtlStatusErrorCode(null);
       setAutoEtlJob((previous) =>
         previous && previous.progress > job.progress ? { ...job, progress: previous.progress } : job,
       );
@@ -286,11 +289,12 @@ export const UploadDataset = () => {
     async (jobId: string) => {
       try {
         handleEtlJobUpdate(await api.getJob(jobId));
-      } catch {
+      } catch (error) {
+        recordStatusFetchFailure(jobId, error);
         return;
       }
     },
-    [handleEtlJobUpdate],
+    [handleEtlJobUpdate, recordStatusFetchFailure],
   );
 
   const startEtlPolling = useCallback(
@@ -318,6 +322,8 @@ export const UploadDataset = () => {
   const clearEtlSession = useCallback(() => {
     stopEtlPolling();
     sessionStorage.removeItem(ETL_JOB_STORAGE_KEY);
+    setAutoEtlStatusError('');
+    setAutoEtlStatusErrorCode(null);
   }, [stopEtlPolling]);
 
   const closeEtlModal = useCallback(() => {
@@ -325,26 +331,38 @@ export const UploadDataset = () => {
     setAutoEtlStage('idle');
     setAutoEtlJob(null);
     setAutoEtlError('');
+    setAutoEtlStatusError('');
+    setAutoEtlStatusErrorCode(null);
     etlPeakProgressRef.current = 0;
     setEtlPeakProgress(0);
     setSubmitting(false);
   }, [clearEtlSession]);
 
-  const runAutoEtl = async (jobId: string, researchTask: string) => {
+  const runAutoEtl = async (
+    jobId: string,
+    researchTask: string,
+    initialStatusError: string | null = null,
+    initialStatusErrorCode: number | null = null,
+  ) => {
     etlTaskRef.current = researchTask;
+    if (initialStatusError) {
+      setAutoEtlStatusError(initialStatusError);
+      setAutoEtlStatusErrorCode(initialStatusErrorCode);
+    }
     startEtlPolling(jobId);
     try {
       await api.profileJob(jobId);
       await api.runJob(jobId, researchTask);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'The ETL pipeline could not be completed.';
-      const job = await api.getJob(jobId).catch(() => null);
+      let statusError: unknown = error;
+      const job = await api.getJob(jobId).catch((fetchError: unknown) => {
+        statusError = fetchError;
+        return null;
+      });
       if (job) {
         handleEtlJobUpdate(job);
       } else {
-        stopEtlPolling();
-        setAutoEtlStage('failed');
-        setAutoEtlError(message);
+        recordStatusFetchFailure(jobId, statusError);
       }
     }
   };
@@ -353,73 +371,105 @@ export const UploadDataset = () => {
     const jobId = etlJobIdRef.current || autoEtlJob?.id;
     if (!jobId) return;
     setAutoEtlError('');
+    setAutoEtlStatusError('');
+    setAutoEtlStatusErrorCode(null);
     setAutoEtlStage('running');
     try {
       await api.retryEtlJob(jobId);
       startEtlPolling(jobId);
       await api.runJob(jobId, etlTaskRef.current);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'The ETL pipeline could not be retried.';
-      const job = await api.getJob(jobId).catch(() => null);
+      let statusError: unknown = error;
+      const job = await api.getJob(jobId).catch((fetchError: unknown) => {
+        statusError = fetchError;
+        return null;
+      });
       if (job) {
         handleEtlJobUpdate(job);
       } else {
-        stopEtlPolling();
-        setAutoEtlStage('failed');
-        setAutoEtlError(message);
+        recordStatusFetchFailure(jobId, statusError);
       }
     }
   };
 
+  const retryStatusFetch = useCallback(async () => {
+    const jobId = etlJobIdRef.current || autoEtlJob?.id;
+    if (!jobId) return;
+    try {
+      handleEtlJobUpdate(await api.getJob(jobId));
+    } catch (error) {
+      recordStatusFetchFailure(jobId, error);
+    }
+  }, [autoEtlJob?.id, handleEtlJobUpdate, recordStatusFetchFailure]);
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (submitGuardRef.current.isActive()) return;
     if (!validateForm() || (!generatedDatasetId && (!file || !preview || !format))) {
       notify('error', 'Upload not started', 'Fix the highlighted fields and try again.');
       return;
     }
 
-    const input: UploadInput = {
-      file: generatedDatasetId ? undefined : file ?? undefined,
-      checksum: generatedDatasetId ? undefined : checksum,
-      preview: generatedDatasetId ? undefined : preview ?? undefined,
-      format: generatedDatasetId ? undefined : format ?? undefined,
-      generatedDatasetId: generatedDatasetId || undefined,
-      title: form.title,
-      description: form.description,
-      domain: form.domain,
-      access: form.access,
-      tags: form.tags
-        .split(',')
-        .map((tag) => tag.trim().toLowerCase())
-        .filter(Boolean),
-      ageRange: form.ageRange,
-      studyDesign: form.studyDesign,
-      license: form.license,
-      labelColumn: form.labelColumn,
-      medicalOnly: form.medicalOnly,
-      removeDuplicates: form.removeDuplicates,
-    };
+    await runGuardedSubmission(submitGuardRef.current, async () => {
+      const input: UploadInput = {
+        file: generatedDatasetId ? undefined : file ?? undefined,
+        checksum: generatedDatasetId ? undefined : checksum,
+        preview: generatedDatasetId ? undefined : preview ?? undefined,
+        format: generatedDatasetId ? undefined : format ?? undefined,
+        generatedDatasetId: generatedDatasetId || undefined,
+        title: form.title,
+        description: form.description,
+        domain: form.domain,
+        access: form.access,
+        tags: form.tags
+          .split(',')
+          .map((tag) => tag.trim().toLowerCase())
+          .filter(Boolean),
+        ageRange: form.ageRange,
+        studyDesign: form.studyDesign,
+        license: form.license,
+        labelColumn: form.labelColumn,
+        medicalOnly: form.medicalOnly,
+        removeDuplicates: form.removeDuplicates,
+      };
 
-    setSubmitting(true);
-    setAutoEtlError('');
-    etlPeakProgressRef.current = 0;
-    setEtlPeakProgress(0);
-    try {
-      const result = await uploadDataset(input);
-      setFile(null);
-      setPreview(null);
-      setFormat(null);
-      setChecksum('');
-      setErrors({});
-      await runAutoEtl(result.jobId, 'General clinical research');
-    } catch (error) {
-      stopEtlPolling();
-      setAutoEtlStage('failed');
-      setAutoEtlError(error instanceof Error ? error.message : 'The upload pipeline could not be completed.');
-    } finally {
-      setSubmitting(false);
-    }
+      setSubmitting(true);
+      setAutoEtlError('');
+      setAutoEtlStatusError('');
+      setAutoEtlStatusErrorCode(null);
+      etlPeakProgressRef.current = 0;
+      setEtlPeakProgress(0);
+      try {
+        const result = await uploadDataset(input);
+        setFile(null);
+        setPreview(null);
+        setFormat(null);
+        setChecksum('');
+        setErrors({});
+        await runAutoEtl(
+          result.jobId,
+          'General clinical research',
+          result.statusFetchError,
+          result.statusFetchStatus,
+        );
+      } catch (error) {
+        stopEtlPolling();
+        setAutoEtlStage('failed');
+        setAutoEtlError(error instanceof Error ? error.message : 'The upload pipeline could not be completed.');
+      } finally {
+        setSubmitting(false);
+      }
+    });
   };
+
+  const modalCopy = uploadModalCopy({
+    stage: autoEtlStage === 'idle' ? 'running' : autoEtlStage,
+    job: autoEtlJob,
+    statusFetchError: autoEtlStatusError,
+    statusFetchStatus: autoEtlStatusErrorCode,
+    uploadError: autoEtlError,
+    formatCount: formatNumber,
+  });
 
   return (
     <>
@@ -454,28 +504,12 @@ export const UploadDataset = () => {
         open={autoEtlStage !== 'idle'}
         testId="auto-etl-panel"
         variant={autoEtlStage === 'success' ? 'success' : autoEtlStage === 'failed' ? 'error' : 'running'}
-        title={
-          autoEtlStage === 'success'
-            ? 'Uploaded successfully!'
-            : autoEtlStage === 'failed'
-              ? 'Upload could not be completed'
-              : 'Uploading your dataset'
-        }
-        subtitle={
-          autoEtlStage === 'success'
-            ? 'Your dataset has been uploaded successfully.'
-            : autoEtlStage === 'failed'
-              ? 'The original upload and existing repository record were retained.'
-              : 'Please wait while we process your data...'
-        }
+        title={modalCopy.title}
+        subtitle={modalCopy.subtitle}
         percent={autoEtlStage === 'success' ? 100 : Math.max(etlPeakProgress, autoEtlJob?.progress ?? 0)}
-        stage={etlStageLabel(autoEtlJob)}
-        detail={
-          autoEtlJob
-            ? `Backend status ${autoEtlJob.status} · ${formatNumber(autoEtlJob.rowsIn)} rows in · ${formatNumber(autoEtlJob.rowsOut)} rows out`
-            : 'The repository record and governed ETL job are being created.'
-        }
-        error={autoEtlError}
+        stage={modalCopy.stageLabel}
+        detail={modalCopy.detail}
+        error={modalCopy.error}
         onClose={closeEtlModal}
         dismissible={autoEtlStage !== 'running'}
         footer={
@@ -513,6 +547,16 @@ export const UploadDataset = () => {
                 Open ETL processing
               </Button>
               <Button variant="ghost" onClick={closeEtlModal}>Try another upload</Button>
+            </>
+          ) : autoEtlStatusError ? (
+            <>
+              <Button onClick={() => void retryStatusFetch()}>Retry status</Button>
+              <Button variant="secondary" onClick={() => {
+                clearEtlSession();
+                navigate('/etl');
+              }}>
+                Open ETL processing
+              </Button>
             </>
           ) : (
             <span className="muted small">Keep this window open until processing finishes.</span>

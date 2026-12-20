@@ -83,7 +83,17 @@ start('frontend', frontendProcess);
 
 const backendProcess = spawn(
   venvPython,
-  ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000'],
+  [
+    '-m',
+    'uvicorn',
+    'app.main:app',
+    '--loop',
+    'app.uvicorn_loop:selector_loop_factory',
+    '--host',
+    '127.0.0.1',
+    '--port',
+    '8000',
+  ],
   { cwd: backend, stdio: 'inherit', env: { ...process.env } },
 );
 start('backend', backendProcess);

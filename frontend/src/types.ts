@@ -286,25 +286,28 @@ export interface EtlTransformationSummary {
   profileIssues?: EtlProfileIssue[];
 }
 
-export interface EtlJob {
+export interface EtlJobListItem {
   id: string;
   datasetId: string;
   datasetTitle: string;
   status: JobStatus;
   progress: number;
   stages: EtlStage[];
-  logs: EtlLog[];
   startedAt: string;
   finishedAt: string | null;
   rowsIn: number;
   rowsOut: number;
-  mappings: MappingSuggestion[];
   currentStage?: string;
-  profile?: EtlProfile;
   errorMessage?: string | null;
   approvedAt?: string | null;
   approvedBy?: string | null;
   rejectionReason?: string | null;
+}
+
+export interface EtlJob extends EtlJobListItem {
+  logs: EtlLog[];
+  mappings: MappingSuggestion[];
+  profile?: EtlProfile;
   transformationSummary?: EtlTransformationSummary;
   etlQualityReport?: EtlQualityReport;
   medicalFilter?: MedicalFilterSummary;

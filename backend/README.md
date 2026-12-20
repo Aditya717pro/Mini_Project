@@ -64,8 +64,12 @@ npm run dev:backend
 Or from `backend`:
 
 ```powershell
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+uvicorn app.main:app --loop app.uvicorn_loop:selector_loop_factory --reload --host 127.0.0.1 --port 8000
 ```
+
+The explicit loop factory keeps Windows on `SelectorEventLoop`. Uvicorn's default
+`ProactorEventLoop` can stop accepting connections after a dropped `AcceptEx` during
+upload follow-up requests (`OSError [WinError 64]`).
 
 - API docs: http://127.0.0.1:8000/docs
 - Liveness: http://127.0.0.1:8000/api/v1/health

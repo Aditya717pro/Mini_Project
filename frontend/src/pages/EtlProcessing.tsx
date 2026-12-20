@@ -33,6 +33,7 @@ import {
 import { useDemo } from '../store/DemoStore';
 import { formatDateTime, formatNumber } from '../lib/format';
 import type {
+  EtlJob,
   EtlProfileIssue,
   JobStatus,
   StageState,
@@ -108,6 +109,7 @@ export const EtlProcessing = () => {
     jobs,
     role,
     refresh,
+    getJobDetails,
     profileJob,
     publishJob,
     cancelJob,
@@ -122,13 +124,33 @@ export const EtlProcessing = () => {
   );
   const [rejectReason, setRejectReason] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [selectedDetail, setSelectedDetail] = useState<EtlJob | null>(null);
 
   const selected = jobs.find((job) => job.id === selectedId) ?? jobs[0] ?? null;
   const selectedDataset = datasets.find((dataset) => dataset.id === selected?.datasetId);
+  const activeSelectedId = selected?.id ?? null;
 
   useEffect(() => {
     if (jobParam) setSelectedId(jobParam);
   }, [jobParam]);
+
+  useEffect(() => {
+    if (!activeSelectedId) {
+      setSelectedDetail(null);
+      return;
+    }
+    let active = true;
+    void getJobDetails(activeSelectedId)
+      .then((job) => {
+        if (active) setSelectedDetail(job);
+      })
+      .catch(() => {
+        if (active) setSelectedDetail(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeSelectedId, getJobDetails]);
 
   useEffect(() => {
     setRejectReason('');
@@ -154,18 +176,20 @@ export const EtlProcessing = () => {
     [jobs, tab],
   );
 
-  const medicalFilter = selected?.medicalFilter ?? selected?.profile?.medicalFilter;
-  const summary = selected?.transformationSummary ?? {};
+  const storedDetail = selected && 'logs' in selected ? (selected as EtlJob) : null;
+  const detail = storedDetail ?? (selectedDetail?.id === selected?.id ? selectedDetail : null);
+  const medicalFilter = detail?.medicalFilter ?? detail?.profile?.medicalFilter;
+  const summary = detail?.transformationSummary ?? {};
   const preservation =
-    selected?.preservation ??
-    selected?.profile?.preservation ??
-    selected?.etlQualityReport?.preservation;
-  const etlOptions = selected?.etlOptions ?? selected?.profile?.etlOptions ?? selected?.etlQualityReport?.options;
-  const quality = selected?.etlQualityReport ?? summary.etlQualityReport;
+    detail?.preservation ??
+    detail?.profile?.preservation ??
+    detail?.etlQualityReport?.preservation;
+  const etlOptions = detail?.etlOptions ?? detail?.profile?.etlOptions ?? detail?.etlQualityReport?.options;
+  const quality = detail?.etlQualityReport ?? summary.etlQualityReport;
   const retainedColumns = quality?.retainedColumns ?? medicalFilter?.retainedColumns ?? [];
   const retainedCount = retainedColumns.length || medicalFilter?.columnsRetained;
 
-  const profile = selected?.profile;
+  const profile = detail?.profile;
   const profileIssues = profile?.issues ?? [];
   const rowIssues = summary.rowIssues ?? [];
   const errors = Object.entries(summary.errors ?? {});
@@ -430,7 +454,7 @@ export const EtlProcessing = () => {
                       ? 'Medical-only column selection was explicitly enabled for this job.'
                       : 'All source columns are preserved unless filtering or drops are explicitly requested.'
                   }
-                  action={<Badge tone="neutral">{selected.mappings.length} mappings</Badge>}
+                  action={<Badge tone="neutral">{(detail?.mappings.length ?? 0)} mappings</Badge>}
                 />
                 <div className="profile-summary">
                   <div>
@@ -455,7 +479,7 @@ export const EtlProcessing = () => {
                   </div>
                   <div>
                     <span>Mappings applied</span>
-                    <strong>{count(selected.mappings.length)}</strong>
+                    <strong>{count((detail?.mappings.length ?? 0))}</strong>
                   </div>
                 </div>
                 <p className="field-hint">
@@ -567,24 +591,24 @@ export const EtlProcessing = () => {
                     </table>
                   </div>
                 ) : null}
-                {detailRows(selected.etlQualityReport?.verification).length ? (
+                {detailRows(detail?.etlQualityReport?.verification).length ? (
                   <div className="table-wrap">
                     <table className="table">
                       <thead><tr><th>Post-load verification</th><th>Result</th></tr></thead>
                       <tbody>
-                        {detailRows(selected.etlQualityReport?.verification).map(([key, value]) => (
+                        {detailRows(detail?.etlQualityReport?.verification).map(([key, value]) => (
                           <tr key={`verify-${key}`}><td>{key}</td><td>{value}</td></tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
                 ) : null}
-                {(selected.etlQualityReport?.excludedColumns ?? []).length ? (
+                {(detail?.etlQualityReport?.excludedColumns ?? []).length ? (
                   <div className="table-wrap">
                     <table className="table">
                       <thead><tr><th>Excluded column</th><th>Classification</th><th>Reason</th></tr></thead>
                       <tbody>
-                        {(selected.etlQualityReport?.excludedColumns ?? []).map((entry, index) => (
+                        {(detail?.etlQualityReport?.excludedColumns ?? []).map((entry, index) => (
                           <tr key={`excluded-${index}`}>
                             <td><code className="code">{entry.sourceColumn ?? '—'}</code></td>
                             <td>{entry.classification ?? '—'}</td>
@@ -595,12 +619,12 @@ export const EtlProcessing = () => {
                     </table>
                   </div>
                 ) : null}
-                {(selected.etlQualityReport?.derivedChecks ?? []).length ? (
+                {(detail?.etlQualityReport?.derivedChecks ?? []).length ? (
                   <div className="table-wrap">
                     <table className="table">
                       <thead><tr><th>Derived check</th><th>Status</th><th>Rationale</th><th className="num">Mismatches</th></tr></thead>
                       <tbody>
-                        {(selected.etlQualityReport?.derivedChecks ?? []).map((entry, index) => (
+                        {(detail?.etlQualityReport?.derivedChecks ?? []).map((entry, index) => (
                           <tr key={`derived-${index}`}>
                             <td>{displayValue(entry.check)}</td>
                             <td>{displayValue(entry.status)}</td>
@@ -612,12 +636,12 @@ export const EtlProcessing = () => {
                     </table>
                   </div>
                 ) : null}
-                {(selected.etlQualityReport?.normalizations ?? []).length ? (
+                {(detail?.etlQualityReport?.normalizations ?? []).length ? (
                   <div className="table-wrap">
                     <table className="table">
                       <thead><tr><th>Source</th><th>Target</th><th>Safe representation changes</th></tr></thead>
                       <tbody>
-                        {(selected.etlQualityReport?.normalizations ?? []).map((entry, index) => (
+                        {(detail?.etlQualityReport?.normalizations ?? []).map((entry, index) => (
                           <tr key={`normalization-${index}`}>
                             <td><code className="code">{displayValue(entry.sourceColumn)}</code></td>
                             <td><code className="code">{displayValue(entry.targetColumn)}</code></td>
@@ -686,10 +710,10 @@ export const EtlProcessing = () => {
                 <CardHeader
                   title="Job log"
                   subtitle="Every state transition and decision is recorded"
-                  action={<Badge tone="neutral">{selected.logs.length} entries</Badge>}
+                  action={<Badge tone="neutral">{(detail?.logs.length ?? 0)} entries</Badge>}
                 />
                 <div className="log-view">
-                  {selected.logs.map((log, index) => (
+                  {(detail?.logs ?? []).map((log, index) => (
                     <div key={`${log.time}-${index}`} className="log-row">
                       <span className="log-time">{new Date(log.time).toLocaleTimeString('en-GB')}</span>
                       <Badge tone={log.level === 'ERROR' ? 'danger' : log.level === 'WARN' ? 'warning' : 'neutral'}>

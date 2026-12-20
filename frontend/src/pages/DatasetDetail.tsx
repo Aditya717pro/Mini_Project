@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Download, FlaskConical, Globe, KeyRound, Lock } from 'lucide-react';
 import { AccessBadge, Alert, Badge, Button, Card, CardHeader, EmptyState, InfoRow, LoadingState, PageHeader, StatusBadge, Tabs } from '../components/ui';
@@ -29,6 +29,8 @@ export const DatasetDetail = () => {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [lineageLoading, setLineageLoading] = useState(false);
+  const lineageLoadedForRef = useRef('');
   const [visibilitySaving, setVisibilitySaving] = useState(false);
   const [visibilityError, setVisibilityError] = useState('');
 
@@ -39,6 +41,8 @@ export const DatasetDetail = () => {
   const hasAccess = isPublic || isPublished || role === 'Administrator' || isOwner || approvedRequest;
   const canDownload = !!dataset && dataset.status === 'Available' && hasAccess;
   const isSynthetic = dataset?.origin === 'Synthetic';
+  const detailDatasetId = dataset?.id ?? '';
+  const sourceGeneratedDatasetId = dataset?.sourceGeneratedDatasetId ?? '';
   const sourceDataset = datasets.find((d) => d.id === dataset?.sourceRepositoryDatasetId);
 
   useEffect(() => { void refresh().catch(() => undefined); }, [refresh]);
@@ -63,24 +67,39 @@ export const DatasetDetail = () => {
     if (next) setTab(next);
   }, [searchParams]);
   useEffect(() => {
-    if (!dataset) return;
+    if (!isSynthetic || !sourceGeneratedDatasetId) {
+      setSynthVersions([]); setEvaluation(null); setQuality(null); setPrivacy(null); setClinical(null);
+      setLoading(false);
+      return;
+    }
     let active = true;
     setLoading(true);
-    const tasks: Promise<void>[] = [
-      getDatasetLineage(dataset.id).then((r) => { if (active) setLineage(r as unknown as Record<string, unknown>); }).catch(() => { if (active) setLineage(null); }),
-    ];
-    if (isSynthetic && dataset.sourceGeneratedDatasetId) {
-      tasks.push(listSynthMedVersions(dataset.sourceGeneratedDatasetId).then((v) => { if (active) setSynthVersions(v); }).catch(() => { if (active) setSynthVersions([]); }));
-      tasks.push(getSynthMedGeneratedEvaluation(dataset.sourceGeneratedDatasetId).then((v) => { if (active) setEvaluation(v); }).catch(() => { if (active) setEvaluation(null); }));
-      tasks.push(getSynthMedQualityReport(dataset.sourceGeneratedDatasetId).then((v) => { if (active) setQuality(v.report as Record<string, unknown>); }).catch(() => { if (active) setQuality(null); }));
-      tasks.push(getSynthMedPrivacyReport(dataset.sourceGeneratedDatasetId).then((v) => { if (active) setPrivacy(v.report as Record<string, unknown>); }).catch(() => { if (active) setPrivacy(null); }));
-      tasks.push(getSynthMedClinicalReport(dataset.sourceGeneratedDatasetId).then((v) => { if (active) setClinical(v.report as Record<string, unknown>); }).catch(() => { if (active) setClinical(null); }));
-    } else {
-      setSynthVersions([]); setEvaluation(null); setQuality(null); setPrivacy(null); setClinical(null);
-    }
-    Promise.all(tasks).finally(() => { if (active) setLoading(false); });
+    Promise.all([
+      listSynthMedVersions(sourceGeneratedDatasetId).then((v) => { if (active) setSynthVersions(v); }).catch(() => { if (active) setSynthVersions([]); }),
+      getSynthMedGeneratedEvaluation(sourceGeneratedDatasetId).then((v) => { if (active) setEvaluation(v); }).catch(() => { if (active) setEvaluation(null); }),
+      getSynthMedQualityReport(sourceGeneratedDatasetId).then((v) => { if (active) setQuality(v.report as Record<string, unknown>); }).catch(() => { if (active) setQuality(null); }),
+      getSynthMedPrivacyReport(sourceGeneratedDatasetId).then((v) => { if (active) setPrivacy(v.report as Record<string, unknown>); }).catch(() => { if (active) setPrivacy(null); }),
+      getSynthMedClinicalReport(sourceGeneratedDatasetId).then((v) => { if (active) setClinical(v.report as Record<string, unknown>); }).catch(() => { if (active) setClinical(null); }),
+    ]).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [dataset, isSynthetic, getDatasetLineage, listSynthMedVersions, getSynthMedGeneratedEvaluation, getSynthMedQualityReport, getSynthMedPrivacyReport, getSynthMedClinicalReport]);
+  }, [isSynthetic, sourceGeneratedDatasetId, listSynthMedVersions, getSynthMedGeneratedEvaluation, getSynthMedQualityReport, getSynthMedPrivacyReport, getSynthMedClinicalReport]);
+
+  useEffect(() => {
+    if (tab !== 'lineage' || !detailDatasetId) return;
+    if (lineageLoadedForRef.current === detailDatasetId) return;
+    let active = true;
+    setLineage(null);
+    setLineageLoading(true);
+    getDatasetLineage(detailDatasetId)
+      .then((result) => {
+        if (!active) return;
+        setLineage(result as unknown as Record<string, unknown>);
+        lineageLoadedForRef.current = detailDatasetId;
+      })
+      .catch(() => { if (active) setLineage(null); })
+      .finally(() => { if (active) setLineageLoading(false); });
+    return () => { active = false; };
+  }, [detailDatasetId, tab, getDatasetLineage]);
 
   useEffect(() => {
     if (tab !== 'preview' || !dataset || !hasAccess) return;
@@ -311,7 +330,7 @@ export const DatasetDetail = () => {
       {tab === 'lineage' ? (
         <Card>
           <CardHeader title="Lineage" subtitle="Available provenance and lineage data" />
-          {loading ? <LoadingState label="Loading lineage..." /> : lineage ? (
+          {lineageLoading ? <LoadingState label="Loading lineage..." /> : lineage ? (
             <pre className="code-block">{JSON.stringify(lineage, null, 2)}</pre>
           ) : (
             <EmptyState title="No lineage data" description={isSynthetic ? 'Synthetic provenance is shown in Overview. Detailed lineage was not returned by the API.' : 'Lineage data is not available for this dataset.'} />

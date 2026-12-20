@@ -18,6 +18,11 @@ import {
   type SynthMedSourceClinicalValidationPayload,
   type SynthMedUploadPayload,
 } from '../lib/api';
+import {
+  completeUpload,
+  upsertById,
+  type UploadCompletion,
+} from '../lib/uploadReliability';
 import type {
   AccessLevel,
   AccessRequest,
@@ -29,6 +34,7 @@ import type {
   DatasetVersionsResponse,
   Domain,
   EtlJob,
+  EtlJobListItem,
   ExtractPreview,
   FileFormat,
   MappingDecisionInput,
@@ -96,6 +102,8 @@ export interface UploadInput {
   dropEmptyColumns?: boolean;
 }
 
+export type UploadResult = UploadCompletion;
+
 export interface AccessRequestInput {
   projectTitle: string;
   purpose: string;
@@ -107,7 +115,7 @@ interface DemoStore {
   theme: ThemeMode;
   setTheme: (theme: ThemeMode) => void;
   datasets: Dataset[];
-  jobs: EtlJob[];
+  jobs: EtlJobListItem[];
   synthSources: SynthMedSourceDataset[];
   synthGenerated: SynthMedGeneratedDataset[];
   synthJobs: SynthMedGenerationJob[];
@@ -132,7 +140,7 @@ interface DemoStore {
     newPassword: string,
   ) => Promise<void>;
   refresh: () => Promise<void>;
-  uploadDataset: (input: UploadInput) => Promise<{ datasetId: string; jobId: string }>;
+  uploadDataset: (input: UploadInput) => Promise<UploadResult>;
   uploadSynthMedSource: (input: SynthMedUploadPayload, onProgress: (percent: number) => void) => Promise<string>;
   createSynthMedSourceFromRepository: (datasetId: string, versionId?: string) => Promise<SynthMedSourceDataset>;
   registerGeneratedDataset: (generatedId: string, payload: SynthMedGeneratedDatasetRegisterPayload) => Promise<SynthMedRegisterResponse>;
@@ -182,6 +190,7 @@ interface DemoStore {
   getSynthMedUtilityEvaluationReport: (evaluationId: string) => Promise<Record<string, unknown>>;
   downloadSynthMedUtilityEvaluationReport: (evaluationId: string, format?: 'json' | 'csv' | 'pdf') => Promise<void>;
   refreshJob: (jobId: string) => Promise<void>;
+  getJobDetails: (jobId: string) => Promise<EtlJob>;
   profileJob: (jobId: string) => Promise<void>;
   recordMappingDecisions: (jobId: string, decisions: MappingDecisionInput[]) => Promise<void>;
   approveMappings: (jobId: string, note?: string) => Promise<void>;
@@ -246,7 +255,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
   const [theme, setThemeState] = useState<ThemeMode>(initialTheme);
   const [booting, setBooting] = useState(true);
   const [datasets, setDatasets] = useState<Dataset[]>([]);
-  const [jobs, setJobs] = useState<EtlJob[]>([]);
+  const [jobs, setJobs] = useState<EtlJobListItem[]>([]);
   const [synthSources, setSynthSources] = useState<SynthMedSourceDataset[]>([]);
   const [synthGenerated, setSynthGenerated] = useState<SynthMedGeneratedDataset[]>([]);
   const [synthJobs, setSynthJobs] = useState<SynthMedGenerationJob[]>([]);
@@ -504,29 +513,36 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
   const uploadDataset = useCallback(
     async (input: UploadInput) => {
       try {
-        const result = await api.uploadDataset({
-          file: input.file,
-          format: input.format,
-          generatedDatasetId: input.generatedDatasetId,
-          title: input.title,
-          description: input.description,
-          domain: input.domain,
-          access: input.access,
-          tags: input.tags,
-          ageRange: input.ageRange,
-          studyDesign: input.studyDesign,
-          license: input.license,
-          labelColumn: input.labelColumn,
-          researchTask: 'General clinical research',
-          medicalOnly: input.medicalOnly,
-          removeDuplicates: input.removeDuplicates,
-          deduplicateColumns: input.deduplicateColumns,
-          dropEmptyColumns: input.dropEmptyColumns,
+        const outcome = await completeUpload({
+          upload: async () => {
+            const result = await api.uploadDataset({
+              file: input.file,
+              format: input.format,
+              generatedDatasetId: input.generatedDatasetId,
+              title: input.title,
+              description: input.description,
+              domain: input.domain,
+              access: input.access,
+              tags: input.tags,
+              ageRange: input.ageRange,
+              studyDesign: input.studyDesign,
+              license: input.license,
+              labelColumn: input.labelColumn,
+              researchTask: 'General clinical research',
+              medicalOnly: input.medicalOnly,
+              removeDuplicates: input.removeDuplicates,
+              deduplicateColumns: input.deduplicateColumns,
+              dropEmptyColumns: input.dropEmptyColumns,
+            });
+            return { record: result.dataset, jobId: result.jobId };
+          },
+          fetchJob: (jobId) => api.getJob(jobId),
         });
-        setDatasets((prev) => [result.dataset, ...prev.filter((item) => item.id !== result.dataset.id)]);
-        const job = await api.getJob(result.jobId);
-        setJobs((prev) => [job, ...prev.filter((item) => item.id !== job.id)]);
-        return { datasetId: result.dataset.id, jobId: result.jobId };
+        setDatasets((prev) => upsertById(prev, outcome.record));
+        if (outcome.completion.job) {
+          setJobs((prev) => upsertById(prev, outcome.completion.job as EtlJob));
+        }
+        return outcome.completion;
       } catch (error) {
         notify('error', 'Upload failed', errorMessage(error));
         throw error;
@@ -928,9 +944,18 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
   const getSynthMedUtilityEvaluationReport = useCallback(async (id: string) => api.getSynthMedUtilityEvaluationReport(id), []);
   const downloadSynthMedUtilityEvaluationReport = useCallback(async (id: string, format: 'json'|'csv'|'pdf'='json') => { try { await api.downloadSynthMedUtilityEvaluationReport(id, format); } catch (error) { notify('error','Utility report download failed',errorMessage(error)); } }, [notify]);
 
-  const replaceJob = useCallback((updated: EtlJob) => {
+  const replaceJob = useCallback((updated: EtlJobListItem) => {
     setJobs((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
   }, []);
+
+  const getJobDetails = useCallback(
+    async (jobId: string) => {
+      const job = await api.getJob(jobId);
+      replaceJob(job);
+      return job;
+    },
+    [replaceJob],
+  );
 
   const refreshJob = useCallback(
     async (jobId: string) => {
@@ -1473,6 +1498,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       getSynthMedUtilityEvaluationReport,
       downloadSynthMedUtilityEvaluationReport,
       refreshJob,
+      getJobDetails,
       profileJob,
       recordMappingDecisions,
       approveMappings,
@@ -1571,6 +1597,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     getSynthMedUtilityEvaluationReport,
     downloadSynthMedUtilityEvaluationReport,
     refreshJob,
+    getJobDetails,
     profileJob,
     recordMappingDecisions,
     approveMappings,

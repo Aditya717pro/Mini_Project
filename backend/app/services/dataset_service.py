@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, defer, selectinload
 
-from app.models.dataset import Dataset, DatasetVersion
+from app.models.dataset import Dataset, DatasetMetadata, DatasetVersion
 from app.models.enums import AccessClassification, DatasetStatus, RequestStatus, UserRole
 from app.models.user import User
 from app.schemas.dataset import DatasetDetailResponse, DatasetSummary, DatasetVersionResponse
@@ -118,8 +118,13 @@ def list_datasets(
         select(Dataset)
         .options(
             selectinload(Dataset.owner),
-            selectinload(Dataset.metadata_record),
-            selectinload(Dataset.versions),
+            selectinload(Dataset.metadata_record).options(
+                defer(DatasetMetadata.additional_json),
+            ),
+            selectinload(Dataset.versions).options(
+                defer(DatasetVersion.profile_json),
+                defer(DatasetVersion.transformation_log_json),
+            ),
         )
         .order_by(Dataset.created_at.desc())
     )

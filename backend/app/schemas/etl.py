@@ -56,6 +56,24 @@ class EtlJobResponse(BaseModel):
     etlQualityReport: dict = Field(default_factory=dict)
 
 
+class EtlJobListItem(BaseModel):
+    id: str
+    datasetId: str
+    datasetTitle: str
+    status: JobStatus
+    currentStage: str
+    progress: int
+    stages: list[EtlStageResponse]
+    startedAt: str
+    finishedAt: str | None
+    rowsIn: int
+    rowsOut: int
+    errorMessage: str | None = None
+    approvedAt: str | None = None
+    approvedBy: str | None = None
+    rejectionReason: str | None = None
+
+
 class MappingDecisionInput(BaseModel):
     source: str = Field(min_length=1, max_length=255)
     decision: str = Field(pattern="^(Approved|Rejected|Unmapped)$")

@@ -9,6 +9,7 @@ import type {
   DatasetVersionsResponse,
   Domain,
   EtlJob,
+  EtlJobListItem,
   PublicDatasetPage,
   PublicUserProfile,
   FileFormat,
@@ -60,7 +61,9 @@ import type {
   UserSearchPage,
 } from '../types';
 
-const RAW_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000')
+import { describeNetworkFailure } from './uploadReliability.js';
+
+const RAW_BASE = (import.meta.env?.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000')
   .replace(/\/+$/, '')
   .replace(/^http:\/\/localhost:8000$/i, 'http://127.0.0.1:8000');
 const API_ROOT = RAW_BASE.endsWith('/api/v1') ? RAW_BASE : `${RAW_BASE}/api/v1`;
@@ -120,7 +123,12 @@ const request = async <T>(path: string, options: RequestInit = {}): Promise<T> =
   if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const response = await fetch(`${API_ROOT}${path}`, { ...options, headers });
+  let response: Response;
+  try {
+    response = await fetch(`${API_ROOT}${path}`, { ...options, headers });
+  } catch (error) {
+    throw new ApiError(0, describeNetworkFailure(error, `${API_ROOT}${path}`));
+  }
   if (!response.ok) {
     const message = await errorDetail(response);
     if (response.status === 401) {
@@ -162,15 +170,29 @@ const uploadWithProgress = <T>(
       }
       reject(new ApiError(xhr.status, detailFromText(xhr.responseText, xhr.statusText)));
     };
-    xhr.onerror = () => reject(new ApiError(0, 'Network error during upload'));
+    xhr.onerror = () =>
+      reject(
+        new ApiError(
+          0,
+          describeNetworkFailure(
+            new Error(xhr.statusText || 'Network request failed'),
+            `${API_ROOT}${path}`,
+          ),
+        ),
+      );
     xhr.send(form);
   });
 
 const downloadBlob = async (path: string, filename: string): Promise<void> => {
   const token = tokenStore.get();
-  const response = await fetch(`${API_ROOT}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_ROOT}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+  } catch (error) {
+    throw new ApiError(0, describeNetworkFailure(error, `${API_ROOT}${path}`));
+  }
   if (!response.ok) {
     const message = await errorDetail(response);
     if (response.status === 401) {
@@ -518,7 +540,7 @@ export const api = {
       }),
     ),
 
-  listJobs: async (): Promise<EtlJob[]> => request<EtlJob[]>('/etl/jobs'),
+  listJobs: async (): Promise<EtlJobListItem[]> => request<EtlJobListItem[]>('/etl/jobs'),
 
   getJob: async (jobId: string): Promise<EtlJob> => request<EtlJob>(`/etl/jobs/${encodeURIComponent(jobId)}`),
 

@@ -3,11 +3,12 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from app.models import AuditLog, Dataset, DatasetVersion, ETLJob
 from app.models.enums import AccessClassification, DatasetStatus, UserRole
+from app.services.dataset_service import list_datasets
 from app.services.storage_service import StorageService
 from tests.test_workflows import create_user, login
 
@@ -226,6 +227,53 @@ def test_version_history_get_and_lineage_endpoints(
     assert scoped.status_code == 200, scoped.text
     assert [item["id"] for item in scoped.json()["versions"]] == [second.id]
     assert scoped.json()["events"]
+
+
+def test_lineage_endpoints_do_not_recompute_version_summaries(
+    monkeypatch: pytest.MonkeyPatch,
+    client: TestClient,
+    db_session: Session,
+    processed_dataset: dict,
+) -> None:
+    from app.services import dataset_version_service as service
+
+    dataset_id = processed_dataset["dataset_id"]
+    headers = processed_dataset["headers"]
+    _, second = ordered_versions(db_session, dataset_id)
+
+    def fail_load_frame(*args, **kwargs) -> None:
+        raise AssertionError("Lineage endpoints must not reload data frames")
+
+    monkeypatch.setattr(service, "_load_frame", fail_load_frame)
+
+    response = client.get(f"/api/v1/datasets/{dataset_id}/lineage", headers=headers)
+    assert response.status_code == 200, response.text
+    assert all(item["datasetSchema"] == [] for item in response.json()["versions"])
+
+    scoped = client.get(f"/api/v1/datasets/{dataset_id}/versions/{second.id}/lineage", headers=headers)
+    assert scoped.status_code == 200, scoped.text
+    assert [item["id"] for item in scoped.json()["versions"]] == [second.id]
+
+
+def test_list_datasets_defers_unused_json_columns(
+    db_session: Session,
+    processed_dataset: dict,
+) -> None:
+    fresh = Session(bind=db_session.get_bind())
+    try:
+        datasets = list_datasets(fresh, user=processed_dataset["owner"])
+        assert datasets
+        for dataset in datasets:
+            state = inspect(dataset)
+            assert "provenance_json" not in state.unloaded
+            for version in dataset.versions:
+                version_state = inspect(version)
+                assert "profile_json" in version_state.unloaded
+                assert "transformation_log_json" in version_state.unloaded
+            if dataset.metadata_record is not None:
+                assert "additional_json" in inspect(dataset.metadata_record).unloaded
+    finally:
+        fresh.close()
 
 
 def test_compare_versions_rejects_foreign_and_missing_files(

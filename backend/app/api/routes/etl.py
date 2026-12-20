@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, defer, selectinload
 
 from app.api.deps import CurrentUser, get_app_settings, require_roles
 from app.core.config import Settings
@@ -13,6 +13,7 @@ from app.models.enums import JobStatus, UserRole
 from app.models.etl import ETLJob
 from app.models.user import User
 from app.schemas.etl import (
+    EtlJobListItem,
     EtlJobResponse,
     EtlLogResponse,
     EtlStageResponse,
@@ -51,7 +52,7 @@ def _accessible_job(db: Session, job_id: str, user: User) -> ETLJob:
     return job
 
 
-def _stages(job: ETLJob) -> list[EtlStageResponse]:
+def _stages(job: ETLJob, *, include_details: bool = True) -> list[EtlStageResponse]:
     states: dict[JobStatus, tuple[str, str, str, str]] = {
         JobStatus.QUEUED: ("Queued", "Queued", "Queued", "Queued"),
         JobStatus.PROFILING: ("Running", "Queued", "Queued", "Queued"),
@@ -63,26 +64,34 @@ def _stages(job: ETLJob) -> list[EtlStageResponse]:
         JobStatus.CANCELLED: ("Queued", "Queued", "Queued", "Queued"),
         JobStatus.REJECTED: ("Queued", "Queued", "Queued", "Queued"),
     }
-    issue_count = len((job.profile_json or {}).get("issues") or [])
-    log = (job.dataset_version.transformation_log_json or {}) if job.dataset_version else {}
-    report = log.get("etl_quality_report") or {}
-    options = log.get("etl_options") or {}
-    duplicates_removed = report.get("duplicatesRemoved", log.get("duplicates_removed", 0))
-    duplicates_detected = report.get("duplicatesDetected", log.get("duplicate_count", 0))
-    details = (
-        f"{job.rows_in:,} rows extracted; {issue_count} profiling finding(s).",
-        (
-            f"{duplicates_removed} exact duplicate row(s) removed from processed output."
-            if options.get("removeDuplicates")
-            else f"{duplicates_detected} duplicate row(s) reported; all rows preserved."
-        ),
-        "Processed output published atomically; original upload retained unchanged.",
-        (
-            "Post-load verification checks processed output, counts, and duplicate absence."
-            if options.get("removeDuplicates")
-            else "Post-load verification checks processed output, counts, and preserved rows."
-        ),
-    )
+    if include_details:
+        issue_count = len((job.profile_json or {}).get("issues") or [])
+        log = (job.dataset_version.transformation_log_json or {}) if job.dataset_version else {}
+        report = log.get("etl_quality_report") or {}
+        options = log.get("etl_options") or {}
+        duplicates_removed = report.get("duplicatesRemoved", log.get("duplicates_removed", 0))
+        duplicates_detected = report.get("duplicatesDetected", log.get("duplicate_count", 0))
+        details = (
+            f"{job.rows_in:,} rows extracted; {issue_count} profiling finding(s).",
+            (
+                f"{duplicates_removed} exact duplicate row(s) removed from processed output."
+                if options.get("removeDuplicates")
+                else f"{duplicates_detected} duplicate row(s) reported; all rows preserved."
+            ),
+            "Processed output published atomically; original upload retained unchanged.",
+            (
+                "Post-load verification checks processed output, counts, and duplicate absence."
+                if options.get("removeDuplicates")
+                else "Post-load verification checks processed output, counts, and preserved rows."
+            ),
+        )
+    else:
+        details = (
+            f"{job.rows_in:,} rows extracted.",
+            "Column mappings are governed by ETL review.",
+            "Processed output is written atomically; the original upload stays unchanged.",
+            "Post-load verification is recorded before publication.",
+        )
     stage_states = states[job.status]
     if job.status == JobStatus.RUNNING and job.current_stage == "load":
         stage_states = ("Completed", "Completed", "Running", "Queued")
@@ -134,22 +143,22 @@ def to_job_response(job: ETLJob) -> EtlJobResponse:
     summary = {}
     etl_quality_report = {}
     if job.dataset_version is not None:
-        log = job.dataset_version.transformation_log_json or {}
-        etl_quality_report = log.get("etl_quality_report") or {}
+        version_log = job.dataset_version.transformation_log_json or {}
+        etl_quality_report = version_log.get("etl_quality_report") or {}
         summary = {
-            "rowsIn": log.get("rows_in"),
-            "rowsOut": log.get("rows_out"),
-            "errors": log.get("error_counts", {}),
-            "warnings": log.get("warning_counts", {}),
-            "duplicates": log.get("duplicate_count"),
-            "duplicatesRemoved": log.get("duplicates_removed"),
-            "deduplicationReport": log.get("deduplication_report", {}),
+            "rowsIn": version_log.get("rows_in"),
+            "rowsOut": version_log.get("rows_out"),
+            "errors": version_log.get("error_counts", {}),
+            "warnings": version_log.get("warning_counts", {}),
+            "duplicates": version_log.get("duplicate_count"),
+            "duplicatesRemoved": version_log.get("duplicates_removed"),
+            "deduplicationReport": version_log.get("deduplication_report", {}),
             "etlQualityReport": etl_quality_report,
-            "rowIssues": log.get("row_issues", []),
-            "profileIssues": log.get("profile_issues", []),
-            "preservation": log.get("preservation", {}),
-            "etlOptions": log.get("etl_options", {}),
-            "medicalFilter": log.get("medical_filter", {}),
+            "rowIssues": version_log.get("row_issues", []),
+            "profileIssues": version_log.get("profile_issues", []),
+            "preservation": version_log.get("preservation", {}),
+            "etlOptions": version_log.get("etl_options", {}),
+            "medicalFilter": version_log.get("medical_filter", {}),
         }
     return EtlJobResponse(
         id=job.id,
@@ -158,7 +167,7 @@ def to_job_response(job: ETLJob) -> EtlJobResponse:
         status=job.status,
         currentStage=job.current_stage,
         progress=job.progress,
-        stages=_stages(job),
+        stages=_stages(job, include_details=True),
         logs=[
             EtlLogResponse(
                 time=iso(log.created_at),
@@ -184,21 +193,42 @@ def to_job_response(job: ETLJob) -> EtlJobResponse:
     )
 
 
-@router.get("/jobs", response_model=list[EtlJobResponse])
+def to_job_list_item(job: ETLJob) -> EtlJobListItem:
+    return EtlJobListItem(
+        id=job.id,
+        datasetId=job.dataset_id,
+        datasetTitle=job.dataset.title if job.dataset else "Unknown dataset",
+        status=job.status,
+        currentStage=job.current_stage,
+        progress=job.progress,
+        stages=_stages(job, include_details=False),
+        startedAt=iso(job.started_at or job.created_at),
+        finishedAt=iso(job.completed_at) if job.completed_at else None,
+        rowsIn=job.rows_in,
+        rowsOut=job.rows_out,
+        errorMessage=job.error_message,
+        approvedAt=iso(job.approved_at) if job.approved_at else None,
+        approvedBy=job.approver.email if job.approver else None,
+        rejectionReason=job.rejection_reason,
+    )
+
+
+@router.get("/jobs", response_model=list[EtlJobListItem])
 def list_jobs(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser,
-) -> list[EtlJobResponse]:
+) -> list[EtlJobListItem]:
     statement = select(ETLJob).options(
         selectinload(ETLJob.dataset),
-        selectinload(ETLJob.dataset_version),
-        selectinload(ETLJob.logs),
-        selectinload(ETLJob.mapping_decisions),
+        selectinload(ETLJob.approver),
+        defer(ETLJob.profile_json),
+        defer(ETLJob.suggested_mapping_json),
+        defer(ETLJob.approved_mapping_json),
     )
     if user.role != UserRole.ADMINISTRATOR:
         statement = statement.join(ETLJob.dataset).where(ETLJob.dataset.has(owner_id=user.id))
     jobs = db.scalars(statement.order_by(ETLJob.created_at.desc())).unique()
-    return [to_job_response(job) for job in jobs]
+    return [to_job_list_item(job) for job in jobs]
 
 
 @router.get("/jobs/{job_id}", response_model=EtlJobResponse)

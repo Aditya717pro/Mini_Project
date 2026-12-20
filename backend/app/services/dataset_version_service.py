@@ -331,7 +331,13 @@ def _audit_lineage(
     )
 
 
-def version_item(settings: Settings, dataset: Dataset, version: DatasetVersion | None) -> dict[str, Any]:
+def _version_metadata(
+    settings: Settings,
+    dataset: Dataset,
+    version: DatasetVersion | None,
+    *,
+    include_summaries: bool,
+) -> dict[str, Any]:
     if version is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dataset version not found")
     try:
@@ -339,38 +345,49 @@ def version_item(settings: Settings, dataset: Dataset, version: DatasetVersion |
         available = path.exists()
     except HTTPException:
         available = False
-    if available:
+    if include_summaries and available:
         try:
             summary = _summaries(_load_frame(settings, dataset, version)[0])
         except HTTPException:
             summary = {"schema": [], "missing": {}, "distribution": {}}
     else:
         summary = {"schema": [], "missing": {}, "distribution": {}}
-    return _json_safe(
-        {
-            "id": version.id,
-            "versionNumber": version.version_number,
-            "versionLabel": version.version_label,
-            "kind": version_kind(version),
-            "recordCount": version.record_count,
-            "columnCount": version.column_count,
-            "createdAt": _iso(version.created_at),
-            "creator": dataset.owner_id,
-            "checksumSha256": version.checksum_sha256,
-            "isCurrent": bool(version.is_current),
-            "rawFilePath": public_reference(version.raw_file_path),
-            "processedFilePath": public_reference(version.processed_file_path),
-            "parentVersionId": parent_version_id(version),
-            "transformationHistory": _transformation_history(version),
-            "validationSummary": _validation_summary(version),
-            "fileAvailable": available,
-            "datasetSchema": summary["schema"],
-            "missingSummary": summary["missing"],
-            "distributionSummary": summary["distribution"],
-            "restoredFromVersionId": restored_from_version_id(version),
-            "note": version_note(version),
-        }
-    )
+    return {
+        "id": version.id,
+        "versionNumber": version.version_number,
+        "versionLabel": version.version_label,
+        "kind": version_kind(version),
+        "recordCount": version.record_count,
+        "columnCount": version.column_count,
+        "createdAt": _iso(version.created_at),
+        "creator": dataset.owner_id,
+        "checksumSha256": version.checksum_sha256,
+        "isCurrent": bool(version.is_current),
+        "rawFilePath": public_reference(version.raw_file_path),
+        "processedFilePath": public_reference(version.processed_file_path),
+        "parentVersionId": parent_version_id(version),
+        "transformationHistory": _transformation_history(version),
+        "validationSummary": _validation_summary(version),
+        "fileAvailable": available,
+        "datasetSchema": summary["schema"],
+        "missingSummary": summary["missing"],
+        "distributionSummary": summary["distribution"],
+        "restoredFromVersionId": restored_from_version_id(version),
+        "note": version_note(version),
+    }
+
+
+def version_item(settings: Settings, dataset: Dataset, version: DatasetVersion | None) -> dict[str, Any]:
+    return _json_safe(_version_metadata(settings, dataset, version, include_summaries=True))
+
+
+def lineage_version_item(
+    settings: Settings,
+    dataset: Dataset,
+    version: DatasetVersion | None,
+) -> dict[str, Any]:
+    """Metadata-only version view; lineage must not reload or rescan data files."""
+    return _json_safe(_version_metadata(settings, dataset, version, include_summaries=False))
 
 
 def get_history(db: Session, settings: Settings, dataset: Dataset) -> dict[str, Any]:
@@ -934,14 +951,17 @@ def get_lineage(db: Session, settings: Settings, dataset: Dataset) -> dict[str, 
     events = lineage_events(db, dataset)
     return {
         "datasetId": dataset.id,
-        "versions": [version_item(settings, dataset, version) for version in versions],
+        "versions": [lineage_version_item(settings, dataset, version) for version in versions],
         "lineage": events,
         "events": events,
     }
 
 
 def version_for_lineage(db: Session, settings: Settings, dataset: Dataset, version_id: str) -> dict[str, Any]:
-    item = get_version(db, settings, dataset, version_id)
+    version = next((item for item in dataset.versions if item.id == version_id), None)
+    if version is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dataset version not found")
+    item = lineage_version_item(settings, dataset, version)
     events = [
         event
         for event in lineage_events(db, dataset)

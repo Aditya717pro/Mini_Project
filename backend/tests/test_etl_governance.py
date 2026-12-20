@@ -143,6 +143,31 @@ def test_etl_admin_can_view_and_list_other_users_jobs(client: TestClient, db_ses
     assert job_id in job_ids(admin_headers)
 
 
+def test_job_list_omits_heavy_job_details(client: TestClient, db_session: Session) -> None:
+    headers = contributor_headers(client, db_session, "etl-list-compact@example.org")
+    job_id = upload(client, headers, SYNTHETIC_CSV, "Compact list cohort")["jobId"]
+    stored = db_session.get(ETLJob, job_id)
+    assert stored is not None
+    stored.profile_json = {"columns": [{"name": "heavy-profile-column"}]}
+    stored.suggested_mapping_json = [{"source": "heavy-mapping-source", "target": "target"}]
+    db_session.commit()
+
+    detail = client.get(f"/api/v1/etl/jobs/{job_id}", headers=headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["profile"]["columns"][0]["name"] == "heavy-profile-column"
+
+    listed = client.get("/api/v1/etl/jobs", headers=headers)
+    assert listed.status_code == 200, listed.text
+    item = next(job for job in listed.json() if job["id"] == job_id)
+    assert "logs" not in item
+    assert "mappings" not in item
+    assert "profile" not in item
+    assert "transformationSummary" not in item
+    assert "etlQualityReport" not in item
+    assert "heavy-profile-column" not in json.dumps(item)
+    assert "heavy-mapping-source" not in json.dumps(item)
+
+
 def test_upload_creates_queued_job_without_approvals(client: TestClient, db_session: Session) -> None:
     headers = contributor_headers(client, db_session)
     payload = upload(client, headers, SYNTHETIC_CSV)

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Area,
@@ -23,6 +23,7 @@ import { Button, Card, CardHeader, StatCard } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { domains } from '../data/mockData';
 import { formatNumber } from '../lib/format';
+import type { EtlJob } from '../types';
 
 const PRIMARY_OPTIONS = [
   {
@@ -55,16 +56,35 @@ const tooltipStyle = {
 const CHART_PALETTE = ['#40566B', '#78958A', '#527A9B', '#B9C9BE', '#477B62'];
 
 export const Dashboard = () => {
-  const { datasets, jobs } = useDemo();
+  const { datasets, jobs, getJobDetails } = useDemo();
   const [searchParams] = useSearchParams();
+  const [uploadedJobDetail, setUploadedJobDetail] = useState<EtlJob | null>(null);
   const showUploadAcknowledgement = searchParams.get('uploaded') === '1';
   const uploadedDatasetId = searchParams.get('datasetId') || '';
   const uploadedJobId = searchParams.get('jobId') || '';
   const uploadedDataset = datasets.find((dataset) => dataset.id === uploadedDatasetId);
-  const uploadedJob = jobs.find((job) => job.id === uploadedJobId);
-  const uploadedQuality = uploadedJob?.etlQualityReport ?? uploadedJob?.transformationSummary?.etlQualityReport;
-  const uploadedDuplicates = uploadedQuality?.duplicatesDetected ?? uploadedQuality?.duplicateCount ?? uploadedJob?.transformationSummary?.duplicates;
-  const uploadedDuplicatesRemoved = uploadedQuality?.duplicatesRemoved ?? uploadedJob?.transformationSummary?.duplicatesRemoved ?? 0;
+  const uploadedJob = uploadedJobDetail ?? jobs.find((job) => job.id === uploadedJobId);
+  const uploadedQuality = uploadedJobDetail?.etlQualityReport ?? uploadedJobDetail?.transformationSummary?.etlQualityReport;
+  const uploadedDuplicates = uploadedQuality?.duplicatesDetected ?? uploadedQuality?.duplicateCount ?? uploadedJobDetail?.transformationSummary?.duplicates;
+  const uploadedDuplicatesRemoved = uploadedQuality?.duplicatesRemoved ?? uploadedJobDetail?.transformationSummary?.duplicatesRemoved ?? 0;
+
+  useEffect(() => {
+    if (!showUploadAcknowledgement || !uploadedJobId) {
+      setUploadedJobDetail(null);
+      return;
+    }
+    let active = true;
+    void getJobDetails(uploadedJobId)
+      .then((job) => {
+        if (active) setUploadedJobDetail(job);
+      })
+      .catch(() => {
+        if (active) setUploadedJobDetail(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [getJobDetails, showUploadAcknowledgement, uploadedJobId]);
 
   const available = datasets.filter((dataset) => dataset.status === 'Available');
   const monthlyData = useMemo(() => {
