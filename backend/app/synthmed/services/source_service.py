@@ -587,6 +587,7 @@ def list_generated(db: Session, *, user: User) -> list[SynthMedGeneratedDataset]
     stmt = (
         select(SynthMedGeneratedDataset)
         .where(SynthMedGeneratedDataset.owner_id == user.id)
+        .where(SynthMedGeneratedDataset.status != "Deleted")
         .order_by(SynthMedGeneratedDataset.created_at.desc())
     )
     return list(db.scalars(stmt).unique())

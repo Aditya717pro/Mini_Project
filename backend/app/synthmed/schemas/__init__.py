@@ -51,6 +51,16 @@ class SynthMedGeneratedDatasetResponse(BaseModel):
     repositoryDatasetTitle: str | None = None
 
 
+class SynthMedGeneratedDatasetDeleteRequest(BaseModel):
+    confirmation: str
+
+
+class SynthMedGeneratedDatasetDeleteResponse(BaseModel):
+    generatedDatasetId: str
+    deletedFiles: int
+    message: str
+
+
 class SynthMedDownloadsResponse(BaseModel):
 
     sources: list[SynthMedSourceDatasetResponse] = Field(default_factory=list)

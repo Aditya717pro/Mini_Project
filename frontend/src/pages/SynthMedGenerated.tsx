@@ -1,16 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Database, Download, Eye, RefreshCw, ShieldCheck, Wand2 } from 'lucide-react';
-import { Badge, Button, Card, CardHeader, EmptyState, LoadingState, PageHeader } from '../components/ui';
+import { Database, Download, Eye, RefreshCw, ShieldCheck, Trash2, Wand2 } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Field,
+  LoadingState,
+  Modal,
+  PageHeader,
+} from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { formatDateTime, formatNumber } from '../lib/format';
 import type { SynthMedGeneratedDataset } from '../types';
 
 export const SynthMedGenerated = () => {
-  const { synthGenerated, downloadSynthMedGenerated, synthJobs, refreshSynthMed } = useDemo();
+  const { synthGenerated, downloadSynthMedGenerated, deleteSynthMedGenerated, synthJobs, refreshSynthMed } = useDemo();
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SynthMedGeneratedDataset | null>(null);
+  const [deleteStep, setDeleteStep] = useState<'confirm' | 'type'>('confirm');
+  const [deleteText, setDeleteText] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const activeJobs = synthJobs.filter((job) => !['Completed', 'Failed'].includes(job.status)).length;
   const jobFor = (generatedId: string) => synthJobs.find((job) => job.generatedDatasetId === generatedId);
@@ -45,6 +60,40 @@ export const SynthMedGenerated = () => {
       await downloadSynthMedGenerated(dataset);
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const openDelete = (dataset: SynthMedGeneratedDataset) => {
+    setDeleteTarget(dataset);
+    setDeleteStep('confirm');
+    setDeleteText('');
+    setDeleteError('');
+  };
+
+  const closeDelete = () => {
+    if (deletingId) return;
+    setDeleteTarget(null);
+    setDeleteStep('confirm');
+    setDeleteText('');
+    setDeleteError('');
+  };
+
+  const handleDeleteSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!deleteTarget) return;
+    if (deleteText !== 'delete') {
+      setDeleteError("Type 'delete' exactly, with lowercase letters and no spelling mistakes.");
+      return;
+    }
+    setDeletingId(deleteTarget.id);
+    try {
+      await deleteSynthMedGenerated(deleteTarget.id);
+      setDeletingId(null);
+      closeDelete();
+    } catch {
+      setDeleteError('The dataset could not be deleted. Please try again.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -120,6 +169,7 @@ export const SynthMedGenerated = () => {
                   const isComplete = dataset.status === 'Completed' || job?.status === 'Completed';
                   const generationStatus = job?.error || job?.status || dataset.status;
                   const isDownloading = downloadingId === dataset.id;
+                  const isDeleting = deletingId === dataset.id;
 
                   return (
                     <tr key={dataset.id} data-testid={`generated-row-${dataset.id}`}>
@@ -163,11 +213,21 @@ export const SynthMedGenerated = () => {
                             variant="primary"
                             size="sm"
                             icon={<Download size={14} />}
-                            disabled={isDownloading}
+                            disabled={isDownloading || isDeleting}
                             data-testid={`generated-row-download-${dataset.id}`}
                             onClick={() => void handleDownload(dataset)}
                           >
                             {isDownloading ? 'DownloadingΓÇª' : 'Download'}
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            icon={<Trash2 size={14} />}
+                            disabled={isDeleting}
+                            data-testid={`generated-row-delete-${dataset.id}`}
+                            onClick={() => openDelete(dataset)}
+                          >
+                            {isDeleting ? 'DeletingΓÇª' : 'Delete'}
                           </Button>
                           {isComplete && !isRegistered ? (
                             <Link to={`/upload?generatedId=${encodeURIComponent(dataset.id)}`}>
@@ -202,6 +262,89 @@ export const SynthMedGenerated = () => {
           <ShieldCheck size={14} /> Registration appears only for completed, unregistered generated datasets.
         </p>
       </Card>
+
+      <Modal
+        open={deleteTarget !== null}
+        title={deleteStep === 'confirm' ? 'Delete generated dataset?' : 'Confirm permanent deletion'}
+        subtitle={deleteTarget?.datasetName}
+        onClose={closeDelete}
+        dismissible={!deletingId}
+        testId="generated-delete-dialog"
+        footer={
+          deleteStep === 'confirm' ? (
+            <>
+              <Button variant="ghost" onClick={closeDelete} disabled={Boolean(deletingId)}>Cancel</Button>
+              <Button variant="secondary" onClick={closeDelete} disabled={Boolean(deletingId)}>No, keep it</Button>
+              <Button
+                variant="danger"
+                icon={<Trash2 size={14} />}
+                disabled={Boolean(deletingId)}
+                data-testid="generated-delete-yes"
+                onClick={() => {
+                  setDeleteStep('type');
+                  setDeleteError('');
+                }}
+              >
+                Yes, continue
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setDeleteStep('confirm');
+                  setDeleteError('');
+                  setDeleteText('');
+                }}
+                disabled={Boolean(deletingId)}
+              >
+                Back
+              </Button>
+              <Button
+                variant="danger"
+                type="submit"
+                form="generated-delete-form"
+                icon={<Trash2 size={14} />}
+                disabled={Boolean(deletingId)}
+                data-testid="generated-delete-submit"
+              >
+                {deletingId ? 'DeletingΓÇª' : 'Delete dataset'}
+              </Button>
+            </>
+          )
+        }
+      >
+        {deleteStep === 'confirm' ? (
+          <p>
+            This removes the downloadable generated file for <strong>{deleteTarget?.datasetName}</strong>. Generation
+            history, evaluation reports and any repository dataset created from it are retained.
+          </p>
+        ) : (
+          <form id="generated-delete-form" onSubmit={(event) => void handleDeleteSubmit(event)}>
+            <Field
+              label="Type delete to confirm"
+              hint="The word must be lowercase and spelled exactly as delete."
+              error={deleteError}
+              htmlFor="generated-delete-confirmation"
+              required
+            >
+              <input
+                id="generated-delete-confirmation"
+                autoFocus
+                value={deleteText}
+                onChange={(event) => {
+                  setDeleteText(event.target.value);
+                  setDeleteError('');
+                }}
+                placeholder="delete"
+                autoComplete="off"
+                data-testid="generated-delete-confirmation-input"
+              />
+            </Field>
+          </form>
+        )}
+      </Modal>
     </>
   );
 };

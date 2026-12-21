@@ -716,6 +716,12 @@ export interface SynthMedGeneratedDataset {
   repositoryDatasetTitle?: string | null;
 }
 
+export interface SynthMedGeneratedDatasetDeleteResponse {
+  generatedDatasetId: string;
+  deletedFiles: number;
+  message: string;
+}
+
 export interface SynthMedDownloads {
   sources: SynthMedSourceDataset[];
   generated: SynthMedGeneratedDataset[];

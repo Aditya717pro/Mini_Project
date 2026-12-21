@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+from pathlib import Path
 from uuid import uuid4
 
 import pandas as pd
@@ -648,3 +649,59 @@ def test_failed_evaluation_does_not_expose_generated_dataset(
     listed = client.get(f"{API}/generated", headers=headers)
     assert listed.status_code == 200, listed.text
     assert listed.json() == []
+
+
+def test_generated_dataset_delete_requires_exact_lowercase_confirmation(
+    app: FastAPI, client: TestClient, db_session: Session
+) -> None:
+    register_user(client, "generated-delete@example.test")
+    headers = auth_headers(client, "generated-delete@example.test")
+    owner = db_session.scalar(select(User).where(User.email == "generated-delete@example.test"))
+    assert owner is not None
+
+    source = SynthMedSourceDataset(
+        id=str(uuid4()),
+        owner_id=owner.id,
+        dataset_name="Delete test source",
+        original_filename="source.csv",
+        stored_path="sources/source.csv",
+        file_format="CSV",
+        file_size_bytes=10,
+        checksum_sha256="0" * 64,
+    )
+    generated_id = str(uuid4())
+    relative_path = f"generated/{generated_id}/synthetic.csv"
+    generated = SynthMedGeneratedDataset(
+        id=generated_id,
+        owner_id=owner.id,
+        source_dataset_id=source.id,
+        dataset_name="Delete test synthetic",
+        source_dataset_name="Delete test source",
+        stored_path=relative_path,
+    )
+    db_session.add_all([source, generated])
+    db_session.commit()
+
+    artifact = Path(app.state.settings.synthmed_storage_dir) / relative_path
+    artifact.parent.mkdir(parents=True, exist_ok=True)
+    artifact.write_text("age\n42\n", encoding="utf-8")
+
+    wrong = client.request(
+        "DELETE", f"{API}/generated/{generated_id}", headers=headers, json={"confirmation": "Delete"}
+    )
+    assert wrong.status_code == 422, wrong.text
+    assert artifact.exists()
+
+    deleted = client.request(
+        "DELETE", f"{API}/generated/{generated_id}", headers=headers, json={"confirmation": "delete"}
+    )
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["generatedDatasetId"] == generated_id
+    assert deleted.json()["deletedFiles"] >= 1
+    assert not artifact.exists()
+
+    db_session.refresh(generated)
+    assert generated.status == "Deleted"
+    downloads = client.get(f"{API}/downloads", headers=headers)
+    assert downloads.status_code == 200, downloads.text
+    assert generated_id not in [item["id"] for item in downloads.json()["generated"]]

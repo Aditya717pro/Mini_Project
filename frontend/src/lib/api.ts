@@ -38,6 +38,7 @@ import type {
   SynthMedExperimentReport,
   SynthMedExportResponse,
   SynthMedGeneratedDataset,
+  SynthMedGeneratedDatasetDeleteResponse,
   SynthMedGeneratedDatasetDetail,
   SynthMedGeneratedDatasetRegisterPayload,
   SynthMedGeneratedEvaluationSummary,
@@ -722,6 +723,12 @@ export const api = {
     request<SynthMedGeneratedDataset[]>('/synthmed/generated'),
 
   getSynthMedDownloads: async (): Promise<SynthMedDownloads> => request<SynthMedDownloads>('/synthmed/downloads'),
+
+  deleteSynthMedGenerated: async (generatedId: string): Promise<SynthMedGeneratedDatasetDeleteResponse> =>
+    request<SynthMedGeneratedDatasetDeleteResponse>(
+      `/synthmed/generated/${encodeURIComponent(generatedId)}`,
+      { method: 'DELETE', body: JSON.stringify({ confirmation: 'delete' }) },
+    ),
 
   downloadSynthMedSource: async (dataset: SynthMedSourceDataset): Promise<void> =>
     downloadBlob(`/synthmed/sources/${encodeURIComponent(dataset.id)}/download`, dataset.originalFilename),

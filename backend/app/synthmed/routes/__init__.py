@@ -38,6 +38,8 @@ from app.synthmed.schemas import (
     SynthMedExperimentResponse,
     SynthMedExportRequest,
     SynthMedExportResponse,
+    SynthMedGeneratedDatasetDeleteRequest,
+    SynthMedGeneratedDatasetDeleteResponse,
     SynthMedGeneratedDatasetDetailResponse,
     SynthMedGeneratedDatasetRegisterRequest,
     SynthMedGeneratedDatasetRegisterResponse,
@@ -59,6 +61,7 @@ from app.synthmed.services import (
     clinical_reference_service,
     comparison_service,
     experiment_service,
+    generated_deletion_service,
     generation_service,
     medical_schema_service,
     strict_source_aligned_service,
@@ -363,6 +366,27 @@ def download_generated_dataset(
         "XLSX": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }.get(file_format.upper(), "application/octet-stream")
     return _stream_file(path, media, filename)
+
+
+@router.delete("/generated/{dataset_id}", response_model=SynthMedGeneratedDatasetDeleteResponse)
+def delete_generated_dataset(
+    dataset_id: str,
+    payload: SynthMedGeneratedDatasetDeleteRequest,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> SynthMedGeneratedDatasetDeleteResponse:
+    return SynthMedGeneratedDatasetDeleteResponse.model_validate(
+        generated_deletion_service.delete_generated_dataset(
+            db,
+            generated_id=dataset_id,
+            user=user,
+            settings=settings,
+            confirmation=payload.confirmation,
+            request=request,
+        )
+    )
 
 
 @router.post("/generation/analyse/{source_dataset_id}", response_model=SynthMedGenerationAnalysisResponse)

@@ -60,6 +60,7 @@ import type {
   SynthMedExperimentResponse,
   SynthMedExportResponse,
   SynthMedGeneratedDataset,
+  SynthMedGeneratedDatasetDeleteResponse,
   SynthMedGeneratedDatasetDetail,
   SynthMedGeneratedDatasetRegisterPayload,
   SynthMedGeneratedEvaluationSummary,
@@ -144,6 +145,7 @@ interface DemoStore {
   uploadSynthMedSource: (input: SynthMedUploadPayload, onProgress: (percent: number) => void) => Promise<string>;
   createSynthMedSourceFromRepository: (datasetId: string, versionId?: string) => Promise<SynthMedSourceDataset>;
   registerGeneratedDataset: (generatedId: string, payload: SynthMedGeneratedDatasetRegisterPayload) => Promise<SynthMedRegisterResponse>;
+  deleteSynthMedGenerated: (generatedId: string) => Promise<SynthMedGeneratedDatasetDeleteResponse>;
   refreshSynthMed: () => Promise<SynthMedDownloads>;
   getSynthMedSource: (datasetId: string) => Promise<SynthMedSourceDataset>;
   downloadSynthMedSource: (dataset: SynthMedSourceDataset) => Promise<void>;
@@ -610,6 +612,21 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       throw error;
     }
   }, [notify]);
+
+  const deleteSynthMedGenerated = useCallback(
+    async (generatedId: string) => {
+      try {
+        const response = await api.deleteSynthMedGenerated(generatedId);
+        await refreshSynthMed();
+        notify('success', 'Generated dataset deleted', response.message);
+        return response;
+      } catch (error) {
+        notify('error', 'Could not delete generated dataset', errorMessage(error));
+        throw error;
+      }
+    },
+    [notify, refreshSynthMed],
+  );
 
   const getSynthMedSource = useCallback(async (datasetId: string) => {
     const dataset = await api.getSynthMedSource(datasetId);
@@ -1463,6 +1480,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       uploadSynthMedSource,
       createSynthMedSourceFromRepository,
       registerGeneratedDataset,
+      deleteSynthMedGenerated,
       refreshSynthMed,
       getSynthMedSource,
       downloadSynthMedSource,
@@ -1562,6 +1580,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     uploadSynthMedSource,
     createSynthMedSourceFromRepository,
     registerGeneratedDataset,
+    deleteSynthMedGenerated,
     refreshSynthMed,
     getSynthMedSource,
     downloadSynthMedSource,
