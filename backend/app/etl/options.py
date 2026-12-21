@@ -5,9 +5,12 @@ from typing import Any
 
 import pandas as pd
 
+from app.etl.missing_values import STRATEGY_LABELS, MissingValueConfig
+
 PRESERVATION_POLICY = (
-    "All original columns and rows are preserved by default. Medical-only column selection "
-    "and exact duplicate-row removal are opt-in."
+    "All original columns and rows are preserved by default. Recognised missing values are standardised "
+    "and retained. Medical-only column selection, missing-value imputation/deletion and exact duplicate-row "
+    "removal are opt-in."
 )
 
 
@@ -17,6 +20,7 @@ class EtlOptions:
     remove_duplicates: bool = False
     deduplicate_columns: list[str] = field(default_factory=list)
     drop_empty_columns: bool = False
+    missing_values: MissingValueConfig = field(default_factory=MissingValueConfig)
 
     def as_dict(self) -> dict[str, Any]:
         mode = "medical_only" if self.medical_only else "preserve_all_columns"
@@ -25,6 +29,9 @@ class EtlOptions:
             "removeDuplicates": self.remove_duplicates,
             "deduplicateColumns": list(self.deduplicate_columns),
             "dropEmptyColumns": self.drop_empty_columns,
+            "missingValues": self.missing_values.as_dict(),
+            "missingValueStrategy": self.missing_values.strategy,
+            "missingValueStrategyLabel": STRATEGY_LABELS[self.missing_values.strategy],
             "columnSelection": mode,
             "policy": PRESERVATION_POLICY,
         }
@@ -45,6 +52,9 @@ class EtlOptions:
             deduplicate_columns=[str(column) for column in columns if str(column).strip()],
             drop_empty_columns=bool(
                 payload.get("dropEmptyColumns", payload.get("drop_empty_columns", False))
+            ),
+            missing_values=MissingValueConfig.from_dict(
+                payload.get("missingValues", payload.get("missing_values", {}))
             ),
         )
 

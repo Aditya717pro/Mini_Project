@@ -17,8 +17,8 @@ BOOLEAN_TOKENS = {
 }
 
 
-def normalize_duplicate_value(value: Any) -> tuple[str, Any]:
-    if is_missing(value):
+def normalize_duplicate_value(value: Any, missing_fn=is_missing) -> tuple[str, Any]:
+    if missing_fn(value):
         return ("missing", "")
     if isinstance(value, bool):
         return ("boolean", value)
@@ -40,7 +40,9 @@ def normalize_duplicate_value(value: Any) -> tuple[str, Any]:
     return ("text", " ".join(text.split()).casefold())
 
 
-def detect_exact_duplicates(dataframe: pd.DataFrame, compared_columns: list[str]) -> dict[str, Any]:
+def detect_exact_duplicates(
+    dataframe: pd.DataFrame, compared_columns: list[str], *, missing_fn=is_missing
+) -> dict[str, Any]:
     columns = [str(column) for column in compared_columns if str(column) in dataframe.columns]
     if not columns:
         return {
@@ -51,7 +53,10 @@ def detect_exact_duplicates(dataframe: pd.DataFrame, compared_columns: list[str]
             "keptSourceRows": [],
         }
     normalized = pd.DataFrame(
-        {column: dataframe[column].map(normalize_duplicate_value) for column in columns},
+        {
+            column: dataframe[column].map(lambda value: normalize_duplicate_value(value, missing_fn))
+            for column in columns
+        },
         index=dataframe.index,
     )
     duplicate_mask = normalized.duplicated(keep="first")

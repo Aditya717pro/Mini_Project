@@ -80,8 +80,8 @@ def is_missing(value: Any) -> bool:
     return isinstance(value, str) and value.strip().lower() in MISSING_TOKENS
 
 
-def json_value(value: Any) -> Any:
-    if is_missing(value):
+def json_value(value: Any, *, missing_fn=is_missing) -> Any:
+    if missing_fn(value):
         return None
     if hasattr(value, "isoformat"):
         return value.isoformat()
@@ -90,8 +90,8 @@ def json_value(value: Any) -> Any:
     return str(value)
 
 
-def date_value_counts(series: pd.Series) -> tuple[int, int]:
-    values = [str(value).strip() for value in series if not is_missing(value)]
+def date_value_counts(series: pd.Series, *, missing_fn=is_missing) -> tuple[int, int]:
+    values = [str(value).strip() for value in series if not missing_fn(value)]
     unambiguous = sum(
         1 for value in values if ISO_DATE_PATTERN.fullmatch(value) or YEAR_FIRST_DATE_PATTERN.fullmatch(value)
     )
@@ -104,13 +104,13 @@ def date_value_counts(series: pd.Series) -> tuple[int, int]:
     return unambiguous, ambiguous
 
 
-def infer_column_type(series: pd.Series) -> str:
-    present = [str(value).strip() for value in series if not is_missing(value)]
+def infer_column_type(series: pd.Series, *, missing_fn=is_missing) -> str:
+    present = [str(value).strip() for value in series if not missing_fn(value)]
     if not present:
         return "Empty"
     numeric = sum(1 for value in present if _is_numeric(value))
     booleans = sum(1 for value in present if value.lower() in BOOLEAN_TOKENS)
-    unambiguous_dates, ambiguous_dates = date_value_counts(series)
+    unambiguous_dates, ambiguous_dates = date_value_counts(series, missing_fn=missing_fn)
 
     def ratio(count: int) -> float:
         return count / len(present)
@@ -262,6 +262,7 @@ def build_profile(
     source_filename: str = "",
     source_format: str = "",
     sheets: list[SheetProfile] | None = None,
+    missing_fn=is_missing,
 ) -> ExtractionProfile:
     if len(frame) == 0:
         raise ValueError("Dataset does not contain any data rows")
@@ -277,15 +278,15 @@ def build_profile(
 
     for column in frame.columns:
         series = frame[column]
-        missing = int(series.map(is_missing).sum())
-        present = series[~series.map(is_missing)]
+        missing = int(series.map(missing_fn).sum())
+        present = series[~series.map(missing_fn)]
         missing_cells += missing
         name = str(column)
         if missing == len(frame):
             empty_columns.append(name)
             continue
-        unambiguous_dates, ambiguous_dates = date_value_counts(series)
-        inferred_type = infer_column_type(series)
+        unambiguous_dates, ambiguous_dates = date_value_counts(series, missing_fn=missing_fn)
+        inferred_type = infer_column_type(series, missing_fn=missing_fn)
         if ambiguous_dates:
             ambiguous_date_columns.append(name)
             issues.append(
@@ -310,7 +311,7 @@ def build_profile(
             )
         samples: list[str] = []
         for value in present.head(20):
-            text = str(json_value(value))
+            text = str(json_value(value, missing_fn=missing_fn))
             if text not in samples:
                 samples.append(text[:80])
             if len(samples) == 3:
@@ -340,7 +341,7 @@ def build_profile(
     total_cells = len(frame) * len(frame.columns)
     duplicate_rows = int(frame.duplicated().sum())
     preview_rows = [
-        {str(column): json_value(value) for column, value in row.items()}
+        {str(column): json_value(value, missing_fn=missing_fn) for column, value in row.items()}
         for row in frame.head(5).to_dict(orient="records")
     ]
     return ExtractionProfile(

@@ -38,13 +38,13 @@ const formatIcon = (format: FileFormat) => {
 };
 
 const cellText = (value: unknown): string => {
-  if (value === null || value === undefined) return '—';
+  if (value === null || value === undefined) return 'ΓÇö';
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
 };
 
 const scorePercent = (value: unknown): string =>
-  typeof value === 'number' && Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '—';
+  typeof value === 'number' && Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : 'ΓÇö';
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : 'Unexpected API error');
 
@@ -197,7 +197,7 @@ export const SynthMedGeneratedDetail = () => {
       />
 
       {loading ? (
-        <Card><LoadingState label="Loading generated dataset…" /></Card>
+        <Card><LoadingState label="Loading generated datasetΓÇª" /></Card>
       ) : null}
       {error ? <Alert tone="danger" title="Could not load dataset">{error}</Alert> : null}
 
@@ -213,13 +213,13 @@ export const SynthMedGeneratedDetail = () => {
               <InfoRow label="Records generated">{formatNumber(detail.recordCount)}</InfoRow>
               <InfoRow label="Medical columns">{formatNumber(detail.columnCount)}</InfoRow>
               <InfoRow label="Timestamp">{formatDateTime(detail.generationDate)}</InfoRow>
-              <InfoRow label="Job ID"><code className="code small">{detail.generationJobId || '—'}</code></InfoRow>
+              <InfoRow label="Job ID"><code className="code small">{detail.generationJobId || 'ΓÇö'}</code></InfoRow>
               <InfoRow label="Validation status">{detail.validationStatus || detail.status}</InfoRow>
               <InfoRow label="Repository status">
                 {detail.repositoryRegistrationStatus || 'Not registered'}
                 {detail.repositoryDatasetId ? (
                   <>
-                    {' · '}
+                    {' ┬╖ '}
                     <Link className="inline-link" to={`/datasets/${detail.repositoryDatasetId}`}>
                       View repository dataset
                     </Link>
@@ -230,25 +230,25 @@ export const SynthMedGeneratedDetail = () => {
               <InfoRow label="Source-preservation status">
                 {detail.sourcePreservingMode
                   ? detail.generationStrategy === 'StrictSourceAligned'
-                    ? 'Enabled · age and protected values exact'
-                    : `Enabled (±${detail.ageToleranceYears ?? 0} years)`
+                    ? 'Enabled ┬╖ age and protected values exact'
+                    : `Enabled (┬▒${detail.ageToleranceYears ?? 0} years)`
                   : 'Not enabled'}
               </InfoRow>
               {detail.sourceIdentity && Object.keys(detail.sourceIdentity).length ? (
                 <>
                   <InfoRow label="Source identity" testId="source-identity-verified">
-                    {String(detail.sourceIdentity.verified ?? false)} · {String(detail.sourceIdentity.sourceVersionLabel || '—')} ({String(detail.sourceIdentity.sourceVersionId || '—')})
+                    {String(detail.sourceIdentity.verified ?? false)} ┬╖ {String(detail.sourceIdentity.sourceVersionLabel || 'ΓÇö')} ({String(detail.sourceIdentity.sourceVersionId || 'ΓÇö')})
                   </InfoRow>
                   <InfoRow label="Source dataset ID"><code className="code small">{String(detail.sourceIdentity.sourceDatasetId || detail.sourceDatasetId)}</code></InfoRow>
-                  <InfoRow label="Original file">{String(detail.sourceIdentity.originalFilename || '—')}</InfoRow>
-                  <InfoRow label="Source checksum"><code className="code small">{String(detail.sourceIdentity.checksumSha256 || '—')}</code></InfoRow>
-                  <InfoRow label="Source records / columns">{String(detail.sourceIdentity.recordCount ?? '—')} / {String(detail.sourceIdentity.columnCount ?? '—')}</InfoRow>
+                  <InfoRow label="Original file">{String(detail.sourceIdentity.originalFilename || 'ΓÇö')}</InfoRow>
+                  <InfoRow label="Source checksum"><code className="code small">{String(detail.sourceIdentity.checksumSha256 || 'ΓÇö')}</code></InfoRow>
+                  <InfoRow label="Source records / columns">{String(detail.sourceIdentity.recordCount ?? 'ΓÇö')} / {String(detail.sourceIdentity.columnCount ?? 'ΓÇö')}</InfoRow>
                   <InfoRow label="Source first row" testId="source-first-row">{JSON.stringify(detail.sourceIdentity.firstRow ?? {})}</InfoRow>
                 </>
               ) : null}
               {detail.artifactVerification && Object.keys(detail.artifactVerification).length ? (
                 <InfoRow label="Persisted artifact verification" testId="artifact-verification">
-                  {String(detail.artifactVerification.status || '—')} · {String(detail.artifactVerification.storedPath || '—')}
+                  {String(detail.artifactVerification.status || 'ΓÇö')} ┬╖ {String(detail.artifactVerification.storedPath || 'ΓÇö')}
                 </InfoRow>
               ) : null}
               <InfoRow label="Evaluation info">Quality, privacy, and condition reports are listed below when available.</InfoRow>
@@ -297,16 +297,16 @@ export const SynthMedGeneratedDetail = () => {
             <div className="info-list">
               <InfoRow label="Generated dataset ID"><code className="code small">{detail.id}</code></InfoRow>
               <InfoRow label="Source dataset">{detail.sourceDatasetName}</InfoRow>
-              <InfoRow label="Generation job"><code className="code small">{detail.generationJobId || '—'}</code></InfoRow>
-              <InfoRow label="Selected model">{detail.selectedModel || detail.trainingConfig.model || '—'}</InfoRow>
+              <InfoRow label="Generation job"><code className="code small">{detail.generationJobId || 'ΓÇö'}</code></InfoRow>
+              <InfoRow label="Selected model">{detail.selectedModel || detail.trainingConfig.model || 'ΓÇö'}</InfoRow>
               <InfoRow label="Generation mode">{detail.generationMode || 'Unconditional'}</InfoRow>
               <InfoRow label="Records">{formatNumber(detail.recordCount)}</InfoRow>
               <InfoRow label="Columns">{formatNumber(detail.columnCount)}</InfoRow>
               <InfoRow label="Generated">{formatDateTime(detail.generationDate)}</InfoRow>
-              <InfoRow label="Primary file">{detail.fileName || '—'}</InfoRow>
+              <InfoRow label="Primary file">{detail.fileName || 'ΓÇö'}</InfoRow>
               <InfoRow label="Primary file size">{formatBytes(detail.fileSizeBytes)}</InfoRow>
               <InfoRow label="Training duration">
-                {detail.trainingDurationSeconds == null ? '—' : `${detail.trainingDurationSeconds.toFixed(1)} s`}
+                {detail.trainingDurationSeconds == null ? 'ΓÇö' : `${detail.trainingDurationSeconds.toFixed(1)} s`}
               </InfoRow>
             </div>
           </Card>
@@ -316,7 +316,7 @@ export const SynthMedGeneratedDetail = () => {
               <CardHeader
                 title="Synthetic record preview"
                 subtitle="Read-only view of the stored generated records with inferred column types."
-                action={<Badge tone="purple">{preview ? formatNumber(preview.totalRecords) : '—'} records</Badge>}
+                action={<Badge tone="purple">{preview ? formatNumber(preview.totalRecords) : 'ΓÇö'} records</Badge>}
               />
               {preview ? (
                 <>
@@ -334,7 +334,7 @@ export const SynthMedGeneratedDetail = () => {
                 </>
               ) : null}
               {!preview ? (
-                <LoadingState label="Loading preview…" />
+                <LoadingState label="Loading previewΓÇª" />
               ) : (
                 <>
                   <div className="table-wrap">
@@ -400,7 +400,7 @@ export const SynthMedGeneratedDetail = () => {
                       icon={<Download size={14} />}
                       onClick={() => void runExport()}
                     >
-                      {exporting ? 'Exporting…' : 'Export'}
+                      {exporting ? 'ExportingΓÇª' : 'Export'}
                     </Button>
                   </div>
                 </div>
@@ -439,11 +439,11 @@ export const SynthMedGeneratedDetail = () => {
           <Card>
             <CardHeader title="Training configuration" subtitle="Recorded with the generation job." />
             <div className="info-list">
-              <InfoRow label="Model">{detail.trainingConfig.model || detail.selectedModel || '—'}</InfoRow>
-              <InfoRow label="Generation strategy">{detail.trainingConfig.generationStrategyLabel || detail.trainingConfig.generationStrategy || '—'}</InfoRow>
-              <InfoRow label="Sampling strategy">{detail.trainingConfig.samplingStrategy || '—'}</InfoRow>
-              <InfoRow label="Epochs">{detail.trainingConfig.epochs ?? '—'}</InfoRow>
-              <InfoRow label="Batch size">{detail.trainingConfig.batchSize ?? '—'}</InfoRow>
+              <InfoRow label="Model">{detail.trainingConfig.model || detail.selectedModel || 'ΓÇö'}</InfoRow>
+              <InfoRow label="Generation strategy">{detail.trainingConfig.generationStrategyLabel || detail.trainingConfig.generationStrategy || 'ΓÇö'}</InfoRow>
+              <InfoRow label="Sampling strategy">{detail.trainingConfig.samplingStrategy || 'ΓÇö'}</InfoRow>
+              <InfoRow label="Epochs">{detail.trainingConfig.epochs ?? 'ΓÇö'}</InfoRow>
+              <InfoRow label="Batch size">{detail.trainingConfig.batchSize ?? 'ΓÇö'}</InfoRow>
               <InfoRow label="Seed">{detail.trainingConfig.seed ?? 'Random'}</InfoRow>
               <InfoRow label="Missingness">
                 {detail.trainingConfig.preserveMissingness ? 'Preserved' : 'Rows with missing values removed'}
@@ -451,11 +451,11 @@ export const SynthMedGeneratedDetail = () => {
               <InfoRow label="Source preserving">
                 {detail.trainingConfig.sourcePreservingMode
                   ? detail.trainingConfig.generationStrategy === 'StrictSourceAligned'
-                    ? 'On · age and protected values exact'
-                    : `On (±${detail.trainingConfig.ageToleranceYears ?? 0} years)`
+                    ? 'On ┬╖ age and protected values exact'
+                    : `On (┬▒${detail.trainingConfig.ageToleranceYears ?? 0} years)`
                   : 'Off'}
               </InfoRow>
-              <InfoRow label="Validation">{detail.validationStatus || (detail.status === 'Completed' ? 'Passed' : '—')}</InfoRow>
+              <InfoRow label="Validation">{detail.validationStatus || (detail.status === 'Completed' ? 'Passed' : 'ΓÇö')}</InfoRow>
             </div>
             <div className="chip-grid">
               {detail.trainingConfig.includedColumns.map((column) => (
@@ -475,10 +475,10 @@ export const SynthMedGeneratedDetail = () => {
               />
               <div className="info-list">
                 <InfoRow label="Profile">{evaluation.generationProfile || detail.generationProfile || 'Standard'}</InfoRow>
-                <InfoRow label="Method">{evaluation.clinical.clinicalValidation.method || '—'}</InfoRow>
+                <InfoRow label="Method">{evaluation.clinical.clinicalValidation.method || 'ΓÇö'}</InfoRow>
                 <InfoRow label="Records checked">{formatNumber(evaluation.clinical.clinicalValidation.totalRecords ?? 0)}</InfoRow>
                 <InfoRow label="Attempts">
-                  {evaluation.clinical.rejectionSampling.attempts ?? '—'} / {evaluation.clinical.rejectionSampling.maxAttempts ?? '—'}
+                  {evaluation.clinical.rejectionSampling.attempts ?? 'ΓÇö'} / {evaluation.clinical.rejectionSampling.maxAttempts ?? 'ΓÇö'}
                 </InfoRow>
                 <InfoRow label="Generated">{formatNumber(evaluation.clinical.rejectionSampling.sampledRecords ?? 0)}</InfoRow>
                 <InfoRow label="Accepted">{formatNumber(evaluation.clinical.rejectionSampling.acceptedRecords ?? 0)}</InfoRow>
@@ -578,7 +578,7 @@ export const SynthMedGeneratedDetail = () => {
                     <li key={cohort.index}>
                       <ShieldCheck size={14} />
                       {cohort.conditions.map((condition) => conditionLabel(condition)).join(' AND ')}:{' '}
-                      {formatNumber(cohort.satisfyingRecords)}/{formatNumber(cohort.requestedRows)} rows ·{' '}
+                      {formatNumber(cohort.satisfyingRecords)}/{formatNumber(cohort.requestedRows)} rows ┬╖{' '}
                       {cohort.passed ? 'Passed' : 'Failed'}
                     </li>
                   ))}
@@ -590,12 +590,12 @@ export const SynthMedGeneratedDetail = () => {
           <Card>
             <CardHeader
               title="Evaluation snapshot"
-              subtitle={evaluation ? `Reports: ${evaluation.availableReports.join(', ') || 'none'}` : 'Loading report summary…'}
+              subtitle={evaluation ? `Reports: ${evaluation.availableReports.join(', ') || 'none'}` : 'Loading report summaryΓÇª'}
             />
             <div className="info-list">
               <InfoRow label="Generation mode">{evaluation?.generationMode || detail.generationMode || 'Unconditional'}</InfoRow>
               <InfoRow label="Generation profile">{evaluation?.generationProfile || detail.generationProfile || 'Standard'}</InfoRow>
-              <InfoRow label="Selected model">{evaluation?.selectedModel || detail.selectedModel || '—'}</InfoRow>
+              <InfoRow label="Selected model">{evaluation?.selectedModel || detail.selectedModel || 'ΓÇö'}</InfoRow>
               <InfoRow label="Quality score">{scorePercent(quality?.overallQualityScore)}</InfoRow>
               <InfoRow label="Privacy score">{scorePercent(privacy?.newRowSynthesisScore)}</InfoRow>
               <InfoRow label="Condition report">

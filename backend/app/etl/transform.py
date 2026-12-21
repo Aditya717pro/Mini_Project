@@ -169,8 +169,8 @@ def parse_unambiguous_date(value: Any) -> str | None:
     return None
 
 
-def _safe_number(value: Any) -> float | None:
-    if is_missing(value):
+def _safe_number(value: Any, missing_fn=is_missing) -> float | None:
+    if missing_fn(value):
         return None
     text = str(value).strip().replace(",", "")
     try:
@@ -203,7 +203,9 @@ def _unit_factor(source: str, target: str) -> tuple[float, str | None, str | Non
     return 1, None, None
 
 
-def _normalize_series(series: pd.Series, source: str, target: str) -> tuple[pd.Series, list[dict[str, str]]]:
+def _normalize_series(
+    series: pd.Series, source: str, target: str, missing_fn=is_missing
+) -> tuple[pd.Series, list[dict[str, str]]]:
     dtype = COMMON_SCHEMA.get(target, {}).get("dtype", "string")
     notes: list[dict[str, str]] = []
     factor = 1
@@ -217,11 +219,11 @@ def _normalize_series(series: pd.Series, source: str, target: str) -> tuple[pd.S
 
     values: list[Any] = []
     for value in series:
-        if is_missing(value):
+        if missing_fn(value):
             values.append(None)
             continue
         if dtype == "numeric":
-            number = _safe_number(value)
+            number = _safe_number(value, missing_fn)
             if number is None:
                 values.append(_strip_scalar(value))
                 continue
@@ -266,11 +268,11 @@ def _normalize_series(series: pd.Series, source: str, target: str) -> tuple[pd.S
     return pd.Series(values, index=series.index, dtype=object), notes
 
 
-def _representation_warnings(series: pd.Series) -> pd.Series:
+def _representation_warnings(series: pd.Series, missing_fn=is_missing) -> pd.Series:
     groups: dict[str, set[str]] = {}
     keys: dict[Any, str] = {}
     for index, value in series.items():
-        if is_missing(value):
+        if missing_fn(value):
             continue
         key = " ".join(str(value).split()).casefold()
         keys[index] = key
@@ -284,13 +286,13 @@ def _representation_warnings(series: pd.Series) -> pd.Series:
 _RANGE_CATEGORY_PATTERN = re.compile(r"^\s*[\[(].+,.+[\])]\s*$|^\s*[<>]=?\s*\d")
 
 
-def _looks_like_range_category(value: Any) -> bool:
-    if is_missing(value):
+def _looks_like_range_category(value: Any, missing_fn=is_missing) -> bool:
+    if missing_fn(value):
         return False
     return bool(_RANGE_CATEGORY_PATTERN.match(str(value).strip()))
 
 
-def _validate_values(series: pd.Series, target: str) -> tuple[pd.Series, pd.Series]:
+def _validate_values(series: pd.Series, target: str, missing_fn=is_missing) -> tuple[pd.Series, pd.Series]:
     dtype = COMMON_SCHEMA.get(target, {}).get("dtype", "string")
     errors = pd.Series(False, index=series.index)
     warnings = pd.Series(False, index=series.index)
@@ -299,12 +301,12 @@ def _validate_values(series: pd.Series, target: str) -> tuple[pd.Series, pd.Seri
         numbers: dict[Any, float | None] = {}
         non_numeric_preserved = 0
         for index, value in series.items():
-            numbers[index] = None if is_missing(value) else _safe_number(value)
+            numbers[index] = None if missing_fn(value) else _safe_number(value, missing_fn)
         for index, value in series.items():
-            if is_missing(value) or numbers[index] is not None:
+            if missing_fn(value) or numbers[index] is not None:
                 continue
             # Preserve categorical/range values (e.g. "[75-100)") without treating as invalid numeric data.
-            if _looks_like_range_category(value):
+            if _looks_like_range_category(value, missing_fn):
                 warnings.at[index] = True
                 non_numeric_preserved += 1
             else:
@@ -324,7 +326,7 @@ def _validate_values(series: pd.Series, target: str) -> tuple[pd.Series, pd.Seri
             pass
     elif dtype == "date":
         for index, value in series.items():
-            if is_missing(value):
+            if missing_fn(value):
                 continue
             if AMBIGUOUS_DATE_PATTERN.fullmatch(str(value).strip()):
                 warnings.at[index] = True
@@ -333,10 +335,10 @@ def _validate_values(series: pd.Series, target: str) -> tuple[pd.Series, pd.Seri
     elif dtype == "category" and target in CATEGORY_RULES:
         allowed = set(CATEGORY_RULES[target].values())
         for index, value in series.items():
-            if not is_missing(value) and str(value) not in allowed:
+            if not missing_fn(value) and str(value) not in allowed:
                 warnings.at[index] = True
     elif dtype in {"string", "category"}:
-        warnings = _representation_warnings(series)
+        warnings = _representation_warnings(series, missing_fn)
 
     return errors.fillna(False).astype(bool), warnings.fillna(False).astype(bool)
 
@@ -368,6 +370,7 @@ def detect_and_remove_exact_duplicates(
 def _derived_measurement_checks(
     frame: pd.DataFrame,
     approved_mapping: dict[str, str | None],
+    missing_fn=is_missing,
 ) -> tuple[list[dict[str, Any]], set[Any]]:
     sources: dict[str, str] = {}
     for source, target in approved_mapping.items():
@@ -393,9 +396,9 @@ def _derived_measurement_checks(
     height_factor, _, _ = _unit_factor(sources["height_cm"], "height_cm")
     mismatches: set[Any] = set()
     for index, row in frame.iterrows():
-        weight = _safe_number(row[sources["weight_kg"]])
-        height = _safe_number(row[sources["height_cm"]])
-        recorded = _safe_number(row[bmi_column])
+        weight = _safe_number(row[sources["weight_kg"]], missing_fn)
+        height = _safe_number(row[sources["height_cm"]], missing_fn)
+        recorded = _safe_number(row[bmi_column], missing_fn)
         if weight is None or height is None or recorded is None:
             continue
         height_metres = height * height_factor / 100
@@ -427,6 +430,7 @@ def transform_dataset(
     medical_filter: dict[str, Any] | None = None,
     remove_duplicates: bool = False,
     deduplicate_columns: list[str] | None = None,
+    missing_fn=is_missing,
 ) -> TransformResult:
     result = TransformResult(dataframe=dataframe.copy().reset_index(drop=True))
     notes = mapping_notes or {}
@@ -478,8 +482,10 @@ def transform_dataset(
         mapped_sources.add(source_name)
 
         series = frame[source_name].copy()
-        result.missing_counts[schema_target] = int(series.map(is_missing).sum())
-        converted, normalization_notes = _normalize_series(series, source_name, schema_target)
+        result.missing_counts[schema_target] = int(series.map(missing_fn).sum())
+        converted, normalization_notes = _normalize_series(
+            series, source_name, schema_target, missing_fn
+        )
         frame[source_name] = converted
         for note in normalization_notes:
             _log(result, note["action"], source_name, note["detail"], note["level"])
@@ -492,7 +498,7 @@ def transform_dataset(
             }
         )
 
-        errors, warnings = _validate_values(converted, schema_target)
+        errors, warnings = _validate_values(converted, schema_target, missing_fn)
         result.error_counts[schema_target] = int(errors.sum())
         result.invalid_counts[schema_target] = int(errors.sum())
         result.warning_counts[schema_target] = int(warnings.sum())
@@ -541,7 +547,7 @@ def transform_dataset(
     for column in frame.columns:
         if str(column) in mapped_sources:
             continue
-        warnings = _representation_warnings(frame[column])
+        warnings = _representation_warnings(frame[column], missing_fn)
         for index in frame.index[warnings]:
             position = int(index)
             flag = "representation:inconsistent"
@@ -559,7 +565,9 @@ def transform_dataset(
                 }
             )
 
-    derived_checks, derived_mismatches = _derived_measurement_checks(frame, approved_mapping)
+    derived_checks, derived_mismatches = _derived_measurement_checks(
+        frame, approved_mapping, missing_fn
+    )
     result.derived_checks = derived_checks
     for check in derived_checks:
         _log(
@@ -588,7 +596,7 @@ def transform_dataset(
     compared_columns = [column for column in requested_columns if column in retained_columns]
     if not compared_columns:
         compared_columns = retained_columns
-    detection = detect_exact_duplicates(frame, compared_columns)
+    detection = detect_exact_duplicates(frame, compared_columns, missing_fn=missing_fn)
     duplicate_count = int(detection["duplicateCount"])
 
     if remove_duplicates:
@@ -633,7 +641,7 @@ def transform_dataset(
     ]
     result.review_count = len(result.row_issues)
     result.column_missing_counts = {
-        str(column): int(deduped[column].map(is_missing).sum()) for column in deduped.columns
+        str(column): int(deduped[column].map(missing_fn).sum()) for column in deduped.columns
     }
     result.validation_summary = {
         "rowsWithFindings": len({issue["row"] for issue in result.row_issues}),

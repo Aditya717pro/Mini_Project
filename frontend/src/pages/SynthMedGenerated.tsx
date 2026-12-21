@@ -88,7 +88,7 @@ export const SynthMedGenerated = () => {
           action={<Badge tone="purple">{synthGenerated.length} datasets</Badge>}
         />
         {loading && synthGenerated.length === 0 ? (
-          <LoadingState label="Loading generated datasets…" />
+          <LoadingState label="Loading generated datasetsΓÇª" />
         ) : synthGenerated.length === 0 ? (
           <EmptyState
             title="No generated datasets yet"
@@ -128,7 +128,7 @@ export const SynthMedGenerated = () => {
                         <div className="muted small"><code className="code small">{dataset.id}</code></div>
                       </td>
                       <td>{dataset.sourceDatasetName}</td>
-                      <td><Badge tone="purple">{dataset.selectedModel ?? job?.selectedModel ?? dataset.generationMethod ?? '—'}</Badge></td>
+                      <td><Badge tone="purple">{dataset.selectedModel ?? job?.selectedModel ?? dataset.generationMethod ?? 'ΓÇö'}</Badge></td>
                       <td className="num">{formatNumber(dataset.recordCount)}</td>
                       <td className="num">{formatNumber(dataset.columnCount)}</td>
                       <td>{formatDateTime(dataset.generationDate)}</td>
@@ -167,7 +167,7 @@ export const SynthMedGenerated = () => {
                             data-testid={`generated-row-download-${dataset.id}`}
                             onClick={() => void handleDownload(dataset)}
                           >
-                            {isDownloading ? 'Downloading…' : 'Download'}
+                            {isDownloading ? 'DownloadingΓÇª' : 'Download'}
                           </Button>
                           {isComplete && !isRegistered ? (
                             <Link to={`/upload?generatedId=${encodeURIComponent(dataset.id)}`}>

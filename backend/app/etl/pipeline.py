@@ -16,6 +16,12 @@ from app.etl.extract import (
     extract_dataset,
 )
 from app.etl.load import publish_processed_output
+from app.etl.missing_values import (
+    MissingValueResult,
+    analyse_missing_values,
+    apply_missing_values,
+    standardised_missing,
+)
 from app.etl.options import EtlOptions, preservation_summary
 from app.etl.transform import TransformResult, transform_dataset
 from app.models.enums import FileFormat
@@ -32,6 +38,7 @@ class PipelineResult:
     transformation_log: dict[str, Any]
     raw_profile: ExtractionProfile
     medical_profile: ExtractionProfile
+    missing_result: MissingValueResult
 
 
 def _csv_cell(value: Any) -> str:
@@ -121,8 +128,20 @@ def run_pipeline(
         source_format=extracted.profile.source_format,
         sheets=extracted.profile.sheets,
     )
+    missing_result = apply_missing_values(processed_frame, options.missing_values)
+    if not missing_result.valid_values_preserved:
+        raise ValueError("Missing-value processing changed a valid source value")
+    processed_frame = missing_result.dataframe
     extracted.dataframe = processed_frame
-    extracted.profile = medical_profile
+    extracted.profile = build_profile(
+        processed_frame,
+        extracted.profile.sheet_name,
+        duplicate_columns=extracted.profile.duplicate_columns,
+        source_filename=extracted.profile.source_filename,
+        source_format=extracted.profile.source_format,
+        sheets=extracted.profile.sheets,
+        missing_fn=standardised_missing,
+    )
 
     mapping_notes = (
         {
@@ -140,6 +159,7 @@ def run_pipeline(
         medical_filter=column_selection,
         remove_duplicates=options.remove_duplicates,
         deduplicate_columns=options.deduplicate_columns,
+        missing_fn=standardised_missing,
     )
     output_frame = transformed.dataframe.drop(
         columns=[
@@ -166,6 +186,9 @@ def run_pipeline(
         "deduplicationEnabled": options.remove_duplicates,
         "duplicatesDetected": transformed.duplicate_count,
         "duplicatesRemoved": transformed.duplicates_removed,
+        "missingValueStrategy": options.missing_values.strategy,
+        "rowsRemovedByMissingValues": len(missing_result.rows_removed),
+        "columnsRemovedByMissingValues": [item["column"] for item in missing_result.columns_removed],
         "sourceColumns": raw_column_names,
         "outputColumns": output_columns,
     }
@@ -193,6 +216,16 @@ def run_pipeline(
                 "policy": column_selection.get("policy"),
             }
         ),
+        {
+            "stage": "missing_values",
+            "strategy": options.missing_values.strategy,
+            "strategyLabel": missing_result.before["strategyLabel"],
+            "missingDetected": missing_result.before["totalMissingValues"],
+            "cellsStandardised": missing_result.standardisation["cellsStandardised"],
+            "rowsRemoved": len(missing_result.rows_removed),
+            "columnsRemoved": [item["column"] for item in missing_result.columns_removed],
+            "imputedCells": sum(int(item.get("filled", 0)) for item in missing_result.operations),
+        },
         {
             "stage": "normalise_and_validate",
             "mappings": effective_mapping,
@@ -254,6 +287,10 @@ def run_pipeline(
         "missing_counts": transformed.column_missing_counts,
         "missing_counts_by_target": transformed.missing_counts,
         "missing_tokens": sorted(MISSING_TOKENS),
+        "missing_values": missing_result.as_report(),
+        "missing_value_analysis": missing_result.before,
+        "missing_value_analysis_after": missing_result.after,
+        "missing_value_config": options.missing_values.as_dict(),
         "duplicate_count": transformed.duplicate_count,
         "duplicates_removed": transformed.duplicates_removed,
         "deduplication_report": transformed.deduplication_report,
@@ -280,7 +317,8 @@ def run_pipeline(
         ],
         "preservation_policy": (
             "Original uploaded file retained unchanged; every source column and row is preserved unless "
-            "medical-only column selection or duplicate-row removal is explicitly enabled."
+            "medical-only column selection, explicit missing-value deletion or duplicate-row removal is "
+            "enabled. Recognised missing values are standardised and retained by default."
         ),
         "privacy_policy": (
             "No patient identifiers or excluded raw values are written to reports or logs."
@@ -315,6 +353,16 @@ def run_pipeline(
             for row_index, (_, row) in enumerate(output_frame.iterrows())
         )
     )
+    persisted_missing = analyse_missing_values(loaded, options.missing_values)
+    expected_missing = missing_result.after
+    missing_statistics_match = (
+        persisted_missing["totalMissingValues"] == expected_missing["totalMissingValues"]
+        and persisted_missing["rowsWithMissing"] == expected_missing["rowsWithMissing"]
+        and {
+            item["column"]: item["missing"] for item in persisted_missing["columns"]
+        }
+        == {item["column"]: item["missing"] for item in expected_missing["columns"]}
+    )
     verification = {
         "performedAt": datetime.now(UTC).isoformat(),
         "columnsVerified": list(loaded.columns),
@@ -326,27 +374,38 @@ def run_pipeline(
         "expectedRemainingExactDuplicates": expected_remaining,
         "duplicatesVerified": duplicates_verified,
         "deduplicationEnabled": options.remove_duplicates,
+        "missingStatisticsMatch": missing_statistics_match,
+        "missingValuesInPersistedOutput": persisted_missing["totalMissingValues"],
+        "missingValuesExpected": expected_missing["totalMissingValues"],
+        "validValuesPreservedByMissingHandling": missing_result.valid_values_preserved,
         "passed": (
             list(loaded.columns) == output_columns
             and len(loaded) == len(output_frame)
             and row_order_verified
             and duplicates_verified
+            and missing_statistics_match
+            and missing_result.valid_values_preserved
         ),
     }
     transformation_log["load_verification"] = verification
 
     raw_missing = {
-        column.name: {"missing": column.missing, "missingPct": column.missing_pct}
-        for column in raw_profile.profile.columns
+        item["column"]: {
+            "missing": item["missing"],
+            "missingPct": item["missingPercentage"],
+            "nonMissing": item["nonMissing"],
+            "nonMissingPct": item["nonMissingPercentage"],
+        }
+        for item in missing_result.before["columns"]
     }
     processed_missing = {
-        column: {
-            "missing": int(transformed.column_missing_counts.get(column, 0)),
-            "missingPct": round((int(transformed.column_missing_counts.get(column, 0)) / len(output_frame) * 100), 4)
-            if len(output_frame)
-            else 0.0,
+        item["column"]: {
+            "missing": item["missing"],
+            "missingPct": item["missingPercentage"],
+            "nonMissing": item["nonMissing"],
+            "nonMissingPct": item["nonMissingPercentage"],
         }
-        for column in output_columns
+        for item in missing_result.after["columns"]
     }
     total_cells = len(output_frame) * max(len(output_columns), 1)
     missing_cells = sum(int(item["missing"]) for item in processed_missing.values())
@@ -389,7 +448,12 @@ def run_pipeline(
         "missingAfterByColumn": processed_missing,
         "overallScoreExcluded": True,
     }
-    unexpected_drops = (not options.medical_only and not options.remove_duplicates and (len(output_frame) != raw_rows or len(output_columns) != raw_columns))
+    unexpected_drops = (
+        not options.medical_only
+        and not options.remove_duplicates
+        and options.missing_values.strategy in {"preserve", "impute"}
+        and (len(output_frame) != raw_rows or len(output_columns) != raw_columns)
+    )
     preservation["unexpectedDropDetected"] = unexpected_drops
 
     etl_quality_report = {
@@ -418,6 +482,11 @@ def run_pipeline(
         "missingByColumn": transformed.column_missing_counts,
         "missingBeforeByColumn": raw_missing,
         "missingAfterByColumn": processed_missing,
+        "missingValueStrategy": options.missing_values.strategy,
+        "missingValueStrategyLabel": missing_result.before["strategyLabel"],
+        "missingValues": missing_result.as_report(),
+        "missingValueAnalysis": missing_result.before,
+        "missingValueAnalysisAfterPersisted": persisted_missing,
         "errorsByColumn": transformed.error_counts,
         "warningsByColumn": transformed.warning_counts,
         "deduplication": transformed.deduplication_report,
@@ -437,6 +506,21 @@ def run_pipeline(
         "processingSteps": [
             "extract",
             "medical_column_filter" if options.medical_only else "preserve_columns",
+            "missing_value_detection",
+            "missing_value_standardisation",
+            (
+                "missing_value_row_removal"
+                if options.missing_values.strategy == "remove_rows"
+                else (
+                    "missing_value_column_removal"
+                    if options.missing_values.strategy == "remove_columns"
+                    else (
+                        "missing_value_imputation"
+                        if options.missing_values.strategy == "impute"
+                        else "missing_values_preserved"
+                    )
+                )
+            ),
             "safe_type_normalisation",
             "validation_flagging",
             "exact_duplicate_detection",
@@ -458,4 +542,5 @@ def run_pipeline(
         transformation_log=transformation_log,
         raw_profile=raw_profile.profile,
         medical_profile=medical_profile,
+        missing_result=missing_result,
     )

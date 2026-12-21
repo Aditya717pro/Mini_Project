@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pandas as pd
@@ -10,6 +12,7 @@ from fastapi import HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.etl.missing_values import MissingValueConfig, analyse_missing_values
 from app.etl.options import EtlOptions
 from app.etl.pipeline import run_pipeline
 from app.models.dataset import DatasetVersion
@@ -30,6 +33,7 @@ def run_etl(
     actor: User,
     approved_mapping: dict[str, str | None],
     research_task: str | None = None,
+    missing_values: dict[str, Any] | None = None,
     request: Request | None = None,
 ) -> ETLJob:
     if job.status == JobStatus.COMPLETED and job.dataset_version_id:
@@ -80,6 +84,8 @@ def run_etl(
 
     processed_version_id = str(uuid4())
     options = EtlOptions.from_profile(job.profile_json)
+    if missing_values is not None:
+        options = replace(options, missing_values=MissingValueConfig.from_dict(missing_values))
     try:
         pipeline = run_pipeline(
             raw_path=raw_path,
@@ -97,12 +103,12 @@ def run_etl(
             job,
             "load",
             (
-                "Processed output published atomically. Original upload remains available; "
-                "medical-only columns were retained because that option was enabled."
-                if options.medical_only
-                else "Processed output published atomically. Every original column and row was preserved; "
-                "duplicate rows were "
-                + ("removed because that option was enabled." if options.remove_duplicates else "reported only.")
+                "Processed output published atomically. Original upload remains unchanged. "
+                f"Missing-value strategy: {options.missing_values.as_dict()['strategyLabel']}; "
+                f"{pipeline.missing_result.before['totalMissingValues']} missing value(s) detected. "
+                f"Rows/columns removed by missing-value handling: "
+                f"{len(pipeline.missing_result.rows_removed)}/"
+                f"{len(pipeline.missing_result.columns_removed)}."
             ),
             rows_in=pipeline.transformation_log.get("rows_in", len(pipeline.extracted.dataframe)),
             rows_out=pipeline.transformation_log.get("rows_out", len(pipeline.transformed.dataframe)),
@@ -233,6 +239,18 @@ def verify_processed_output(*, pipeline, processed_path: Path, storage: StorageS
         )
 
     etl_options = EtlOptions.from_dict(pipeline.transformation_log.get("etl_options") or {})
+    persisted_missing = analyse_missing_values(processed, etl_options.missing_values)
+    expected_missing = pipeline.missing_result.after
+    missing_statistics_match = (
+        persisted_missing["totalMissingValues"] == expected_missing["totalMissingValues"]
+        and persisted_missing["rowsWithMissing"] == expected_missing["rowsWithMissing"]
+        and {
+            item["column"]: item["missing"] for item in persisted_missing["columns"]
+        }
+        == {item["column"]: item["missing"] for item in expected_missing["columns"]}
+    )
+    if not missing_statistics_match:
+        raise ValueError("Post-load verification failed: missing-value statistics differ from persisted output")
     duplicate_count = verify_no_exact_duplicates(processed, expected_columns)
     expected_remaining = 0 if etl_options.remove_duplicates else pipeline.transformed.duplicate_count
     if etl_options.remove_duplicates and duplicate_count:
@@ -257,6 +275,14 @@ def verify_processed_output(*, pipeline, processed_path: Path, storage: StorageS
         "expectedExactDuplicatesRemaining": expected_remaining,
         "deduplicationEnabled": etl_options.remove_duplicates,
         "medicalOnly": etl_options.medical_only,
+        "missingValueStrategy": etl_options.missing_values.strategy,
+        "missingStatisticsMatch": missing_statistics_match,
+        "missingValuesInPersistedOutput": persisted_missing["totalMissingValues"],
+        "missingValuesByColumn": {
+            item["column"]: item["missing"] for item in persisted_missing["columns"]
+        },
+        "missingRepresentations": persisted_missing["representations"],
+        "validValuesPreservedByMissingHandling": pipeline.missing_result.valid_values_preserved,
         "retainedColumnsVerified": expected_columns,
         "internalColumnsFound": internal_columns,
     }

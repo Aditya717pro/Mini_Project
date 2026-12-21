@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Database, FileUp, FlaskConical, Search, ShieldCheck, Wand2 } from 'lucide-react';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, StatCard } from '../components/ui';
