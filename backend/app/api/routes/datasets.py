@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from typing import Annotated
 from urllib.parse import quote
@@ -10,12 +10,14 @@ from sqlalchemy.orm import Session
 from app.api.deps import CurrentUser, get_app_settings, require_roles
 from app.core.config import Settings
 from app.db.session import get_db
-from app.etl.extract import json_value
+from app.etl.extract import extract_dataset, json_value
 from app.models.dataset import Dataset
-from app.models.enums import AccessClassification, DatasetStatus, UserRole
+from app.models.enums import AccessClassification, DatasetStatus, FileFormat, UserRole
 from app.models.user import User
 from app.schemas.dataset import (
     DatasetDecisionInput,
+    DatasetDeleteRequest,
+    DatasetDeleteResponse,
     DatasetDetailResponse,
     DatasetLineageResponse,
     DatasetMetadataInput,
@@ -43,6 +45,9 @@ from app.services.dataset_service import (
     public_download_available,
     to_detail,
     to_summary,
+)
+from app.services.dataset_service import (
+    delete_dataset as delete_dataset_service,
 )
 from app.services.dataset_service import (
     reject_dataset as reject_service,
@@ -371,6 +376,25 @@ def update_dataset_visibility(
     return to_summary(dataset)
 
 
+
+
+@router.delete("/{dataset_id}", response_model=DatasetDeleteResponse)
+def delete_dataset_endpoint(
+    dataset_id: str,
+    payload: DatasetDeleteRequest,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> DatasetDeleteResponse:
+    return delete_dataset_service(
+        db,
+        dataset_id=dataset_id,
+        user=user,
+        settings=settings,
+        confirmation=payload.confirmation,
+        request=request,
+    )
 @router.get("/{dataset_id}/preview", response_model=DatasetPreviewResponse)
 def preview_dataset_endpoint(
     dataset_id: str,
@@ -483,12 +507,11 @@ def download_dataset_endpoint(
         content = path.read_bytes()
         media = "text/csv"
     else:
-        content = path.read_bytes()
-        media = {
-            "CSV": "text/csv",
-            "XLSX": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "JSON": "application/json",
-        }.get(file_format, "application/octet-stream")
+        try:
+            frame = read_medical_frame(path, file_format)
+        except (ValueError, OSError) as error:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+        content, media = serialize_filtered_frame(frame, file_format)
     prefix = "processed" if kind == "processed" else "original"
     filename = f"{prefix}-{dataset.title.replace(' ', '_')}_{version.version_label}.{file_format.lower()}"
     quoted = quote(filename, safe="")

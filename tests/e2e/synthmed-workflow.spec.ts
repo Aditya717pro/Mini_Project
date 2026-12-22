@@ -17,6 +17,7 @@ function idsFromAcknowledgementUrl(url: string) {
 async function fillUploadMetadata(page: Page, title: string) {
   await page.locator('#title').fill(title);
   await page.locator('#description').fill('Fictional synthetic cohort used only for browser verification.');
+  await page.locator('#domain').selectOption("Women's health");
   await page.locator('#ageRange').fill('18-90 years');
 }
 

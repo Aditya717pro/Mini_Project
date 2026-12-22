@@ -67,11 +67,13 @@ const ACCESS_OPTIONS: { value: AccessLevel; title: string; description: string }
 type AutoEtlStage = 'idle' | 'running' | 'success' | 'failed';
 
 const ETL_JOB_STORAGE_KEY = 'meddatahub.etl.activeJob';
+const REQUIRED_FIELD_ORDER = ['file', 'title', 'domain', 'ageRange'] as const;
+type RequiredField = (typeof REQUIRED_FIELD_ORDER)[number];
 
 interface FormState {
   title: string;
   description: string;
-  domain: Domain;
+  domain: Domain | '';
   access: AccessLevel;
   tags: string;
   ageRange: string;
@@ -85,7 +87,7 @@ interface FormState {
 const emptyForm: FormState = {
   title: '',
   description: '',
-  domain: "Women's health",
+  domain: '',
   access: 'Controlled',
   tags: '',
   ageRange: '',
@@ -108,6 +110,10 @@ export const UploadDataset = () => {
   const navigate = useNavigate();
   const generatedDatasetId = searchParams.get('generatedId') || '';
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileFieldRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const domainRef = useRef<HTMLSelectElement>(null);
+  const ageRangeRef = useRef<HTMLInputElement>(null);
   const [generatedDetail, setGeneratedDetail] = useState<SynthMedGeneratedDatasetDetail | null>(null);
 
   const [file, setFile] = useState<File | null>(null);
@@ -164,9 +170,14 @@ export const UploadDataset = () => {
     async (candidate: File) => {
       setExtractError('');
       setPreview(null);
-      setChecksum('');
-      setFile(candidate);
-      setExtracting(true);
+    setChecksum('');
+    setFile(candidate);
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.file;
+      return next;
+    });
+    setExtracting(true);
       try {
         const result = await extractFile(candidate);
         setPreview(result.preview);
@@ -233,10 +244,26 @@ export const UploadDataset = () => {
     const next: Record<string, string> = {};
     if (!generatedDatasetId && (!file || !preview || !format)) next.file = 'Select and validate a dataset file first.';
     if (form.title.trim().length < 4) next.title = 'Provide a dataset title of at least 4 characters.';
-    if (form.description.trim().length < 30) next.description = 'Describe the dataset in at least 30 characters.';
+    if (!form.domain.trim()) next.domain = 'Choose a medical domain.';
     if (!form.ageRange.trim()) next.ageRange = 'State the age range covered by the dataset.';
+    const firstInvalid = REQUIRED_FIELD_ORDER.find((field) => Boolean(next[field])) ?? null;
     setErrors(next);
-    return Object.keys(next).length === 0;
+    return { valid: firstInvalid === null, firstInvalid };
+  };
+
+  const focusInvalidField = (field: RequiredField | null) => {
+    if (!field) return;
+    const target: HTMLElement | null =
+      field === 'file'
+        ? fileFieldRef.current
+        : field === 'title'
+          ? titleRef.current
+          : field === 'domain'
+            ? domainRef.current
+            : ageRangeRef.current;
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.focus({ preventScroll: true });
   };
 
 
@@ -266,6 +293,7 @@ export const UploadDataset = () => {
       }
       if (job.status === 'Completed') {
         stopEtlPolling();
+        sessionStorage.removeItem(ETL_JOB_STORAGE_KEY);
         if (!etlTerminalHandledRef.current) {
           etlTerminalHandledRef.current = true;
           setAutoEtlStage('success');
@@ -275,6 +303,7 @@ export const UploadDataset = () => {
       }
       if (['Failed', 'Cancelled', 'Rejected'].includes(job.status)) {
         stopEtlPolling();
+        sessionStorage.removeItem(ETL_JOB_STORAGE_KEY);
         if (!etlTerminalHandledRef.current) {
           etlTerminalHandledRef.current = true;
           setAutoEtlStage('failed');
@@ -405,7 +434,9 @@ export const UploadDataset = () => {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (submitGuardRef.current.isActive()) return;
-    if (!validateForm() || (!generatedDatasetId && (!file || !preview || !format))) {
+    const validation = validateForm();
+    if (!validation.valid || (!generatedDatasetId && (!file || !preview || !format))) {
+      focusInvalidField(validation.firstInvalid);
       notify('error', 'Upload not started', 'Fix the highlighted fields and try again.');
       return;
     }
@@ -419,7 +450,7 @@ export const UploadDataset = () => {
         generatedDatasetId: generatedDatasetId || undefined,
         title: form.title,
         description: form.description,
-        domain: form.domain,
+        domain: form.domain as Domain,
         access: form.access,
         tags: form.tags
           .split(',')
@@ -570,9 +601,17 @@ export const UploadDataset = () => {
           {!generatedDatasetId ? (
           <Card>
             <CardHeader title="1 · Select a file" subtitle="CSV, XLSX or JSON · maximum 25 MB" />
+            <div
+              ref={fileFieldRef}
+              tabIndex={-1}
+              data-testid="upload-file-field"
+              className={errors.file ? 'upload-file-field field-invalid' : 'upload-file-field'}
+              aria-invalid={Boolean(errors.file)}
+              aria-describedby={errors.file ? 'file-error' : undefined}
+            >
             {!file ? (
               <div
-                className={`dropzone ${dragOver ? 'dropzone-active' : ''}`}
+                className={`dropzone ${dragOver ? 'dropzone-active' : ''} ${errors.file ? 'dropzone-invalid' : ''}`}
                 onDragOver={(event) => {
                   event.preventDefault();
                   setDragOver(true);
@@ -586,6 +625,7 @@ export const UploadDataset = () => {
                 role="button"
                 tabIndex={0}
                 aria-label="Choose a dataset file"
+                aria-invalid={Boolean(errors.file)}
               >
                 <div className="dropzone-icon"><UploadCloud size={26} /></div>
                 <strong>Drop your dataset here, or browse files</strong>
@@ -616,8 +656,10 @@ export const UploadDataset = () => {
               accept=".csv,.xlsx,.json"
               onChange={onInputChange}
               hidden
+              data-testid="upload-file-input"
             />
-            {errors.file ? <div className="field-error">{errors.file}</div> : null}
+            {errors.file ? <div id="file-error" className="field-error" role="alert">{errors.file}</div> : null}
+            </div>
             {extractError ? (
               <Alert tone="danger" title="File rejected">
                 {extractError}
@@ -672,27 +714,34 @@ export const UploadDataset = () => {
             <div className="form-grid">
               <Field label="Dataset title" required error={errors.title} htmlFor="title">
                 <input
+                  ref={titleRef}
                   id="title"
-                  className="input"
+                  className={errors.title ? 'input input-invalid' : 'input'}
                   value={form.title}
                   onChange={(event) => setField('title', event.target.value)}
                   placeholder="e.g. Adolescent Asthma Follow-up Cohort"
+                  aria-invalid={Boolean(errors.title)}
+                  aria-describedby={errors.title ? 'title-error' : undefined}
                 />
               </Field>
-              <Field label="Medical domain" required htmlFor="domain">
+              <Field label="Medical domain" required error={errors.domain} htmlFor="domain">
                 <select
+                  ref={domainRef}
                   id="domain"
-                  className="input"
+                  className={errors.domain ? 'input input-invalid' : 'input'}
                   value={form.domain}
                   onChange={(event) => setField('domain', event.target.value as Domain)}
+                  aria-invalid={Boolean(errors.domain)}
+                  aria-describedby={errors.domain ? 'domain-error' : undefined}
                 >
+                  <option value="">Select a medical domain</option>
                   {domains.map((domain) => (
                     <option key={domain} value={domain}>{domain}</option>
                   ))}
                 </select>
               </Field>
               <div className="field span-2">
-                <Field label="Description" required error={errors.description} htmlFor="description">
+                <Field label="Description" hint="Optional" htmlFor="description">
                   <textarea
                     id="description"
                     className="input textarea"
@@ -705,11 +754,14 @@ export const UploadDataset = () => {
               </div>
               <Field label="Age range" required error={errors.ageRange} htmlFor="ageRange">
                 <input
+                  ref={ageRangeRef}
                   id="ageRange"
-                  className="input"
+                  className={errors.ageRange ? 'input input-invalid' : 'input'}
                   value={form.ageRange}
                   onChange={(event) => setField('ageRange', event.target.value)}
                   placeholder="e.g. 0–17 years"
+                  aria-invalid={Boolean(errors.ageRange)}
+                  aria-describedby={errors.ageRange ? 'ageRange-error' : undefined}
                 />
               </Field>
 

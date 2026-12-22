@@ -36,6 +36,16 @@ class DatasetVisibilityInput(BaseModel):
     is_public: bool = Field(alias="isPublic")
 
 
+class DatasetDeleteRequest(BaseModel):
+    confirmation: str
+
+
+class DatasetDeleteResponse(BaseModel):
+    datasetId: str
+    deletedFiles: int
+    message: str
+
+
 class DatasetVersionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

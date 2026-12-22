@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Database, Download, Eye, FilterX, FlaskConical, GitBranch, History, Layers, X } from 'lucide-react';
-import { AccessBadge, Badge, Button, Card, EmptyState, PageHeader, Pagination, SearchInput, StatCard, StatusBadge } from '../components/ui';
+import { ArrowRight, Database, Download, Eye, FilterX, FlaskConical, GitBranch, History, Layers, Trash2, X } from 'lucide-react';
+import { AccessBadge, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Pagination, SearchInput, StatCard, StatusBadge } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { domains } from '../data/mockData';
 import { formatDate, formatNumber } from '../lib/format';
@@ -11,7 +11,7 @@ const PAGE_SIZE = 8;
 const getType = (d: Dataset) => (d.origin === 'Synthetic' ? 'Synthetic' : (d.versions?.length ?? 0) > 1 ? 'Processed' : 'Original');
 
 export const Repository = () => {
-  const { datasets, requests, role, user, downloadDataset } = useDemo();
+  const { datasets, requests, role, user, downloadDataset, deleteDataset } = useDemo();
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   const [domain, setDomain] = useState('all');
@@ -22,6 +22,12 @@ export const Repository = () => {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
+  const [deleteTarget, setDeleteTarget] = useState<Dataset | null>(null);
+  const [deleteStep, setDeleteStep] = useState<'confirm' | 'type'>('confirm');
+  const [deleteText, setDeleteText] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const deleteSubmittingRef = useRef(false);
 
   useEffect(() => { setSearch(searchParams.get('q') ?? ''); setPage(1); }, [searchParams]);
 
@@ -58,6 +64,47 @@ export const Repository = () => {
   const visible = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const reset = () => { setSearch(''); setDomain('all'); setType('all'); setFormat('all'); setAccess('all'); setOwner('all'); setDateFrom(''); setDateTo(''); setPage(1); };
   const filtersActive = [search, domain !== 'all', type !== 'all', format !== 'all', access !== 'all', owner !== 'all', dateFrom, dateTo].some(Boolean);
+
+  const canDelete = (dataset: Dataset) => role === 'Administrator' || dataset.ownerId === user.id;
+
+  const openDelete = (dataset: Dataset) => {
+    setDeleteTarget(dataset);
+    setDeleteStep('confirm');
+    setDeleteText('');
+    setDeleteError('');
+  };
+
+  const closeDelete = () => {
+    if (deleteSubmittingRef.current) return;
+    setDeleteTarget(null);
+    setDeleteStep('confirm');
+    setDeleteText('');
+    setDeleteError('');
+  };
+
+  const handleDeleteSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!deleteTarget || deleteSubmittingRef.current) return;
+    if (deleteText !== 'delete') {
+      setDeleteError("Type 'delete' exactly, with lowercase letters and no spelling mistakes.");
+      return;
+    }
+    deleteSubmittingRef.current = true;
+    setDeletingId(deleteTarget.id);
+    try {
+      await deleteDataset(deleteTarget.id);
+      setDeletingId(null);
+      setDeleteTarget(null);
+      setDeleteStep('confirm');
+      setDeleteText('');
+      setDeleteError('');
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'The dataset could not be deleted.');
+    } finally {
+      deleteSubmittingRef.current = false;
+      setDeletingId(null);
+    }
+  };
 
   const total = datasets.length;
   const original = datasets.filter((d) => getType(d) === 'Original').length;
@@ -112,7 +159,7 @@ export const Repository = () => {
                 {visible.map((d) => {
                   const t = getType(d);
                   return (
-                    <tr key={d.id}>
+                    <tr key={d.id} data-testid={`repository-row-${d.id}`}>
                       <td>
                         <Link to={`/datasets/${d.id}`} className="table-title">{d.title}</Link>
                         <span className="table-sub">
@@ -145,6 +192,19 @@ export const Repository = () => {
                           <Link to={`/datasets/${d.id}?tab=versions`} className="icon-btn" aria-label={`Versions ${d.title}`} title="Versions" data-testid={`repo-versions-${d.id}`}><History size={15} /></Link>
                           <Link to={`/datasets/${d.id}?tab=lineage`} className="icon-btn" aria-label={`Lineage ${d.title}`} title="Lineage" data-testid={`repo-lineage-${d.id}`}><GitBranch size={15} /></Link>
                           <Link to={`/synthmed/generate?datasetId=${encodeURIComponent(d.id)}`} className="icon-btn" aria-label={`Generate synthetic data from ${d.title}`} title="Generate Synthetic Data" data-testid={`repo-generate-${d.id}`}><FlaskConical size={15} /></Link>
+                          {canDelete(d) ? (
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              aria-label={`Delete ${d.title}`}
+                              title="Delete dataset"
+                              data-testid={`repo-delete-${d.id}`}
+                              disabled={deletingId === d.id}
+                              onClick={() => openDelete(d)}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -157,6 +217,79 @@ export const Repository = () => {
 
         {visible.length > 0 ? <Pagination page={safePage} pageCount={pageCount} onPageChange={setPage} totalLabel={`Showing ${visible.length} of ${filtered.length}`} /> : null}
       </Card>
+
+      <Modal
+        open={deleteTarget !== null}
+        title={deleteStep === 'confirm' ? 'Delete repository dataset?' : 'Confirm dataset deletion'}
+        subtitle={deleteTarget?.title}
+        onClose={closeDelete}
+        dismissible={!deletingId}
+        testId="repo-delete-dialog"
+        footer={
+          deleteStep === 'confirm' ? (
+            <>
+              <Button variant="ghost" onClick={closeDelete} disabled={Boolean(deletingId)}>Cancel</Button>
+              <Button variant="secondary" onClick={closeDelete} disabled={Boolean(deletingId)}>No, keep it</Button>
+              <Button
+                variant="danger"
+                icon={<Trash2 size={14} />}
+                disabled={Boolean(deletingId)}
+                data-testid="repo-delete-yes"
+                onClick={() => { setDeleteStep('type'); setDeleteError(''); }}
+              >
+                Yes, continue
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                disabled={Boolean(deletingId)}
+                onClick={() => { setDeleteStep('confirm'); setDeleteError(''); setDeleteText(''); }}
+              >
+                Back
+              </Button>
+              <Button
+                variant="danger"
+                type="submit"
+                form="repo-delete-form"
+                icon={<Trash2 size={14} />}
+                disabled={Boolean(deletingId) || deleteText !== 'delete'}
+                data-testid="repo-delete-submit"
+              >
+                {deletingId ? 'Deleting…' : 'Delete dataset'}
+              </Button>
+            </>
+          )
+        }
+      >
+        {deleteStep === 'confirm' ? (
+          <p>
+            This deletes <strong>{deleteTarget?.title}</strong> from My Repository, including its versions, ETL jobs
+            and access requests. Audit history is retained. This cannot be undone.
+          </p>
+        ) : (
+          <form id="repo-delete-form" onSubmit={(event) => void handleDeleteSubmit(event)}>
+            <Field
+              label="Type delete to confirm"
+              hint="The word must be lowercase and spelled exactly as delete."
+              error={deleteError}
+              htmlFor="repo-delete-confirmation"
+              required
+            >
+              <input
+                id="repo-delete-confirmation"
+                autoFocus
+                value={deleteText}
+                onChange={(event) => { setDeleteText(event.target.value); setDeleteError(''); }}
+                placeholder="delete"
+                autoComplete="off"
+                data-testid="repo-delete-confirmation-input"
+              />
+            </Field>
+          </form>
+        )}
+      </Modal>
     </>
   );
 };

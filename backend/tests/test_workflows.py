@@ -1,12 +1,14 @@
 import json
 from pathlib import Path
+from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
-from app.models import Dataset, DatasetVersion, ETLJob, User
+from app.models import AccessRequest, AuditLog, Dataset, DatasetMetadata, DatasetVersion, ETLJob, User
 from app.models.enums import DatasetStatus, JobStatus, UserRole
 from app.services.storage_service import StorageService
 
@@ -33,6 +35,40 @@ def login(client: TestClient, email: str) -> dict[str, str]:
     )
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def upload_test_dataset(
+    client: TestClient,
+    headers: dict[str, str],
+    *,
+    description: str | None = None,
+) -> str:
+    metadata = {
+        "title": f"Deletion test cohort {uuid4().hex[:8]}",
+        "domain": "Women's health",
+        "access": "Controlled",
+        "age_range": "18-65 years",
+        "research_task": "General clinical research",
+    }
+    if description is not None:
+        metadata["description"] = description
+    response = client.post(
+        "/api/v1/datasets/",
+        headers=headers,
+        files={"file": ("deletion-test.csv", b"age,outcome\n34,0\n41,1\n", "text/csv")},
+        data={"metadata": json.dumps(metadata)},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["dataset"]["id"]
+
+
+def delete_test_dataset(
+    client: TestClient,
+    url: str,
+    headers: dict[str, str],
+    confirmation: str = "delete",
+):
+    return client.request("DELETE", url, headers=headers, json={"confirmation": confirmation})
 
 
 def test_register_login_and_me(client: TestClient, db_session: Session) -> None:
@@ -226,3 +262,105 @@ def test_upload_etl_and_access_flow(
     assert legacy.status_code == 200
     assert b"participant_id" not in legacy.content
     assert legacy.content.startswith(b"age,")
+
+
+def test_description_is_optional_but_other_upload_fields_are_enforced(
+    client: TestClient, db_session: Session
+) -> None:
+    contributor = create_user(db_session, "optional-description@example.org", UserRole.CONTRIBUTOR)
+    headers = login(client, contributor.email)
+
+    empty_id = upload_test_dataset(client, headers, description=None)
+    empty_record = db_session.get(Dataset, empty_id)
+    assert empty_record is not None
+    assert empty_record.description == ""
+
+    filled_id = upload_test_dataset(client, headers, description="Synthetic cohort with a clear description.")
+    filled_record = db_session.get(Dataset, filled_id)
+    assert filled_record is not None
+    assert filled_record.description == "Synthetic cohort with a clear description."
+
+    invalid = client.post(
+        "/api/v1/datasets/",
+        headers=headers,
+        files={"file": ("missing-title.csv", b"age\n34\n", "text/csv")},
+        data={"metadata": json.dumps({"domain": "Women's health", "age_range": "18-65 years"})},
+    )
+    assert invalid.status_code == 422, invalid.text
+
+
+def test_dataset_deletion_checks_permissions_cleanup_and_preserves_unrelated_data(
+    client: TestClient, db_session: Session
+) -> None:
+    owner = create_user(db_session, "delete-owner@example.org", UserRole.CONTRIBUTOR)
+    other = create_user(db_session, "delete-other@example.org", UserRole.CONTRIBUTOR)
+    create_user(db_session, "delete-admin@example.org", UserRole.ADMINISTRATOR)
+    owner_headers = login(client, owner.email)
+    other_headers = login(client, other.email)
+
+    dataset_id = upload_test_dataset(client, owner_headers, description=None)
+    unrelated_id = upload_test_dataset(client, owner_headers, description="Unrelated retained dataset.")
+
+    unrelated = db_session.get(Dataset, unrelated_id)
+    assert unrelated is not None
+    unrelated.source_repository_dataset_id = dataset_id
+    db_session.add(
+        AccessRequest(
+            id=str(uuid4()),
+            dataset_id=dataset_id,
+            requester_id=other.id,
+            project_title="Deletion test request",
+            purpose="Synthetic test of governed access cleanup.",
+        )
+    )
+    db_session.commit()
+
+    wrong = delete_test_dataset(client, f"/api/v1/datasets/{dataset_id}", owner_headers, "Delete")
+    assert wrong.status_code == 422, wrong.text
+    unauthorized = delete_test_dataset(client, f"/api/v1/datasets/{dataset_id}", other_headers)
+    assert unauthorized.status_code == 403, unauthorized.text
+    missing = delete_test_dataset(client, "/api/v1/datasets/does-not-exist", owner_headers)
+    assert missing.status_code == 404, missing.text
+    assert db_session.get(Dataset, dataset_id) is not None
+
+    deleted = delete_test_dataset(client, f"/api/v1/datasets/{dataset_id}", owner_headers)
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["datasetId"] == dataset_id
+    assert deleted.json()["deletedFiles"] >= 1
+
+    db_session.expire_all()
+    assert db_session.get(Dataset, dataset_id) is None
+    assert db_session.get(Dataset, unrelated_id) is not None
+    retained = db_session.get(Dataset, unrelated_id)
+    assert retained is not None
+    assert retained.source_repository_dataset_id is None
+    assert db_session.scalar(select(ETLJob).where(ETLJob.dataset_id == dataset_id)) is None
+    assert db_session.scalar(select(DatasetVersion).where(DatasetVersion.dataset_id == dataset_id)) is None
+    assert db_session.scalar(select(DatasetMetadata).where(DatasetMetadata.dataset_id == dataset_id)) is None
+    assert db_session.scalar(select(AccessRequest).where(AccessRequest.dataset_id == dataset_id)) is None
+    assert db_session.scalar(
+        select(AuditLog).where(AuditLog.action == "dataset.deleted", AuditLog.resource_id == dataset_id)
+    ) is not None
+
+    detail = client.get(f"/api/v1/datasets/{dataset_id}", headers=owner_headers)
+    assert detail.status_code == 404, detail.text
+    listed = client.get("/api/v1/datasets/", headers=owner_headers)
+    assert dataset_id not in [item["id"] for item in listed.json()]
+    assert unrelated_id in [item["id"] for item in listed.json()]
+
+
+def test_dataset_deletion_reports_storage_failure(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    contributor = create_user(db_session, "delete-failure@example.org", UserRole.CONTRIBUTOR)
+    headers = login(client, contributor.email)
+    dataset_id = upload_test_dataset(client, headers, description=None)
+
+    def fail_unlink(self: Path, *args, **kwargs) -> None:
+        raise OSError("disk is read-only")
+
+    monkeypatch.setattr(Path, "unlink", fail_unlink)
+    failed = delete_test_dataset(client, f"/api/v1/datasets/{dataset_id}", headers)
+    assert failed.status_code == 500, failed.text
+    assert "disk is read-only" in failed.text
+    assert db_session.get(Dataset, dataset_id) is not None

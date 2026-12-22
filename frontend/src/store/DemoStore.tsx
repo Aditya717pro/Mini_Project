@@ -28,6 +28,7 @@ import type {
   AccessRequest,
   CurrentUser,
   Dataset,
+  DatasetDeleteResponse,
   DatasetLineageResponse,
   DatasetVersionComparison,
   DatasetVersionRecord,
@@ -141,6 +142,7 @@ interface DemoStore {
     newPassword: string,
   ) => Promise<void>;
   refresh: () => Promise<void>;
+  deleteDataset: (datasetId: string) => Promise<DatasetDeleteResponse>;
   uploadDataset: (input: UploadInput) => Promise<UploadResult>;
   uploadSynthMedSource: (input: SynthMedUploadPayload, onProgress: (percent: number) => void) => Promise<string>;
   createSynthMedSourceFromRepository: (datasetId: string, versionId?: string) => Promise<SynthMedSourceDataset>;
@@ -506,6 +508,22 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [loadWorkspace, notify]);
 
+  const deleteDataset = useCallback(
+    async (datasetId: string) => {
+      try {
+        const response = await api.deleteDataset(datasetId);
+        setDatasets((prev) => prev.filter((item) => item.id !== datasetId));
+        await refresh();
+        notify('success', 'Dataset deleted', response.message);
+        return response;
+      } catch (error) {
+        notify('error', 'Could not delete dataset', errorMessage(error));
+        throw error;
+      }
+    },
+    [notify, refresh],
+  );
+
   const refreshDataset = useCallback(async (datasetId: string) => {
     const dataset = await api.getDataset(datasetId);
     setDatasets((prev) => prev.map((item) => (item.id === dataset.id ? dataset : item)));
@@ -617,7 +635,12 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     async (generatedId: string) => {
       try {
         const response = await api.deleteSynthMedGenerated(generatedId);
-        await refreshSynthMed();
+        setSynthGenerated((prev) => prev.filter((item) => item.id !== generatedId));
+        try {
+          await refreshSynthMed();
+        } catch {
+          setSynthJobs((prev) => prev.filter((job) => job.generatedDatasetId !== generatedId));
+        }
         notify('success', 'Generated dataset deleted', response.message);
         return response;
       } catch (error) {
@@ -1476,6 +1499,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       requestPasswordReset,
       verifyPasswordReset,
       refresh,
+      deleteDataset,
       uploadDataset,
       uploadSynthMedSource,
       createSynthMedSourceFromRepository,
@@ -1576,6 +1600,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     requestPasswordReset,
     verifyPasswordReset,
     refresh,
+    deleteDataset,
     uploadDataset,
     uploadSynthMedSource,
     createSynthMedSourceFromRepository,

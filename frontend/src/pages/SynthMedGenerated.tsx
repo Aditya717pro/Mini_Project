@@ -90,8 +90,8 @@ export const SynthMedGenerated = () => {
       await deleteSynthMedGenerated(deleteTarget.id);
       setDeletingId(null);
       closeDelete();
-    } catch {
-      setDeleteError('The dataset could not be deleted. Please try again.');
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'The dataset could not be deleted.');
     } finally {
       setDeletingId(null);
     }

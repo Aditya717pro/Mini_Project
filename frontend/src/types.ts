@@ -81,6 +81,12 @@ export interface Dataset {
   isLocalPreview?: boolean;
 }
 
+export interface DatasetDeleteResponse {
+  datasetId: string;
+  deletedFiles: number;
+  message: string;
+}
+
 export type JobStatus =
   | 'Queued'
   | 'Profiling'

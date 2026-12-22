@@ -61,7 +61,22 @@ def delete_generated_dataset(
         except (ValueError, FileNotFoundError):
             continue
     if not files:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Generated file not found on disk.")
+        generated.status = "Deleted"
+        log_audit(
+            db,
+            action="synthmed.generated_deleted",
+            resource_type="synthmed_generated_dataset",
+            resource_id=generated.id,
+            actor_id=user.id,
+            details={"generatedDatasetId": generated.id, "artifactCount": 0, "alreadyMissing": True},
+            request=request,
+        )
+        db.commit()
+        return {
+            "generatedDatasetId": generated.id,
+            "deletedFiles": 0,
+            "message": "Generated dataset marked deleted; its file was already missing.",
+        }
 
     generated.status = "Deleted"
     log_audit(

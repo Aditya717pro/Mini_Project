@@ -74,22 +74,23 @@ export async function approveDatasetAsAdmin(page: Page, datasetId: string) {
   expect(response.status(), await response.text()).toBe(200);
 }
 
-export async function uploadEtlCsv(page: Page, token: string) {
+export async function uploadEtlCsv(page: Page, token: string, options?: { description?: string | null; title?: string }) {
   const content = Buffer.from(
     'patient_id,Age,Outcome\nP001,30,stable\nP002,41,review\nP003,52,stable\nP004,38,review\n',
     'utf8',
   );
+  const metadata: Record<string, unknown> = {
+    title: options?.title ?? `Public visibility cohort ${Date.now()}`,
+    domain: 'Clinical',
+    access: 'Restricted',
+    ageRange: '18-90 years',
+    researchTask: 'General clinical research',
+  };
+  if (options?.description !== null) metadata.description = options?.description ?? 'Fictional data for browser verification';
   const response = await page.request.post(`${API_BASE}/datasets/`, {
     headers: authHeaders(token),
     multipart: {
-      metadata: JSON.stringify({
-        title: `Public visibility cohort ${Date.now()}`,
-        description: 'Fictional data for browser verification',
-        domain: 'Clinical',
-        access: 'Restricted',
-        ageRange: '18-90 years',
-        researchTask: 'General clinical research',
-      }),
+      metadata: JSON.stringify(metadata),
       file: {
         name: 'playwright-public-visibility.csv',
         mimeType: 'text/csv',

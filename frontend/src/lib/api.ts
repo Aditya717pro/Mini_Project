@@ -3,6 +3,7 @@ import type {
   AccessRequest,
   CurrentUser,
   Dataset,
+  DatasetDeleteResponse,
   DatasetLineageResponse,
   DatasetVersionComparison,
   DatasetVersionRecord,
@@ -492,6 +493,12 @@ export const api = {
 
   getDataset: async (datasetId: string): Promise<Dataset> =>
     toDataset(await request<ApiDataset>(`/datasets/${encodeURIComponent(datasetId)}`)),
+
+  deleteDataset: async (datasetId: string): Promise<DatasetDeleteResponse> =>
+    request<DatasetDeleteResponse>(`/datasets/${encodeURIComponent(datasetId)}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ confirmation: 'delete' }),
+    }),
 
   getDatasetPreview: async (datasetId: string, limit = 10): Promise<ApiDatasetPreview> =>
     request<ApiDatasetPreview>(

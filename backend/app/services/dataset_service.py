@@ -1,15 +1,20 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from sqlalchemy import or_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, defer, selectinload
 
+from app.core.config import Settings
 from app.models.dataset import Dataset, DatasetMetadata, DatasetVersion
 from app.models.enums import AccessClassification, DatasetStatus, RequestStatus, UserRole
 from app.models.user import User
-from app.schemas.dataset import DatasetDetailResponse, DatasetSummary, DatasetVersionResponse
+from app.schemas.dataset import DatasetDeleteResponse, DatasetDetailResponse, DatasetSummary, DatasetVersionResponse
+from app.services.audit_service import log_audit
+from app.services.storage_service import StorageService
 
 
 def iso(value: datetime | None) -> str:
@@ -191,6 +196,118 @@ def public_download_available(dataset: Dataset) -> bool:
 
 def has_approved_access(db: Session, dataset: Dataset, user: User) -> bool:
     return has_direct_dataset_access(db, dataset, user) or public_download_available(dataset)
+
+
+def can_delete_dataset(dataset: Dataset, user: User) -> bool:
+    return user.role == UserRole.ADMINISTRATOR or dataset.owner_id == user.id
+
+
+def delete_dataset(
+    db: Session,
+    *,
+    dataset_id: str,
+    user: User,
+    settings: Settings,
+    confirmation: str,
+    request: Request | None = None,
+) -> DatasetDeleteResponse:
+    dataset = get_dataset(db, dataset_id)
+    if not can_delete_dataset(dataset, user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot delete this dataset")
+    if confirmation != "delete":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Confirmation must be the exact lowercase word 'delete'.",
+        )
+
+    from app.models.access import AccessRequest
+    from app.models.etl import ETLJob
+
+    derived_datasets = list(
+        db.scalars(select(Dataset).where(Dataset.source_repository_dataset_id == dataset.id))
+    )
+    for derived in derived_datasets:
+        derived.source_repository_dataset_id = None
+
+    jobs = list(db.scalars(select(ETLJob).where(ETLJob.dataset_id == dataset.id)))
+    access_requests = list(db.scalars(select(AccessRequest).where(AccessRequest.dataset_id == dataset.id)))
+    versions = list(dataset.versions)
+    metadata = dataset.metadata_record
+
+    storage = StorageService(settings)
+    file_candidates = [(dataset.original_path, "raw")]
+    for version in versions:
+        file_candidates.append((version.raw_file_path, "raw"))
+        file_candidates.append((version.processed_file_path, "processed"))
+    files: list[Path] = []
+    seen: set[Path] = set()
+    for stored_path, kind in file_candidates:
+        if not stored_path:
+            continue
+        try:
+            path = storage.resolve(stored_path, kind=kind)
+        except (ValueError, FileNotFoundError):
+            continue
+        if path not in seen:
+            seen.add(path)
+            files.append(path)
+
+    log_audit(
+        db,
+        action="dataset.deleted",
+        resource_type="dataset",
+        resource_id=dataset.id,
+        actor_id=user.id,
+        details={
+            "datasetId": dataset.id,
+            "title": dataset.title,
+            "versions": len(versions),
+            "etlJobs": len(jobs),
+            "accessRequests": len(access_requests),
+            "derivedDatasetsUpdated": len(derived_datasets),
+            "filesRemoved": len(files),
+        },
+        request=request,
+    )
+    db.flush()
+
+    removed = 0
+    for path in files:
+        try:
+            path.unlink()
+            removed += 1
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Dataset file could not be deleted: {error}",
+            ) from error
+
+    for access_request in access_requests:
+        db.delete(access_request)
+    for job in jobs:
+        db.delete(job)
+    for version in versions:
+        db.delete(version)
+    if metadata is not None:
+        db.delete(metadata)
+    db.delete(dataset)
+    try:
+        db.commit()
+    except SQLAlchemyError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Dataset could not be deleted: {error}",
+        ) from error
+
+    return DatasetDeleteResponse(
+        datasetId=dataset.id,
+        deletedFiles=removed,
+        message="Dataset, its versions and governance records were deleted. Audit history was retained.",
+    )
 
 
 def is_public_only_access(db: Session, dataset: Dataset, user: User) -> bool:

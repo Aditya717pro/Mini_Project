@@ -330,7 +330,9 @@ export const Field = ({
       {required ? <span className="required"> *</span> : null}
     </label>
     {children}
-    {error ? <div className="field-error">{error}</div> : hint ? <div className="field-hint">{hint}</div> : null}
+    {error ? (
+      <div id={htmlFor ? `${htmlFor}-error` : undefined} className="field-error" role="alert">{error}</div>
+    ) : hint ? <div className="field-hint">{hint}</div> : null}
   </div>
 );
 
