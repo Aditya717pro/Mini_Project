@@ -13,6 +13,7 @@ const DatasetVersionDetail = lazy(() =>
   import('./pages/DatasetVersionDetail').then((module) => ({ default: module.DatasetVersionDetail })),
 );
 const EtlProcessing = lazy(() => import('./pages/EtlProcessing').then((module) => ({ default: module.EtlProcessing })));
+const EtlProcess = lazy(() => import('./pages/EtlProcess').then((module) => ({ default: module.EtlProcess })));
 const Repository = lazy(() => import('./pages/Repository').then((module) => ({ default: module.Repository })));
 const BrowseDatasets = lazy(() =>
   import('./pages/BrowseDatasets').then((module) => ({ default: module.BrowseDatasets })),
@@ -75,6 +76,8 @@ export const App = () => (
           <Route path="datasets/:datasetId/versions/:versionId" element={<DatasetVersionDetail />} />
           <Route path="datasets/:datasetId/versions" element={<DatasetVersionHistory />} />
           <Route path="datasets/:datasetId" element={<DatasetDetail />} />
+          <Route path="etl-process" element={<EtlProcess />} />
+          <Route path="etl-process/history" element={<EtlProcess />} />
           <Route path="etl" element={<EtlProcessing />} />
           <Route path="repository/add-generated/:generatedId" element={<AddGeneratedDataset />} />
           <Route path="repository" element={<Repository />} />

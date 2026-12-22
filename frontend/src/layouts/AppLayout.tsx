@@ -32,6 +32,7 @@ const mainNavGroups = [
     items: [
       { to: '/repository', label: 'My Repository', icon: Database, end: false },
       { to: '/upload', label: 'Upload to Repository', icon: UploadCloud, end: false },
+      { to: '/etl-process', label: 'ETL Process', icon: Workflow, end: false },
       { to: '/etl', label: 'ETL Processing', icon: Workflow, end: false },
       { to: '/synthmed/generated', label: 'Generated Datasets', icon: FlaskConical, end: false },
     ],

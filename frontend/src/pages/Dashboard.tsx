@@ -18,6 +18,7 @@ import {
   Database,
   UploadCloud,
   Wand2,
+  Workflow,
 } from 'lucide-react';
 import { Button, Card, CardHeader, StatCard } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
@@ -41,6 +42,14 @@ const PRIMARY_OPTIONS = [
     title: 'UPLOAD TO REPOSITORY',
     description: 'Upload, extract, transform, validate and store datasets in My Repository.',
     foot: 'Start governed ingestion',
+  },
+  {
+    testId: 'home-etl-process-card',
+    to: '/etl-process',
+    icon: Workflow,
+    title: 'ETL PROCESS',
+    description: 'Clean, validate and process your dataset with our ETL pipeline.',
+    foot: 'Open ETL Process workspace',
   },
 ] as const;
 
@@ -116,7 +125,7 @@ export const Dashboard = () => {
         <div className="hero-eyebrow">MedDataHub · SynthMed</div>
         <h1 className="hero-title">What would you like to do?</h1>
         <p className="hero-subtitle">
-          Generate governed synthetic cohorts, or upload and process datasets for My Repository.
+          Generate governed synthetic cohorts, clean and validate datasets with ETL Process, or upload to My Repository.
         </p>
         <div className="hero-actions" data-testid="home-primary-options">
           {PRIMARY_OPTIONS.map((option) => {

@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     ]
 
     max_upload_bytes: int = 25 * 1024 * 1024
+    etl_process_inline: bool = False
     raw_storage_dir: Path = BACKEND_ROOT / "storage" / "raw"
     processed_storage_dir: Path = BACKEND_ROOT / "storage" / "processed"
     synthmed_storage_dir: Path = BACKEND_ROOT / "storage" / "synthmed"

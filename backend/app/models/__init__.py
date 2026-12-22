@@ -11,6 +11,7 @@ from app.models.enums import (
     UserRole,
 )
 from app.models.etl import ETLJob, ETLJobLog, ETLMappingDecision
+from app.models.etl_process import EtlProcessJob
 from app.models.password_reset import PasswordResetOTP, PasswordResetToken
 from app.models.user import User, UserFollow
 from app.synthmed.models import (
@@ -39,6 +40,7 @@ __all__ = [
     "ETLJob",
     "ETLJobLog",
     "ETLMappingDecision",
+    "EtlProcessJob",
     "FileFormat",
     "JobStatus",
     "PasswordResetOTP",

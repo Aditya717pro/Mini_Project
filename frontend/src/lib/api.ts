@@ -12,6 +12,12 @@ import type {
   EtlComparisonFormat,
   EtlJob,
   EtlJobListItem,
+  EtlProcessJob,
+  EtlProcessListResponse,
+  EtlProcessOptions,
+  EtlProcessPreview,
+  EtlProcessReport,
+  EtlProcessStatus,
   PublicDatasetPage,
   PublicUserProfile,
   FileFormat,
@@ -327,6 +333,19 @@ export interface UploadPayload {
   dropEmptyColumns?: boolean;
 }
 
+export interface EtlProcessPublishPayload {
+  title: string;
+  description: string;
+  domain: string;
+  access: string;
+  tags?: string[];
+  ageRange?: string;
+  studyDesign?: string;
+  license?: string;
+  labelColumn?: string | null;
+  researchTask?: string;
+}
+
 export const toCurrentUser = (user: ApiUser): CurrentUser => ({
   id: user.id,
   name: user.full_name,
@@ -557,6 +576,63 @@ export const api = {
         body: JSON.stringify({ reason }),
       }),
     ),
+
+  createEtlProcessJob: async (
+    payload: { file: File; title?: string; options?: EtlProcessOptions },
+    onProgress?: (percent: number) => void,
+  ): Promise<EtlProcessJob> => {
+    const form = new FormData();
+    form.append('file', payload.file);
+    if (payload.title) form.append('title', payload.title);
+    if (payload.options) form.append('options', JSON.stringify(payload.options));
+    if (onProgress) return uploadWithProgress<EtlProcessJob>('/etl-process/jobs', form, onProgress);
+    return request<EtlProcessJob>('/etl-process/jobs', { method: 'POST', body: form });
+  },
+
+  listEtlProcessJobs: async (params: {
+    search?: string;
+    status?: EtlProcessStatus | '';
+    sort?: 'newest' | 'oldest' | 'title' | 'rows';
+    page?: number;
+    pageSize?: number;
+  } = {}): Promise<EtlProcessListResponse> => {
+    const query = new URLSearchParams();
+    if (params.search) query.set('search', params.search);
+    if (params.status) query.set('status', params.status);
+    if (params.sort) query.set('sort', params.sort);
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<EtlProcessListResponse>(`/etl-process/jobs${suffix}`);
+  },
+
+  getEtlProcessJob: async (jobId: string): Promise<EtlProcessJob> =>
+    request<EtlProcessJob>(`/etl-process/jobs/${encodeURIComponent(jobId)}`),
+
+  getEtlProcessPreview: async (jobId: string, limit = 10): Promise<EtlProcessPreview> =>
+    request<EtlProcessPreview>(
+      `/etl-process/jobs/${encodeURIComponent(jobId)}/preview?limit=${encodeURIComponent(String(limit))}`,
+    ),
+
+  getEtlProcessReport: async (jobId: string): Promise<EtlProcessReport> =>
+    request<EtlProcessReport>(`/etl-process/jobs/${encodeURIComponent(jobId)}/report`),
+
+  downloadEtlProcessJob: async (jobId: string, title: string): Promise<void> =>
+    downloadBlob(
+      `/etl-process/jobs/${encodeURIComponent(jobId)}/download`,
+      `${title.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 120) || 'processed'}-processed.csv`,
+    ),
+
+  publishEtlProcessJob: async (
+    jobId: string,
+    metadata: EtlProcessPublishPayload,
+  ): Promise<{ dataset: Dataset; jobId: string; message: string }> => {
+    const response = await request<ApiUploadResponse>(
+      `/etl-process/jobs/${encodeURIComponent(jobId)}/publish`,
+      { method: 'POST', body: JSON.stringify(metadata) },
+    );
+    return { dataset: toDataset(response.dataset), jobId: response.jobId, message: response.message };
+  },
 
   listJobs: async (): Promise<EtlJobListItem[]> => request<EtlJobListItem[]>('/etl/jobs'),
 

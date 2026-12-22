@@ -39,6 +39,7 @@ def app(tmp_path) -> Generator[FastAPI, None, None]:
             processed_storage_dir=tmp_path / "processed",
             synthmed_storage_dir=tmp_path / "synthmed",
             synthmed_generation_inline=True,
+            etl_process_inline=True,
             synthmed_stale_job_recovery_enabled=False,
         )
     )

@@ -663,6 +663,92 @@ export interface EtlJob extends EtlJobListItem {
   etlOptions?: EtlOptionsSummary;
 }
 
+export type EtlProcessStatus = 'Processing' | 'Completed' | 'Failed';
+
+export interface EtlProcessStage {
+  key: string;
+  label: string;
+  state: 'Queued' | 'Running' | 'Completed' | 'Failed';
+  detail: string;
+}
+
+export interface EtlProcessLog {
+  time: string;
+  level: string;
+  stage: string;
+  message: string;
+  details: Record<string, unknown>;
+}
+
+export interface EtlProcessOptions {
+  medicalOnly?: boolean;
+  removeDuplicates?: boolean;
+  deduplicateColumns?: string[];
+  dropEmptyColumns?: boolean;
+  missingValues?: Record<string, unknown> | null;
+}
+
+export interface EtlProcessJobListItem {
+  id: string;
+  title: string;
+  originalFilename: string;
+  fileFormat: FileFormat;
+  status: EtlProcessStatus;
+  currentStage: string;
+  progress: number;
+  rowsIn: number;
+  rowsOut: number;
+  columnsIn: number;
+  columnsOut: number;
+  startedAt: string;
+  finishedAt: string | null;
+  createdAt: string;
+  errorMessage: string | null;
+  repositoryDatasetId: string | null;
+  availableFormats: string[];
+  stages: EtlProcessStage[];
+}
+
+export interface EtlProcessJob extends EtlProcessJobListItem {
+  checksumSha256: string;
+  processedChecksumSha256: string | null;
+  options: EtlProcessOptions;
+  logs: EtlProcessLog[];
+  summary: Record<string, unknown>;
+  etlQualityReport: Record<string, unknown>;
+}
+
+export interface EtlProcessListResponse {
+  items: EtlProcessJobListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface EtlProcessPreview {
+  columns: string[];
+  rows: Record<string, string>[];
+  rowCount: number;
+  columnCount: number;
+  truncated: boolean;
+}
+
+export interface EtlProcessReport {
+  jobId: string;
+  title: string;
+  originalFilename: string;
+  fileFormat: FileFormat;
+  status: EtlProcessStatus;
+  createdAt: string;
+  finishedAt: string | null;
+  checksumSha256: string;
+  processedChecksumSha256: string | null;
+  options: EtlProcessOptions;
+  summary: Record<string, unknown>;
+  etlQualityReport: Record<string, unknown>;
+  logs: EtlProcessLog[];
+}
+
 export type RequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Withdrawn';
 
 export interface AccessRequest {

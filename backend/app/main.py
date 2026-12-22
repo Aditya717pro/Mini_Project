@@ -11,6 +11,7 @@ from app.api.v1 import api_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.db.session import SessionLocal, engine
+from app.services import etl_process_service
 from app.synthmed.services import generation_service, utility_evaluation_service
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.app_version,
         settings.environment,
     )
+    try:
+        recovered = etl_process_service.recover_stale_jobs(
+            getattr(app.state, "test_session_factory", SessionLocal)
+        )
+        if recovered:
+            logger.warning("Recovered %d interrupted ETL Process job(s)", recovered)
+    except Exception:
+        logger.exception("ETL Process stale-job recovery failed; continuing startup")
     if settings.synthmed_stale_job_recovery_enabled:
         try:
             recovered = generation_service.recover_stale_jobs(
@@ -45,6 +54,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             utility_evaluation_service.shutdown_executor(wait=True)
         except Exception:
             logger.exception("SynthMed utility executor shutdown failed")
+        try:
+            etl_process_service.shutdown_executor(wait=True)
+        except Exception:
+            logger.exception("ETL Process executor shutdown failed")
         engine.dispose()
         logger.info("MedDataHub API stopped")
 
