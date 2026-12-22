@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,14 +16,16 @@ from app.etl.extract import (
     build_profile,
     extract_dataset,
 )
-from app.etl.load import publish_processed_output
+from app.etl.load import publish_processed_output, publish_transformation_log
 from app.etl.missing_values import (
+    MissingValueConfig,
     MissingValueResult,
     analyse_missing_values,
     apply_missing_values,
     standardised_missing,
 )
 from app.etl.options import EtlOptions, preservation_summary
+from app.etl.quality import assess_quality
 from app.etl.transform import TransformResult, transform_dataset
 from app.models.enums import FileFormat
 from app.services.medical_column_service import filter_medical_columns
@@ -50,6 +53,166 @@ def _csv_cell(value: Any) -> str:
     except (TypeError, ValueError):
         pass
     return str(value)
+
+
+OPT_IN_TRANSFORMATIONS = {"medical_only_column_selection", "exact_duplicate_removal"}
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+OPT_IN_MISSING_TRANSFORMATIONS = {
+    "missing_value_imputation_mean",
+    "missing_value_imputation_median",
+    "missing_value_imputation_mode",
+    "missing_value_imputation_constant",
+    "missing_value_row_removal",
+    "missing_value_column_removal",
+    "missing_indicator_added",
+}
+
+
+def _missing_value_history(result: MissingValueResult) -> list[dict[str, Any]]:
+    """Build auditable history entries for marker normalisation and approved handling."""
+    entries: list[dict[str, Any]] = []
+    timestamp = result.timestamp
+    for column in result.before["columns"]:
+        name = str(column["column"])
+        normalised = int(column.get("normalisedMarkers", 0) or 0)
+        if not normalised:
+            continue
+        empty = int(column.get("originalEmptyCells", 0) or 0)
+        markers = ", ".join(column.get("recognizedMarkers") or []) or "recognised markers"
+        entries.append(
+            {
+                "column": name,
+                "transformation": "missing_marker_normalization",
+                "originalValue": f"{markers}; {empty} original empty cell(s)",
+                "processedValue": "missing (null)",
+                "reason": (
+                    f"Normalised {normalised} recognised missing marker(s) in the processed copy only "
+                    "(original upload unchanged; no imputation)."
+                ),
+                "affectedRecords": normalised,
+                "timestamp": timestamp,
+            }
+        )
+    for operation in result.operations:
+        if int(operation.get("imputedCount", 0) or 0) > 0 and operation.get("method"):
+            summary = operation.get("statisticalSummary") or {}
+            entries.append(
+                {
+                    "column": str(operation["column"]),
+                    "transformation": f"missing_value_imputation_{operation['method']}",
+                    "originalValue": "missing (null)",
+                    "processedValue": "" if operation.get("value") is None else str(operation["value"]),
+                    "reason": (
+                        f"Explicitly approved {operation['method']} imputation of "
+                        f"{operation['imputedCount']} missing value(s). "
+                        f"{summary.get('note', '')} {result.approval.get('basis', '')}"
+                    ).strip(),
+                    "affectedRecords": int(operation["imputedCount"]),
+                    "timestamp": operation.get("timestamp", timestamp),
+                }
+            )
+        if int(operation.get("deletedMissing", 0) or 0) > 0:
+            if operation.get("strategy") == "remove_rows":
+                entries.append(
+                    {
+                        "column": "(rows)",
+                        "transformation": "missing_value_row_removal",
+                        "originalValue": "rows containing missing values",
+                        "processedValue": "rows removed",
+                        "reason": (
+                            f"Explicitly approved removal of {operation.get('deletedRows', 0)} row(s) "
+                            f"containing {operation['deletedMissing']} missing value(s). "
+                            f"{result.approval.get('basis', '')}"
+                        ).strip(),
+                        "affectedRecords": int(operation["deletedMissing"]),
+                        "timestamp": operation.get("timestamp", timestamp),
+                    }
+                )
+            elif operation.get("strategy") == "remove_columns":
+                entries.append(
+                    {
+                        "column": str(operation["column"]),
+                        "transformation": "missing_value_column_removal",
+                        "originalValue": f"{operation['originalMissingCount']} missing value(s)",
+                        "processedValue": "column removed",
+                        "reason": (
+                            "Explicitly approved removal of selected column containing missing values. "
+                            f"{result.approval.get('basis', '')}"
+                        ).strip(),
+                        "affectedRecords": int(operation["deletedMissing"]),
+                        "timestamp": operation.get("timestamp", timestamp),
+                    }
+                )
+    for indicator in result.indicator_columns:
+        source_column = indicator.removesuffix("_missing_indicator")
+        originally_missing = sum(
+            1
+            for value in result.dataframe[indicator]
+            if str(value) == "originally_missing"
+        )
+        entries.append(
+            {
+                "column": indicator,
+                "transformation": "missing_indicator_added",
+                "originalValue": "n/a (new indicator column)",
+                "processedValue": "originally_missing / present",
+                "reason": (
+                    f"Approved indicator column for '{source_column}' distinguishing originally "
+                    f"missing ({originally_missing}) from present values. "
+                    f"{result.approval.get('basis', '')}"
+                ).strip(),
+                "affectedRecords": originally_missing,
+                "timestamp": timestamp,
+            }
+        )
+    return entries
+
+
+def _add_approval_metadata(
+    history: list[dict[str, Any]],
+    approved_mapping: dict[str, str | None],
+    missing_config: MissingValueConfig | None = None,
+) -> list[dict[str, Any]]:
+    """Attach execution status and truthful user-approval provenance to each step."""
+    approved = {
+        str(source): str(target) for source, target in approved_mapping.items() if target
+    }
+    missing_config = missing_config or MissingValueConfig()
+    for entry in history:
+        transformation = str(entry.get("transformation", ""))
+        column = str(entry.get("column", ""))
+        if transformation in OPT_IN_TRANSFORMATIONS or transformation in OPT_IN_MISSING_TRANSFORMATIONS:
+            required, obtained = True, missing_config.approval_obtained
+            basis = missing_config.approval_basis()
+        elif transformation == "missing_marker_normalization":
+            required, obtained = False, None
+            basis = (
+                "Default missing-marker normalisation on the processed copy; original upload "
+                "is unchanged and no value is imputed."
+            )
+        elif column in approved:
+            required, obtained = True, True
+            basis = f"Approved mapping '{column}' -> '{approved[column]}'."
+        else:
+            required, obtained = False, None
+            basis = (
+                "No explicit user approval was required; applied under the default "
+                "preservation policy or an automatically detected mapping."
+            )
+        entry["executionStatus"] = "completed"
+        entry["approvalRequired"] = required
+        entry["approvalObtained"] = obtained
+        entry["approvalBasis"] = basis
+    return history
 
 
 def _effective_mapping(
@@ -85,6 +248,7 @@ def run_pipeline(
         raw_path, file_format, drop_empty_columns=options.drop_empty_columns
     )
     extracted = raw_profile
+    raw_extraction_profile = extracted.profile
     raw_rows = extracted.profile.row_count
     raw_columns = extracted.profile.column_count
     raw_column_names = [str(column) for column in extracted.dataframe.columns]
@@ -156,11 +320,16 @@ def run_pipeline(
         processed_frame,
         effective_mapping,
         mapping_notes=mapping_notes,
-        medical_filter=column_selection,
+        medical_filter=column_selection if options.medical_only else None,
         remove_duplicates=options.remove_duplicates,
         deduplicate_columns=options.deduplicate_columns,
         missing_fn=standardised_missing,
     )
+    transformed.transformation_history.extend(_missing_value_history(missing_result))
+    _add_approval_metadata(
+        transformed.transformation_history, approved_mapping, options.missing_values
+    )
+
     output_frame = transformed.dataframe.drop(
         columns=[
             column
@@ -187,8 +356,10 @@ def run_pipeline(
         "duplicatesDetected": transformed.duplicate_count,
         "duplicatesRemoved": transformed.duplicates_removed,
         "missingValueStrategy": options.missing_values.strategy,
+        "missingValueApproval": missing_result.approval,
         "rowsRemovedByMissingValues": len(missing_result.rows_removed),
         "columnsRemovedByMissingValues": [item["column"] for item in missing_result.columns_removed],
+        "missingValueIndicatorsAdded": list(missing_result.indicator_columns),
         "sourceColumns": raw_column_names,
         "outputColumns": output_columns,
     }
@@ -221,10 +392,16 @@ def run_pipeline(
             "strategy": options.missing_values.strategy,
             "strategyLabel": missing_result.before["strategyLabel"],
             "missingDetected": missing_result.before["totalMissingValues"],
+            "originalEmptyCells": missing_result.before["originalEmptyCells"],
             "cellsStandardised": missing_result.standardisation["cellsStandardised"],
+            "afterNormalisationMissing": missing_result.after_normalisation["totalMissingValues"],
+            "imputedCells": sum(int(item.get("imputedCount", 0)) for item in missing_result.operations),
+            "deletedMissing": sum(int(item.get("deletedMissing", 0)) for item in missing_result.operations),
+            "remainingMissing": missing_result.after["totalMissingValues"],
             "rowsRemoved": len(missing_result.rows_removed),
             "columnsRemoved": [item["column"] for item in missing_result.columns_removed],
-            "imputedCells": sum(int(item.get("filled", 0)) for item in missing_result.operations),
+            "indicatorColumns": list(missing_result.indicator_columns),
+            "approval": missing_result.approval,
         },
         {
             "stage": "normalise_and_validate",
@@ -284,6 +461,7 @@ def run_pipeline(
         },
         "lineage": lineage,
         "logs": transformed.logs,
+        "transformation_history": transformed.transformation_history,
         "missing_counts": transformed.column_missing_counts,
         "missing_counts_by_target": transformed.missing_counts,
         "missing_tokens": sorted(MISSING_TOKENS),
@@ -365,6 +543,8 @@ def run_pipeline(
     )
     verification = {
         "performedAt": datetime.now(UTC).isoformat(),
+        "originalChecksumSha256": source_checksum,
+        "processedChecksumSha256": _sha256_file(processed_path),
         "columnsVerified": list(loaded.columns),
         "rowsVerified": len(loaded),
         "columnCountMatches": list(loaded.columns) == output_columns,
@@ -389,70 +569,24 @@ def run_pipeline(
     }
     transformation_log["load_verification"] = verification
 
-    raw_missing = {
-        item["column"]: {
-            "missing": item["missing"],
-            "missingPct": item["missingPercentage"],
-            "nonMissing": item["nonMissing"],
-            "nonMissingPct": item["nonMissingPercentage"],
-        }
-        for item in missing_result.before["columns"]
-    }
-    processed_missing = {
-        item["column"]: {
-            "missing": item["missing"],
-            "missingPct": item["missingPercentage"],
-            "nonMissing": item["nonMissing"],
-            "nonMissingPct": item["nonMissingPercentage"],
-        }
-        for item in missing_result.after["columns"]
-    }
-    total_cells = len(output_frame) * max(len(output_columns), 1)
-    missing_cells = sum(int(item["missing"]) for item in processed_missing.values())
-    invalid_cells = sum(int(v) for v in transformed.error_counts.values())
-    completeness_pct = round(((total_cells - missing_cells) / total_cells) * 100, 4) if total_cells else 100.0
-    validity_pct = round(((total_cells - invalid_cells) / total_cells) * 100, 4) if total_cells else 100.0
-    uniqueness_pct = round(((len(output_frame) - transformed.duplicate_count) / len(output_frame)) * 100, 4) if len(output_frame) else 100.0
-    consistency_issues = len(transformed.warning_counts) + len([c for c in transformed.derived_checks if c.get("status") not in {"ok", "not_assessable", None}])
-    consistency_pct = round(((max(len(output_frame), 1) - min(consistency_issues, max(len(output_frame), 1))) / max(len(output_frame), 1)) * 100, 4)
-    data_quality = {
-        "completeness": {
-            "label": "Completeness",
-            "numerator": total_cells - missing_cells,
-            "denominator": total_cells,
-            "percentage": completeness_pct,
-            "rule": "Non-missing cell values / total output cells. Missing tokens (including '?') are counted as missing, not invalid.",
-        },
-        "uniqueness": {
-            "label": "Uniqueness",
-            "numerator": max(len(output_frame) - transformed.duplicate_count, 0),
-            "denominator": len(output_frame),
-            "percentage": uniqueness_pct,
-            "rule": "Rows not detected as exact duplicates / total output rows. Detection uses configured columns (all retained by default).",
-        },
-        "validity": {
-            "label": "Validity",
-            "numerator": max(total_cells - invalid_cells, 0),
-            "denominator": total_cells,
-            "percentage": validity_pct,
-            "rule": "Cells without validation errors / total output cells. Missing values are excluded from invalid-value counts.",
-        },
-        "consistency": {
-            "label": "Consistency",
-            "numerator": max(max(len(output_frame), 1) - min(consistency_issues, max(len(output_frame), 1)), 0),
-            "denominator": max(len(output_frame), 1),
-            "percentage": consistency_pct,
-            "rule": "Rows not implicated by warning/derived-consistency checks / total rows. Warnings (e.g. ambiguous dates, range categories) are reported separately.",
-        },
-        "missingBeforeByColumn": raw_missing,
-        "missingAfterByColumn": processed_missing,
-        "overallScoreExcluded": True,
-    }
+    data_quality = assess_quality(
+        frame=output_frame,
+        raw_profile=raw_extraction_profile,
+        effective_mapping=effective_mapping,
+        transformed=transformed,
+        options=options,
+    )
+    raw_missing = data_quality["missingBeforeByColumn"]
+    processed_missing = data_quality["missingAfterByColumn"]
+    approved_indicators = set(missing_result.indicator_columns) if missing_result.approval["obtained"] else set()
+    added_columns = set(output_columns) - set(raw_column_names)
+    removed_columns = set(raw_column_names) - set(output_columns)
+    unexpected_column_change = bool(removed_columns or (added_columns - approved_indicators))
     unexpected_drops = (
         not options.medical_only
         and not options.remove_duplicates
         and options.missing_values.strategy in {"preserve", "impute"}
-        and (len(output_frame) != raw_rows or len(output_columns) != raw_columns)
+        and (len(output_frame) != raw_rows or unexpected_column_change)
     )
     preservation["unexpectedDropDetected"] = unexpected_drops
 
@@ -460,6 +594,16 @@ def run_pipeline(
         "timestamp": timestamp,
         "datasetId": dataset_id,
         "versionId": version_id,
+        "originalRowCount": raw_rows,
+        "processedRowCount": len(output_frame),
+        "originalColumnCount": raw_columns,
+        "processedColumnCount": len(output_frame.columns),
+        "missingValuesBefore": raw_missing,
+        "missingValuesAfter": processed_missing,
+        "duplicateRecordsDetected": transformed.duplicate_count,
+        "recordsRemoved": preservation["rowsDropped"],
+        "columnsRemoved": preservation["columnsDropped"],
+        "transformationHistoryCount": len(transformed.transformation_history),
         "rowsBefore": raw_rows,
         "rowsAfter": len(output_frame),
         "rowsRemovedByDeduplication": transformed.duplicates_removed,
@@ -479,20 +623,39 @@ def run_pipeline(
         "columnsComparedForDuplicates": transformed.deduplication_report["columnsCompared"],
         "excludedColumns": excluded_columns,
         "missingTokens": sorted(MISSING_TOKENS),
-        "missingByColumn": transformed.column_missing_counts,
+        "missingByColumn": {
+            column: int(values["missing"]) for column, values in processed_missing.items()
+        },
         "missingBeforeByColumn": raw_missing,
         "missingAfterByColumn": processed_missing,
         "missingValueStrategy": options.missing_values.strategy,
         "missingValueStrategyLabel": missing_result.before["strategyLabel"],
         "missingValues": missing_result.as_report(),
+        "missingValueApproval": missing_result.approval,
+        "missingValueIndicators": list(missing_result.indicator_columns),
+        "missingValueDeletedMissing": sum(
+            int(item.get("deletedMissing", 0)) for item in missing_result.operations
+        ),
         "missingValueAnalysis": missing_result.before,
+        "missingValueAnalysisAfterNormalisation": missing_result.after_normalisation,
         "missingValueAnalysisAfterPersisted": persisted_missing,
+        "missingMarkersStandardised": int(
+            missing_result.standardisation.get("cellsStandardised", 0)
+        ),
+        "missingMarkerRepresentations": dict(
+            missing_result.standardisation.get("representations") or {}
+        ),
+        "originalExactDuplicateRows": data_quality["uniqueness"].get(
+            "originalExactDuplicateRows", 0
+        ),
+        "schemaComparison": data_quality.get("schemaComparison") or {},
+        "repeatedIdentifiers": data_quality.get("repeatedIdentifiers") or {},
         "errorsByColumn": transformed.error_counts,
         "warningsByColumn": transformed.warning_counts,
         "deduplication": transformed.deduplication_report,
         "validation": transformed.validation_summary,
         "normalizations": transformed.normalization_summary,
-        "derivedChecks": transformed.derived_checks,
+        "derivedChecks": data_quality["consistency"]["checks"],
         "profileIssues": raw_profile.profile.issues,
         "ambiguousDateColumns": raw_profile.profile.ambiguous_date_columns,
         "unitConversions": transformation_log["unit_conversions"],
@@ -502,7 +665,10 @@ def run_pipeline(
         "unexpectedDropDetected": unexpected_drops,
         "lineage": lineage,
         "source": transformation_log["source_metadata"],
+        "originalChecksumSha256": source_checksum,
+        "processedChecksumSha256": verification["processedChecksumSha256"],
         "loadVerification": verification,
+        "transformationHistory": transformed.transformation_history,
         "processingSteps": [
             "extract",
             "medical_column_filter" if options.medical_only else "preserve_columns",
@@ -534,13 +700,20 @@ def run_pipeline(
     if not verification["passed"]:
         raise ValueError("Processed output failed post-load verification")
 
+    publish_transformation_log(
+        transformation_log=transformation_log,
+        storage=storage,
+        dataset_id=dataset_id,
+        version_id=version_id,
+    )
+
     return PipelineResult(
         extracted=extracted,
         transformed=transformed,
         processed_path=processed_path,
         log_path=log_path,
         transformation_log=transformation_log,
-        raw_profile=raw_profile.profile,
+        raw_profile=raw_extraction_profile,
         medical_profile=medical_profile,
         missing_result=missing_result,
     )

@@ -5,6 +5,7 @@ import io
 import json
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,9 @@ import pandas as pd
 
 from app.models.enums import FileFormat
 
-MISSING_TOKENS = {"", "?", "na", "n/a", "null", "none", "nan", "<na>"}
+# Only explicit absence markers are treated as missing. Words such as "Unknown" or
+# "Not recorded" can be meaningful clinical categories, so they are never coerced here.
+MISSING_TOKENS = {"", "?", "na", "n/a", "n.a.", "null", "none", "nan", "<na>"}
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{1,2}-\d{1,2}$")
 YEAR_FIRST_DATE_PATTERN = re.compile(r"^\d{4}/\d{1,2}/\d{1,2}$")
 AMBIGUOUS_DATE_PATTERN = re.compile(r"^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$")
@@ -90,42 +93,77 @@ def json_value(value: Any, *, missing_fn=is_missing) -> Any:
     return str(value)
 
 
-def date_value_counts(series: pd.Series, *, missing_fn=is_missing) -> tuple[int, int]:
-    values = [str(value).strip() for value in series if not missing_fn(value)]
+def _present_values(series: pd.Series, *, missing_fn=is_missing) -> list[str]:
+    # Materialise present values once. Profiling used to rebuild this list in
+    # every inference helper, which dominated upload time for wide files.
+    return [str(value).strip() for value in series if not missing_fn(value)]
+
+
+def _date_counts(present: Sequence[str]) -> tuple[int, int]:
     unambiguous = sum(
-        1 for value in values if ISO_DATE_PATTERN.fullmatch(value) or YEAR_FIRST_DATE_PATTERN.fullmatch(value)
+        1
+        for value in present
+        if ISO_DATE_PATTERN.fullmatch(value) or YEAR_FIRST_DATE_PATTERN.fullmatch(value)
     )
     ambiguous = sum(
         1
-        for value in values
+        for value in present
         if AMBIGUOUS_DATE_PATTERN.fullmatch(value)
         and not (ISO_DATE_PATTERN.fullmatch(value) or YEAR_FIRST_DATE_PATTERN.fullmatch(value))
     )
     return unambiguous, ambiguous
 
 
-def infer_column_type(series: pd.Series, *, missing_fn=is_missing) -> str:
-    present = [str(value).strip() for value in series if not missing_fn(value)]
+def date_value_counts(series: pd.Series, *, missing_fn=is_missing) -> tuple[int, int]:
+    return _date_counts(_present_values(series, missing_fn=missing_fn))
+
+
+def date_value_counts_from_present(present: Sequence[str]) -> tuple[int, int]:
+    return _date_counts(present)
+
+
+def infer_type_from_present(present: Sequence[str]) -> tuple[str, int, int]:
+    """Infer a column type and return its date counts from already-clean values."""
     if not present:
-        return "Empty"
+        return "Empty", 0, 0
     numeric = sum(1 for value in present if _is_numeric(value))
     booleans = sum(1 for value in present if value.lower() in BOOLEAN_TOKENS)
-    unambiguous_dates, ambiguous_dates = date_value_counts(series, missing_fn=missing_fn)
+    unambiguous_dates, ambiguous_dates = _date_counts(present)
 
     def ratio(count: int) -> float:
         return count / len(present)
 
     if ratio(booleans) >= 0.95:
-        return "Boolean"
-    if ratio(numeric) >= 0.9 and unambiguous_dates == 0:
-        return "Numeric"
-    if unambiguous_dates / len(present) >= 0.8:
-        return "Date"
-    if ambiguous_dates / len(present) >= 0.8:
-        return "Mixed"
-    if ratio(numeric) >= 0.5 or unambiguous_dates / len(present) >= 0.5:
-        return "Mixed"
-    return "Text"
+        inferred = "Boolean"
+    elif ratio(numeric) >= 0.9 and unambiguous_dates == 0:
+        inferred = "Numeric"
+    elif unambiguous_dates / len(present) >= 0.8:
+        inferred = "Date"
+    elif ambiguous_dates / len(present) >= 0.8:
+        inferred = "Mixed"
+    else:
+        # A small, stable set of repeated, non-numeric labels is a category, not
+        # free text. Require enough rows and repeated values so short free-text
+        # columns are never misclassified. Thresholds are relative to the data.
+        distinct = len({value.casefold() for value in present})
+        category_limit = max(2, min(25, int(len(present) ** 0.5) + 1))
+        if (
+            len(present) >= 4
+            and 1 < distinct < len(present)
+            and distinct <= category_limit
+            and ambiguous_dates == 0
+        ):
+            inferred = "Categorical"
+        elif ratio(numeric) >= 0.5 or unambiguous_dates / len(present) >= 0.5:
+            inferred = "Mixed"
+        else:
+            inferred = "Text"
+    return inferred, unambiguous_dates, ambiguous_dates
+
+
+def infer_column_type(series: pd.Series, *, missing_fn=is_missing) -> str:
+    inferred, _, _ = infer_type_from_present(_present_values(series, missing_fn=missing_fn))
+    return inferred
 
 
 def _is_numeric(value: str) -> bool:
@@ -278,15 +316,26 @@ def build_profile(
 
     for column in frame.columns:
         series = frame[column]
-        missing = int(series.map(missing_fn).sum())
-        present = series[~series.map(missing_fn)]
+        missing_mask = series.map(missing_fn)
+        missing = int(missing_mask.sum())
+        present = series[~missing_mask]
+        present_values = _present_values(present, missing_fn=lambda _: False)
         missing_cells += missing
         name = str(column)
         if missing == len(frame):
             empty_columns.append(name)
+            columns.append(
+                ColumnProfile(
+                    name=name,
+                    inferred_type="Empty",
+                    missing=missing,
+                    missing_pct=100.0,
+                    unique_sample=0,
+                    sample_values=[],
+                )
+            )
             continue
-        unambiguous_dates, ambiguous_dates = date_value_counts(series, missing_fn=missing_fn)
-        inferred_type = infer_column_type(series, missing_fn=missing_fn)
+        inferred_type, unambiguous_dates, ambiguous_dates = infer_type_from_present(present_values)
         if ambiguous_dates:
             ambiguous_date_columns.append(name)
             issues.append(
@@ -363,6 +412,18 @@ def build_profile(
         source_format=source_format,
         sheets=sheets or [],
     )
+
+
+def read_raw_frame(path: str | Path, file_format: FileFormat) -> pd.DataFrame:
+    """Read the raw file into a DataFrame without computing a full ETL profile."""
+    source = Path(path)
+    if file_format == FileFormat.CSV:
+        return _read_csv(source)[0]
+    if file_format == FileFormat.XLSX:
+        return _read_xlsx(source)[0]
+    if file_format == FileFormat.JSON:
+        return _read_json(source)[0]
+    raise ValueError(f"Unsupported file format: {file_format}")
 
 
 def extract_dataset(

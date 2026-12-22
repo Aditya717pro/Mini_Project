@@ -528,10 +528,45 @@ def test_failed_etl_does_not_publish_partial_processed_dataset(
     assert job["status"] == "Failed"
     versions = db_session.scalars(select(DatasetVersion).where(DatasetVersion.dataset_id == dataset_id)).all()
     assert all(not v.processed_file_path for v in versions)
+    processed_dir = StorageService(client.app.state.settings).processed_root / dataset_id[:2] / dataset_id
+    assert not list(processed_dir.glob("*-processed.csv"))
+    assert not list(processed_dir.glob("*-transform-log.json"))
+    assert not list(processed_dir.glob(".*.tmp"))
+    assert not list(processed_dir.glob(".*.restore"))
     dataset = client.get(f"/api/v1/datasets/{dataset_id}", headers=headers).json()
     assert dataset["status"] != "Available"
 
     monkeypatch.setattr(etl_service, "verify_processed_output", original)
+
+
+def test_failed_version_creation_discards_processed_artifacts(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import etl_service
+
+    headers = contributor_headers(client, db_session, "fail-version@example.org")
+    payload = upload(client, headers, SYNTHETIC_CSV, "Synthetic version failure cohort")
+    dataset_id = payload["dataset"]["id"]
+    job_id = payload["jobId"]
+    approve_and_prepare(client, headers, job_id)
+
+    def boom(*args, **kwargs):
+        raise ValueError("forced version creation failure")
+
+    monkeypatch.setattr(etl_service, "create_processed_version", boom)
+    response = client.post(f"/api/v1/etl/jobs/{job_id}/run", headers=headers, json={"task": "Synthetic classification"})
+    assert response.status_code == 422
+    job = client.get(f"/api/v1/etl/jobs/{job_id}", headers=headers).json()
+    assert job["status"] == "Failed"
+    assert all(
+        not version.processed_file_path
+        for version in db_session.scalars(select(DatasetVersion).where(DatasetVersion.dataset_id == dataset_id)).all()
+    )
+    processed_dir = StorageService(client.app.state.settings).processed_root / dataset_id[:2] / dataset_id
+    assert not list(processed_dir.glob("*-processed.csv"))
+    assert not list(processed_dir.glob("*-transform-log.json"))
 
 
 def test_failed_etl_job_retry_reuses_job_and_dataset(
@@ -562,6 +597,7 @@ def test_failed_etl_job_retry_reuses_job_and_dataset(
     assert retried.status_code == 200, retried.text
     assert retried.json()["id"] == job_id
     assert retried.json()["status"] == "Approved"
+    assert retried.json()["progress"] == 10
 
     finished = run_job(client, headers, job_id)
     assert finished["id"] == job_id
@@ -620,7 +656,7 @@ def test_repo_download_can_request_medical_only_deduped_output(client: TestClien
     download = client.get(f"/api/v1/datasets/{dataset_id}/download", headers=headers)
     assert download.status_code == 200
     frame = pd.read_csv(pd.io.common.BytesIO(download.content))
-    assert list(frame.columns) == ["age", "sex", "diagnosis", "notes"]
+    assert list(frame.columns) == ["age", "sex", "diagnosis"]
     assert len(frame) == 2
     assert not frame.duplicated().any()
     assert not frame.astype(str).apply(lambda column: column.str.contains("P00", regex=False)).any().any()
@@ -682,3 +718,32 @@ def test_repo_preview_returns_preserved_rows_and_quality(client: TestClient, db_
         "diagnosis",
         "notes",
     ]
+
+
+def test_repo_preview_returns_original_rows_before_etl(client: TestClient, db_session: Session) -> None:
+    headers = contributor_headers(client, db_session, "preview-original@example.org")
+    payload = upload(client, headers, SYNTHETIC_CSV, "Synthetic original preview")
+    dataset_id = payload["dataset"]["id"]
+
+    response = client.get(f"/api/v1/datasets/{dataset_id}/preview", headers=headers, params={"limit": 10})
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    assert preview["datasetId"] == dataset_id
+    original_version = db_session.scalar(select(DatasetVersion).where(DatasetVersion.dataset_id == dataset_id))
+    assert original_version is not None
+    assert preview["versionId"] == original_version.id
+    assert preview["kind"] == "Original"
+    assert preview["columns"] == [
+        "participant_id",
+        "age",
+        "sex",
+        "region",
+        "visit_date",
+        "outcome",
+        "weight_kg",
+        "notes",
+    ]
+    assert preview["totalRows"] == 5
+    assert preview["totalColumns"] == 8
+    assert preview["rows"][0]["participant_id"] == "P001"
+    assert preview["rows"][2]["age"] is None

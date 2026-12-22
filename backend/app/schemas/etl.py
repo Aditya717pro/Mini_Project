@@ -1,3 +1,5 @@
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.enums import JobStatus
@@ -91,6 +93,7 @@ class JobDecisionInput(BaseModel):
 
 class RunJobInput(BaseModel):
     task: str = Field(min_length=3, max_length=250)
+    missingValues: dict[str, Any] | None = None
 
 
 class RunJobResponse(BaseModel):

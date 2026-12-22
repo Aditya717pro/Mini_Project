@@ -214,6 +214,7 @@ export interface UploadModalState {
   statusFetchStatus?: number | null;
   uploadError: string;
   formatCount?: (value: number) => string;
+  transferPercent?: number | null;
 }
 
 export const uploadModalCopy = ({
@@ -223,6 +224,7 @@ export const uploadModalCopy = ({
   statusFetchStatus = null,
   uploadError,
   formatCount = (value) => String(value),
+  transferPercent = null,
 }: UploadModalState): UploadModalCopy => {
   if (stage === 'success') {
     return {
@@ -289,7 +291,12 @@ export const uploadModalCopy = ({
   return {
     title: 'Uploading your dataset',
     subtitle: 'Please wait while we process your data...',
-    stageLabel: stageLabelForJob(job),
+    stageLabel:
+      transferPercent !== null && transferPercent < 100
+        ? 'Uploading file'
+        : job
+          ? stageLabelForJob(job)
+          : 'Registering dataset',
     detail: job
       ? `Backend status ${job.status} · ${formatCount(job.rowsIn ?? 0)} rows in · ` +
         `${formatCount(job.rowsOut ?? 0)} rows out`

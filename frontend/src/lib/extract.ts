@@ -109,93 +109,131 @@ const parseCsv = (text: string): string[][] => {
 const DATE_PATTERN = /^(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})([T ].*)?$/;
 const BOOLEAN_TOKENS = new Set(['true', 'false', 'yes', 'no', 'y', 'n']);
 
-const inferType = (values: unknown[]): ColumnProfile['inferredType'] => {
-  const present = values.filter((value) => !isBlank(value));
-  if (present.length === 0) return 'Empty';
+interface ColumnAccumulator {
+  missing: number;
+  present: number;
+  numeric: number;
+  dates: number;
+  booleans: number;
+  unique: Set<string>;
+  samples: string[];
+}
 
-  let numeric = 0;
-  let dates = 0;
-  let booleans = 0;
-
-  present.forEach((raw) => {
-    const value = String(normaliseCell(raw));
-    if (value !== '' && Number.isFinite(Number(value))) numeric += 1;
-    if (DATE_PATTERN.test(value.trim()) && Number.isNaN(Number(value))) dates += 1;
-    if (BOOLEAN_TOKENS.has(value.trim().toLowerCase())) booleans += 1;
-  });
-
-  const ratio = (count: number) => count / present.length;
-  if (ratio(booleans) >= 0.95) return 'Boolean';
-  if (ratio(numeric) >= 0.9) return 'Numeric';
-  if (ratio(dates) >= 0.8) return 'Date';
-  if (ratio(numeric) >= 0.5 || ratio(dates) >= 0.5) return 'Mixed';
+const inferType = (column: ColumnAccumulator): ColumnProfile['inferredType'] => {
+  if (column.present === 0) return 'Empty';
+  const ratio = (count: number) => count / column.present;
+  if (ratio(column.booleans) >= 0.95) return 'Boolean';
+  if (ratio(column.numeric) >= 0.9) return 'Numeric';
+  if (ratio(column.dates) >= 0.8) return 'Date';
+  if (ratio(column.numeric) >= 0.5 || ratio(column.dates) >= 0.5) return 'Mixed';
   return 'Text';
 };
 
+const roundTenth = (value: number) => Math.round(value * 1000) / 10;
+
+/**
+ * Build an exact preview in one pass over the rows.
+ *
+ * The previous implementation materialised every row as an object and then
+ * scanned each column several times. Large CSVs spent most of the upload wait
+ * in the browser before a single byte was sent.
+ */
 const buildPreview = (
   sheetName: string,
   headerRow: unknown[],
-  dataRows: unknown[][],
+  dataRows: Iterable<unknown[]>,
 ): ExtractPreview => {
   const headers = headerRow.map((header, index) => {
     const cleaned = String(header ?? '').trim();
     return cleaned || `column_${index + 1}`;
   });
+  const accumulators: ColumnAccumulator[] = headers.map(() => ({
+    missing: 0,
+    present: 0,
+    numeric: 0,
+    dates: 0,
+    booleans: 0,
+    unique: new Set<string>(),
+    samples: [],
+  }));
+  const seenRows = new Set<string>();
+  const previewRows: Record<string, unknown>[] = [];
+  let rowCount = 0;
+  let missingCells = 0;
+  let duplicateRows = 0;
 
-  const records: Record<string, unknown>[] = dataRows
-    .filter((row) => row.some((cell) => !isBlank(cell)))
-    .map((row) => {
+  for (const sourceRow of dataRows) {
+    if (!sourceRow.some((cell) => !isBlank(cell))) continue;
+
+    const row: unknown[] = new Array(headers.length);
+    for (let index = 0; index < headers.length; index += 1) {
+      row[index] = normaliseCell(sourceRow[index]);
+    }
+    rowCount += 1;
+
+    const duplicateKey = JSON.stringify(row);
+    if (seenRows.has(duplicateKey)) duplicateRows += 1;
+    else seenRows.add(duplicateKey);
+
+    if (previewRows.length < 5) {
       const record: Record<string, unknown> = {};
-      headers.forEach((header, index) => {
-        record[header] = normaliseCell(row[index]);
-      });
-      return record;
-    });
+      for (let index = 0; index < headers.length; index += 1) record[headers[index]] = row[index];
+      previewRows.push(record);
+    }
 
-  if (records.length === 0) {
+    for (let index = 0; index < headers.length; index += 1) {
+      const value = row[index];
+      const accumulator = accumulators[index];
+      if (isBlank(value)) {
+        accumulator.missing += 1;
+        missingCells += 1;
+        continue;
+      }
+
+      accumulator.present += 1;
+      const text = String(value);
+      if (text !== '' && Number.isFinite(Number(text))) accumulator.numeric += 1;
+      if (DATE_PATTERN.test(text.trim()) && Number.isNaN(Number(text))) accumulator.dates += 1;
+      if (BOOLEAN_TOKENS.has(text.trim().toLowerCase())) accumulator.booleans += 1;
+
+      if (!accumulator.unique.has(text)) {
+        accumulator.unique.add(text);
+        if (accumulator.samples.length < 3) accumulator.samples.push(text.slice(0, 40));
+      }
+    }
+  }
+
+  if (rowCount === 0) {
     throw new UploadValidationError('No data rows were found below the header row.');
   }
 
-  const columns: ColumnProfile[] = headers.map((name) => {
-    const values = records.map((record) => record[name]);
-    const missing = values.filter(isBlank).length;
-    const present = values.filter((value) => !isBlank(value));
-    const unique = new Set(present.map((value) => String(value)));
+  const columns: ColumnProfile[] = headers.map((name, index) => {
+    const accumulator = accumulators[index];
     return {
       name,
-      inferredType: inferType(values),
-      missing,
-      missingPct: Math.round((missing / records.length) * 1000) / 10,
-      uniqueSample: unique.size,
-      sampleValues: Array.from(unique).slice(0, 3).map((value) => String(value).slice(0, 40)),
+      inferredType: inferType(accumulator),
+      missing: accumulator.missing,
+      missingPct: roundTenth((accumulator.missing / rowCount) * 100),
+      uniqueSample: accumulator.unique.size,
+      sampleValues: accumulator.samples,
     };
   });
 
-  const totalCells = records.length * headers.length;
-  const missingCells = columns.reduce((sum, column) => sum + column.missing, 0);
-  const seen = new Set<string>();
-  let duplicateRows = 0;
-  records.forEach((record) => {
-    const key = JSON.stringify(headers.map((header) => record[header] ?? null));
-    if (seen.has(key)) duplicateRows += 1;
-    else seen.add(key);
-  });
-
+  const totalCells = rowCount * headers.length;
   return {
     sheetName,
-    rowCount: records.length,
+    rowCount,
     columnCount: headers.length,
     missingCells,
-    missingPct: totalCells === 0 ? 0 : Math.round((missingCells / totalCells) * 1000) / 10,
+    missingPct: totalCells === 0 ? 0 : roundTenth((missingCells / totalCells) * 100),
     duplicateRows,
-    duplicatePct: Math.round((duplicateRows / records.length) * 1000) / 10,
+    duplicatePct: roundTenth((duplicateRows / rowCount) * 100),
     columns,
-    previewRows: records.slice(0, 5),
+    previewRows,
   };
 };
 
-const extractCsv = async (file: File): Promise<ExtractPreview> => {
-  const buffer = await file.arrayBuffer();
+const extractCsv = (buffer: ArrayBuffer): ExtractPreview => {
   const bytes = new Uint8Array(buffer.slice(0, 4096));
   if (bytes.includes(0)) {
     throw new UploadValidationError('File content is binary but the extension is .csv.');
@@ -208,8 +246,8 @@ const extractCsv = async (file: File): Promise<ExtractPreview> => {
   return buildPreview('CSV data', rows[0], rows.slice(1));
 };
 
-const extractJson = async (file: File): Promise<ExtractPreview> => {
-  const text = await file.text();
+const extractJson = (buffer: ArrayBuffer): ExtractPreview => {
+  const text = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -239,12 +277,17 @@ const extractJson = async (file: File): Promise<ExtractPreview> => {
   if (headers.length === 0) {
     throw new UploadValidationError('JSON records do not contain any fields.');
   }
-  const dataRows = objects.map((record) => headers.map((header) => record[header] ?? null));
-  return buildPreview('JSON records', headers, dataRows);
+
+  function* jsonRows(): Iterable<unknown[]> {
+    for (const record of objects) {
+      yield headers.map((header) => record[header] ?? null);
+    }
+  }
+
+  return buildPreview('JSON records', headers, jsonRows());
 };
 
-const extractXlsx = async (file: File): Promise<ExtractPreview> => {
-  const buffer = await file.arrayBuffer();
+const extractXlsx = async (buffer: ArrayBuffer): Promise<ExtractPreview> => {
   const signature = new Uint8Array(buffer.slice(0, 4));
   if (!(signature[0] === 0x50 && signature[1] === 0x4b)) {
     throw new UploadValidationError('File content is not a valid XLSX workbook (missing ZIP signature).');
@@ -275,9 +318,9 @@ export const extractFile = async (
     .join('');
 
   let preview: ExtractPreview;
-  if (format === 'CSV') preview = await extractCsv(file);
-  else if (format === 'JSON') preview = await extractJson(file);
-  else preview = await extractXlsx(file);
+  if (format === 'CSV') preview = extractCsv(buffer);
+  else if (format === 'JSON') preview = extractJson(buffer);
+  else preview = await extractXlsx(buffer);
 
   return { preview, checksum, format };
 };

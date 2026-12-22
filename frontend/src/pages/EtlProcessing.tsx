@@ -30,9 +30,12 @@ import {
   Tabs,
   type Tone,
 } from '../components/ui';
+import { EtlComparison } from '../components/EtlComparison';
+import { EtlMissingValues } from '../components/EtlMissingValues';
 import { useDemo } from '../store/DemoStore';
 import { formatDateTime, formatNumber } from '../lib/format';
 import type {
+  EtlComparisonFormat,
   EtlJob,
   EtlProfileIssue,
   JobStatus,
@@ -103,6 +106,10 @@ const detailRows = (value: unknown): Array<[string, string]> =>
     ? Object.entries(value).map(([key, item]) => [key, displayValue(item)])
     : [];
 
+const QUALITY_KEYS = ['completeness', 'uniqueness', 'validity', 'consistency'] as const;
+const qualityPercent = (value: number | null | undefined) =>
+  value == null ? 'Not evaluated' : `${value}%`;
+
 export const EtlProcessing = () => {
   const {
     datasets,
@@ -115,6 +122,14 @@ export const EtlProcessing = () => {
     cancelJob,
     rejectJob,
     downloadDataset,
+    downloadProcessedExcel,
+    downloadEtlQualityReport,
+    downloadEtlTransformationHistory,
+    downloadEtlDatasetSummaryReport,
+    downloadEtlMissingValueReport,
+    downloadEtlDuplicateReport,
+    downloadEtlDataQualityReport,
+    downloadEtlComparisonReport,
   } = useDemo();
   const [searchParams] = useSearchParams();
   const jobParam = searchParams.get('job') || '';
@@ -194,6 +209,13 @@ export const EtlProcessing = () => {
   const rowIssues = summary.rowIssues ?? [];
   const errors = Object.entries(summary.errors ?? {});
   const warnings = Object.entries(summary.warnings ?? {});
+  const dataQuality = quality?.dataQuality ?? summary.etlQualityReport?.dataQuality ?? {};
+  const transformationHistory =
+    quality?.transformationHistory ??
+    summary.etlQualityReport?.transformationHistory ??
+    [];
+  const missingBefore = quality?.missingBeforeByColumn ?? summary.etlQualityReport?.missingBeforeByColumn ?? {};
+  const missingAfter = quality?.missingAfterByColumn ?? summary.etlQualityReport?.missingAfterByColumn ?? {};
 
   const runAction = async (key: string, action: () => Promise<void> | void) => {
     setBusy(key);
@@ -203,6 +225,9 @@ export const EtlProcessing = () => {
       setBusy(null);
     }
   };
+
+  const downloadComparison = (format: EtlComparisonFormat) =>
+    void runAction(`compare-${format}`, () => downloadEtlComparisonReport(selected!.id, format));
 
   return (
     <>
@@ -491,6 +516,14 @@ export const EtlProcessing = () => {
                 </p>
               </Card>
 
+              <EtlMissingValues
+                jobId={selected.id}
+                jobStatus={selected.status}
+                report={quality}
+                busy={busy}
+                onRun={() => publishJob(selected.id)}
+              />
+
               {(selected.status === 'Completed' || errors.length > 0 || warnings.length > 0 || rowIssues.length > 0) ? (
               <Card>
                 <CardHeader
@@ -509,28 +542,86 @@ export const EtlProcessing = () => {
                   <div><span>Verification</span><strong>{quality?.verificationPassed ? 'Passed' : selected.status === 'Completed' ? 'Unknown' : 'Pending'}</strong></div>
                 </div>
                 {quality?.unexpectedDropDetected ? <Alert tone="warning" title="Unexpected data loss detected">Columns or rows changed even though no column filtering or duplicate removal was enabled.</Alert> : null}
-                {quality?.dataQuality ? (
-                  <div className="table-wrap">
-                    <table className="table">
-                      <thead><tr><th>Metric</th><th className="num">Numerator</th><th className="num">Denominator</th><th className="num">%</th><th>Rule</th></tr></thead>
-                      <tbody>
-                        {(['completeness','uniqueness','validity','consistency'] as const).map((key) => {
-                          const m = (quality.dataQuality as any)[key];
-                          if (!m) return null;
-                          return <tr key={key}><td>{m.label || key}</td><td className="num">{m.numerator}</td><td className="num">{m.denominator}</td><td className="num">{m.percentage}%</td><td>{m.rule}</td></tr>;
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                {Object.keys(dataQuality).length > 0 ? (
+                  <>
+                    <div className="table-wrap">
+                      <table className="table">
+                        <thead><tr><th>Dimension</th><th className="num">Numerator</th><th className="num">Denominator</th><th className="num">Score</th><th>Formula</th><th>Validation rule</th></tr></thead>
+                        <tbody>
+                          {QUALITY_KEYS.map((key) => {
+                            const metric = (dataQuality as any)[key];
+                            if (!metric) return null;
+                            return (
+                              <tr key={key}>
+                                <td><strong>{metric.label || key}</strong>{metric.notEvaluated ? <><br /><Badge tone="neutral">not evaluated</Badge></> : null}</td>
+                                <td className="num">{metric.numerator ?? '—'}</td>
+                                <td className="num">{metric.denominator ?? '—'}</td>
+                                <td className="num">{qualityPercent(metric.percentage)}</td>
+                                <td>{metric.formula || '—'}</td>
+                                <td>{metric.rule || '—'}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    {QUALITY_KEYS.map((key) => {
+                      const metric = (dataQuality as any)[key];
+                      const byColumn: Record<string, any> = metric?.byColumn ?? {};
+                      const issues: any[] = metric?.issues ?? [];
+                      if (!Object.keys(byColumn).length && !issues.length) return null;
+                      return (
+                        <div key={`${key}-detail`} className="quality-detail">
+                          <h4>{metric.label || key} — column scores &amp; issues</h4>
+                          {Object.keys(byColumn).length ? (
+                            <div className="table-wrap">
+                              <table className="table">
+                                <thead><tr><th>Column</th><th className="num">Evaluated</th><th className="num">Flagged</th><th className="num">Score</th><th>Rule / note</th></tr></thead>
+                                <tbody>
+                                  {Object.entries(byColumn).map(([col, score]) => (
+                                    <tr key={`${key}-${col}`}>
+                                      <td><code className="code">{col}</code></td>
+                                      <td className="num">{score.evaluated ?? '—'}</td>
+                                      <td className="num">{score.invalid ?? score.duplicateValues ?? score.mismatches ?? score.missing ?? 0}</td>
+                                      <td className="num">{score.ruleApplied === false && score.percentage == null ? 'Not evaluated' : qualityPercent(score.percentage)}</td>
+                                      <td>{score.rule || score.note || '—'}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : null}
+                          {issues.length ? (
+                            <div className="table-wrap">
+                              <table className="table">
+                                <thead><tr><th>Issue</th><th>Column / check</th><th>Severity</th><th className="num">Affected</th><th>Detail</th></tr></thead>
+                                <tbody>
+                                  {issues.map((issue, index) => (
+                                    <tr key={`${key}-issue-${index}`}>
+                                      <td>{issue.code ?? '—'}</td>
+                                      <td><code className="code">{issue.column ?? issue.target ?? issue.check ?? '—'}</code></td>
+                                      <td><Badge tone={issue.severity === 'error' ? 'danger' : 'warning'}>{issue.severity ?? 'warning'}</Badge></td>
+                                      <td className="num">{issue.affected ?? '—'}</td>
+                                      <td>{issue.message ?? '—'}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </>
                 ) : null}
-                {quality?.missingBeforeByColumn && quality?.missingAfterByColumn ? (
+                {Object.keys(missingAfter).length ? (
                   <div className="table-wrap">
                     <table className="table">
                       <thead><tr><th>Column</th><th className="num">Missing before</th><th className="num">Missing % before</th><th className="num">Missing after</th><th className="num">Missing % after</th></tr></thead>
                       <tbody>
-                        {Object.keys(quality.missingAfterByColumn as any).slice(0, 30).map((col) => {
-                          const b: any = (quality.missingBeforeByColumn as any)[col] || {};
-                          const a: any = (quality.missingAfterByColumn as any)[col] || {};
+                        {Object.keys(missingAfter).slice(0, 30).map((col) => {
+                          const b: any = (missingBefore as any)[col] || {};
+                          const a: any = (missingAfter as any)[col] || {};
                           return <tr key={`miss-${col}`}><td><code className="code">{col}</code></td><td className="num">{b.missing ?? '—'}</td><td className="num">{b.missingPct ?? '—'}</td><td className="num">{a.missing ?? '—'}</td><td className="num">{a.missingPct ?? '—'}</td></tr>;
                         })}
                       </tbody>
@@ -661,7 +752,7 @@ export const EtlProcessing = () => {
                   {(errors.length > 0 || warnings.length > 0) ? (
                     <div className="table-wrap">
                       <table className="table">
-                        <thead><tr><th>Target</th><th>Severity</th><th className="num">Count</th></tr></thead>
+                        <thead><tr><th>Column</th><th>Severity</th><th className="num">Count</th></tr></thead>
                         <tbody>
                           {errors.map(([target, value]) => (
                             <tr key={`error-${target}`}>
@@ -689,7 +780,7 @@ export const EtlProcessing = () => {
                           {rowIssues.slice(0, 50).map((issue, index) => (
                             <tr key={`${issue.row}-${issue.target}-${index}`}>
                               <td className="num">{issue.row ?? '—'}</td>
-                              <td><code className="code">{issue.target ?? issue.source ?? '—'}</code></td>
+                              <td><code className="code">{issue.source ?? issue.target ?? '—'}</code></td>
                               <td>{issue.code ?? issue.message ?? '—'}</td>
                               <td>{issue.value == null ? '—' : String(issue.value)}</td>
                               <td>
@@ -705,6 +796,86 @@ export const EtlProcessing = () => {
                   ) : null}
                 </Card>
               ) : null}
+
+              {quality ? (
+                <EtlComparison
+                  report={quality}
+                  busy={busy}
+                  onDownloadProcessed={() =>
+                    void runAction('csv', () => selectedDataset && downloadDataset(selectedDataset))
+                  }
+                  onDownloadComparison={downloadComparison}
+                />
+              ) : null}
+
+              {selected.status === 'Completed' ? (
+                <Card>
+                  <CardHeader
+                    title="Reports & downloads"
+                    subtitle="Processed data and each governance report are available separately"
+                  />
+                  <p className="field-hint">
+                    The original uploaded file is never modified. Every artifact below is generated from the
+                    processed copy and can be downloaded independently.
+                  </p>
+                  <div className="form-actions">
+                    <Button
+                      variant="secondary"
+                      icon={<Download size={16} />}
+                      onClick={() => void runAction('csv', () => downloadDataset(selectedDataset!))}
+                      disabled={busy === 'csv' || !selectedDataset}
+                    >
+                      Processed CSV
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      icon={<Download size={16} />}
+                      onClick={() => void runAction('xlsx', () => downloadProcessedExcel(selectedDataset!))}
+                      disabled={busy === 'xlsx' || !selectedDataset}
+                    >
+                      Processed Excel
+                    </Button>
+                  </div>
+                  <div className="form-actions">
+                    <Button variant="ghost" icon={<FileText size={16} />} onClick={() => void runAction('summary', () => downloadEtlDatasetSummaryReport(selected.id))} disabled={busy === 'summary'}>Dataset summary</Button>
+                    <Button variant="ghost" icon={<FileText size={16} />} onClick={() => void runAction('missing', () => downloadEtlMissingValueReport(selected.id))} disabled={busy === 'missing'}>Missing-value report</Button>
+                    <Button variant="ghost" icon={<FileText size={16} />} onClick={() => void runAction('duplicates', () => downloadEtlDuplicateReport(selected.id))} disabled={busy === 'duplicates'}>Duplicate report</Button>
+                  </div>
+                  <div className="form-actions">
+                    <Button variant="ghost" icon={<FileText size={16} />} onClick={() => void runAction('quality', () => downloadEtlDataQualityReport(selected.id))} disabled={busy === 'quality'}>Four-dimension quality report</Button>
+                    <Button variant="ghost" icon={<FileText size={16} />} onClick={() => void runAction('history', () => downloadEtlTransformationHistory(selected.id))} disabled={busy === 'history'}>Transformation history</Button>
+                    <Button variant="ghost" icon={<FileText size={16} />} onClick={() => void runAction('full-report', () => downloadEtlQualityReport(selected.id))} disabled={busy === 'full-report'}>Full ETL report</Button>
+                  </div>
+                </Card>
+              ) : null}
+
+              <Card>
+                <CardHeader
+                  title="Transformation history"
+                  subtitle="Every safe change with its column, reason and affected record count"
+                  action={<Badge tone="neutral">{transformationHistory.length} entries</Badge>}
+                />
+                {transformationHistory.length ? (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead><tr><th>Time</th><th>Column</th><th>Transformation</th><th>Reason</th><th className="num">Affected records</th></tr></thead>
+                      <tbody>
+                        {transformationHistory.map((entry: any, index: number) => (
+                          <tr key={`transform-${index}`}>
+                            <td>{entry.timestamp ? formatDateTime(entry.timestamp) : '—'}</td>
+                            <td><code className="code">{entry.column ?? '—'}</code></td>
+                            <td>{entry.transformation ?? '—'}</td>
+                            <td>{entry.reason ?? '—'}</td>
+                            <td className="num">{count(entry.affectedRecords)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="field-hint">No transformations were applied. All original values were preserved as-is.</p>
+                )}
+              </Card>
 
               <Card>
                 <CardHeader

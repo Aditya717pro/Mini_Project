@@ -78,6 +78,11 @@ class StorageService:
                         restore.unlink(missing_ok=True)
             raise
 
+    def discard_processed_version(self, dataset_id: str, version_id: str) -> None:
+        """Remove artifacts staged for an ETL version that was never published."""
+        for filename in ("processed.csv", "transform-log.json"):
+            self.processed_target(dataset_id, version_id, filename).unlink(missing_ok=True)
+
     def relative_path(self, path: Path, *, kind: str) -> str:
         base = self.raw_root if kind == "raw" else self.processed_root
         return relative_path(base, path)

@@ -26,6 +26,7 @@ import {
   SectionTitle,
 } from '../components/ui';
 import { api } from '../lib/api';
+import { combinedUploadPercent } from '../lib/uploadProgress';
 import {
   createSubmissionGuard,
   describeStatusFetchFailure,
@@ -133,6 +134,7 @@ export const UploadDataset = () => {
   const [autoEtlStatusError, setAutoEtlStatusError] = useState('');
   const [autoEtlStatusErrorCode, setAutoEtlStatusErrorCode] = useState<number | null>(null);
   const [etlPeakProgress, setEtlPeakProgress] = useState(0);
+  const [uploadTransferPercent, setUploadTransferPercent] = useState<number | null>(null);
   const submitGuardRef = useRef(createSubmissionGuard());
   const etlPollTimerRef = useRef<number | null>(null);
   const etlJobIdRef = useRef('');
@@ -364,6 +366,7 @@ export const UploadDataset = () => {
     setAutoEtlStatusErrorCode(null);
     etlPeakProgressRef.current = 0;
     setEtlPeakProgress(0);
+    setUploadTransferPercent(null);
     setSubmitting(false);
   }, [clearEtlSession]);
 
@@ -470,8 +473,11 @@ export const UploadDataset = () => {
       setAutoEtlStatusErrorCode(null);
       etlPeakProgressRef.current = 0;
       setEtlPeakProgress(0);
+      setAutoEtlStage('running');
+      setUploadTransferPercent(generatedDatasetId ? 100 : 0);
       try {
-        const result = await uploadDataset(input);
+        const result = await uploadDataset(input, setUploadTransferPercent);
+        setUploadTransferPercent(100);
         setFile(null);
         setPreview(null);
         setFormat(null);
@@ -500,6 +506,7 @@ export const UploadDataset = () => {
     statusFetchStatus: autoEtlStatusErrorCode,
     uploadError: autoEtlError,
     formatCount: formatNumber,
+    transferPercent: uploadTransferPercent,
   });
 
   return (
@@ -537,7 +544,14 @@ export const UploadDataset = () => {
         variant={autoEtlStage === 'success' ? 'success' : autoEtlStage === 'failed' ? 'error' : 'running'}
         title={modalCopy.title}
         subtitle={modalCopy.subtitle}
-        percent={autoEtlStage === 'success' ? 100 : Math.max(etlPeakProgress, autoEtlJob?.progress ?? 0)}
+        percent={
+          autoEtlStage === 'success'
+            ? 100
+            : combinedUploadPercent(
+                uploadTransferPercent,
+                Math.max(etlPeakProgress, autoEtlJob?.progress ?? 0),
+              )
+        }
         stage={modalCopy.stageLabel}
         detail={modalCopy.detail}
         error={modalCopy.error}

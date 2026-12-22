@@ -260,8 +260,11 @@ def test_upload_etl_and_access_flow(
     db_session.commit()
     legacy = client.get(f"/api/v1/datasets/{dataset_id}/download", headers=contributor_headers)
     assert legacy.status_code == 200
-    assert b"participant_id" not in legacy.content
-    assert legacy.content.startswith(b"age,")
+    assert legacy.content == raw.read_bytes()
+    assert legacy.content.startswith(
+        b"participant_id,age,sex,region,visit_date,outcome,weight_kg,notes"
+    )
+    assert b"participant_id" in legacy.content
 
 
 def test_description_is_optional_but_other_upload_fields_are_enforced(

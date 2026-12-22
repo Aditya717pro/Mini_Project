@@ -219,12 +219,271 @@ export interface EtlRowIssue {
   message?: string;
 }
 
+export interface DataQualityIssue {
+  code?: string;
+  column?: string;
+  target?: string;
+  check?: string;
+  severity?: string;
+  affected?: number;
+  message?: string;
+  rows?: number[];
+  columns?: string[];
+}
+
+export interface DataQualityColumnScore {
+  column?: string;
+  target?: string;
+  ruleApplied?: boolean;
+  evaluated?: number;
+  valid?: number;
+  invalid?: number;
+  complete?: number;
+  missing?: number;
+  missingPct?: number;
+  uniqueValues?: number;
+  duplicateValues?: number;
+  mismatches?: number;
+  percentage?: number | null;
+  rule?: string;
+  formula?: string;
+  note?: string;
+}
+
 export interface DataQualityMetric {
   label?: string;
   numerator?: number;
   denominator?: number;
-  percentage?: number;
+  percentage?: number | null;
   rule?: string;
+  formula?: string;
+  notEvaluated?: boolean;
+  byColumn?: Record<string, DataQualityColumnScore>;
+  issues?: DataQualityIssue[];
+}
+
+export interface MissingValueStrategyOption {
+  value: string;
+  label: string;
+  approvalRequired: boolean;
+  description: string;
+}
+
+export interface MissingValueColumnAnalysis {
+  column: string;
+  dataType?: string;
+  totalRecords?: number;
+  nonMissing?: number;
+  missing?: number;
+  missingPercentage?: number;
+  nonMissingPercentage?: number;
+  originalEmptyCells?: number;
+  originalWhitespaceCells?: number;
+  nativeMissingValues?: number | null;
+  normalisedMarkers?: number;
+  normalizedMarkers?: number;
+  originalEmptyPercentage?: number;
+  normalizedMarkerPercentage?: number;
+  recognizedMarkers?: string[];
+  representations?: Record<string, number>;
+  configuredTokens?: string[];
+  [key: string]: unknown;
+}
+
+export interface MissingValueAnalysis {
+  totalRecords?: number;
+  totalColumns?: number;
+  totalCells?: number;
+  totalMissingValues?: number;
+  columnsWithMissing?: number;
+  rowsWithMissing?: number;
+  originalEmptyCells?: number;
+  originalWhitespaceCells?: number;
+  nativeMissingValues?: number;
+  normalisedMarkers?: number;
+  normalizedMarkers?: number;
+  missingPercentage?: number;
+  overallMissingPercentage?: number;
+  emptyDataset?: boolean;
+  recognizedTokens?: string[];
+  markerRepresentations?: Record<string, number>;
+  representations?: Record<string, number>;
+  columns?: MissingValueColumnAnalysis[];
+  [key: string]: unknown;
+}
+
+export interface MissingValueConfig {
+  strategy: string;
+  strategyLabel?: string;
+  strategyOptions?: MissingValueStrategyOption[];
+  tokens?: string[];
+  extraTokens?: string[];
+  columnTokens?: Record<string, string[]>;
+  treatEmptyAsMissing?: boolean;
+  treatWhitespaceAsMissing?: boolean;
+  removeColumns?: string[];
+  numericImputation?: string | null;
+  categoricalImputation?: string | null;
+  dateImputation?: string | null;
+  columnImputations?: Record<string, { method?: string; value?: unknown }>;
+  ambiguousTokens?: string[];
+  approvalRequired?: boolean;
+  approvalObtained?: boolean;
+  approved?: boolean;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  approvalNote?: string;
+  indicatorColumns?: boolean;
+  [key: string]: unknown;
+}
+
+export interface MissingValueWorkflow {
+  jobId?: string;
+  status?: string;
+  canConfigure?: boolean;
+  defaultTokens?: string[];
+  strategyOptions?: MissingValueStrategyOption[];
+  config?: MissingValueConfig;
+  analysis?: MissingValueAnalysis;
+  normalisation?: Record<string, unknown>;
+  afterNormalisation?: MissingValueAnalysis;
+  policy?: string;
+  pendingConfig?: MissingValueConfig;
+  lastRun?: MissingValueReport | null;
+  [key: string]: unknown;
+}
+
+export interface MissingValuePreviewSummary {
+  totalRecords?: number;
+  originalMissing?: number;
+  originalEmptyCells?: number;
+  normalisedMarkers?: number;
+  afterNormalisationMissing?: number;
+  imputedCells?: number;
+  deletedMissing?: number;
+  deletedRows?: number;
+  deletedColumns?: string[];
+  remainingMissing?: number;
+  affectedRows?: number;
+  affectedColumns?: string[];
+  indicatorColumns?: string[];
+  approvalRequired?: boolean;
+  approvalObtained?: boolean;
+  canApply?: boolean;
+}
+
+export interface MissingValuePreview {
+  jobId?: string;
+  previewOnly?: boolean;
+  approvalRecorded?: boolean;
+  canApply?: boolean;
+  blockingIssues?: string[];
+  warnings?: string[];
+  strategy?: string;
+  strategyLabel?: string;
+  strategyOptions?: MissingValueStrategyOption[];
+  config?: MissingValueConfig;
+  before?: MissingValueAnalysis;
+  afterNormalisation?: MissingValueAnalysis;
+  after?: MissingValueAnalysis;
+  imputations?: Array<Record<string, unknown>>;
+  operations?: Array<Record<string, unknown>>;
+  rowsRemoved?: number;
+  columnsRemoved?: string[];
+  indicatorColumns?: string[];
+  summary?: MissingValuePreviewSummary;
+  approval?: Record<string, unknown>;
+  validation?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface MissingValueImputationLog {
+  column?: string;
+  strategy?: string;
+  method?: string;
+  value?: unknown;
+  imputedCount?: number;
+  filled?: number;
+  originalMissingCount?: number;
+  deletedMissing?: number;
+  remainingMissing?: number;
+  dataType?: string;
+  source?: string;
+  statisticalSummary?: Record<string, unknown>;
+  indicatorColumn?: string | null;
+  approvalRequired?: boolean;
+  approvalObtained?: boolean;
+  approvalBasis?: string;
+  executionStatus?: string;
+  timestamp?: string;
+  [key: string]: unknown;
+}
+
+export interface MissingValueByColumn {
+  column?: string;
+  originalMissing?: number;
+  originalMissingPct?: number;
+  originalEmptyCells?: number;
+  nativeMissingValues?: number | null;
+  normalisedMarkers?: number;
+  normalizedMarkers?: number;
+  normalisedMarkerRepresentations?: Record<string, number>;
+  recognizedMarkers?: string[];
+  afterNormalisationMissing?: number;
+  afterNormalisationMissingPct?: number;
+  imputedCount?: number;
+  deletedMissing?: number;
+  processedMissing?: number;
+  processedMissingPct?: number;
+  remainingMissing?: number;
+  newlyIntroduced?: number;
+  resolved?: number;
+  selectedStrategy?: string;
+  indicatorColumn?: string | null;
+  handlingCategory?: string;
+  status?: string;
+  statusLabel?: string;
+  [key: string]: unknown;
+}
+
+export interface MissingValueReport {
+  steps?: string[];
+  recognizedTokens?: string[];
+  markersStandardised?: number;
+  markerRepresentations?: Record<string, number>;
+  perColumnNormalised?: Record<string, Record<string, unknown>>;
+  originalTotal?: number;
+  originalMissingPct?: number;
+  originalEmptyCells?: number;
+  originalWhitespaceCells?: number;
+  nativeMissingValues?: number;
+  normalizedMarkers?: number;
+  afterNormalisationTotal?: number;
+  afterNormalisationMissingPct?: number;
+  imputedTotal?: number;
+  deletedMissingTotal?: number;
+  deletedRows?: number;
+  deletedColumns?: string[];
+  processedTotal?: number;
+  processedMissingPct?: number;
+  remainingMissing?: number;
+  strategy?: string;
+  strategyLabel?: string;
+  approval?: {
+    required?: boolean;
+    obtained?: boolean;
+    approvedBy?: string | null;
+    approvedAt?: string | null;
+    approvalNote?: string;
+    basis?: string;
+  };
+  indicatorColumns?: string[];
+  imputationLog?: MissingValueImputationLog[];
+  byColumn?: MissingValueByColumn[];
+  newlyIntroducedColumns?: string[];
+  resolvedColumns?: string[];
+  policy?: string;
+  [key: string]: unknown;
 }
 
 export interface EtlQualityReport {
@@ -260,6 +519,14 @@ export interface EtlQualityReport {
     consistency?: DataQualityMetric;
     overallScoreExcluded?: boolean;
   };
+  transformationHistory?: Array<{
+    column?: string;
+    transformation?: string;
+    reason?: string;
+    affectedRecords?: number;
+    timestamp?: string;
+    [key: string]: unknown;
+  }>;
   unexpectedDropDetected?: boolean;
   processingSteps?: string[];
   verificationPassed?: boolean;
@@ -277,7 +544,82 @@ export interface EtlQualityReport {
   source?: Record<string, unknown>;
   loadVerification?: Record<string, unknown>;
   verification?: Record<string, unknown>;
+  originalRowCount?: number;
+  processedRowCount?: number;
+  originalColumnCount?: number;
+  processedColumnCount?: number;
+  originalExactDuplicateRows?: number;
+  missingMarkersStandardised?: number;
+  missingMarkerRepresentations?: Record<string, number>;
+  schemaComparison?: EtlSchemaComparison;
+  repeatedIdentifiers?: EtlRepeatedIdentifiers;
+  originalChecksumSha256?: string;
+  processedChecksumSha256?: string;
+  missingValues?: MissingValueReport;
+  missingValueAnalysis?: MissingValueAnalysis;
+  missingValueAnalysisAfterNormalisation?: MissingValueAnalysis;
+  missingValueApproval?: Record<string, unknown>;
+  missingValueIndicators?: string[];
 }
+
+export interface EtlSchemaChange {
+  column?: string;
+  before?: string | null;
+  after?: string | null;
+  changed?: boolean;
+  pandasDtypeBefore?: string | null;
+  pandasDtypeAfter?: string | null;
+}
+
+export interface EtlSchemaComparison {
+  originalColumns?: string[];
+  processedColumns?: string[];
+  addedColumns?: string[];
+  removedColumns?: string[];
+  renamedColumns?: string[];
+  renamedColumnsNote?: string;
+  dataTypesBefore?: Record<string, string>;
+  dataTypesAfter?: Record<string, string>;
+  dataTypeChanges?: EtlSchemaChange[];
+  columnsWithChangedType?: string[];
+  note?: string;
+}
+
+export interface EtlRepeatedIdentifiers {
+  status?: string;
+  identifierColumns?: string[];
+  totalRepeatedRows?: number;
+  byColumn?: Record<
+    string,
+    {
+      column?: string;
+      evaluated?: number;
+      distinctValues?: number;
+      repeatedRows?: number;
+      repeatedDistinctValues?: number;
+      note?: string;
+    }
+  >;
+  note?: string;
+}
+
+export interface EtlComparisonDimension {
+  label?: string;
+  status?: string;
+  numerator?: number | null;
+  denominator?: number | null;
+  percentage?: number | null;
+  notEvaluated?: boolean;
+  rulesEvaluated?: string[];
+  rule?: string;
+  formula?: string;
+  issues?: DataQualityIssue[];
+  statusCounts?: Record<string, number>;
+  byColumn?: Record<string, Record<string, unknown>>;
+  originalExactDuplicateRows?: number;
+}
+
+export type EtlComparisonFormat = 'json' | 'csv' | 'pdf';
 
 export interface EtlTransformationSummary {
   rowsIn?: number | null;

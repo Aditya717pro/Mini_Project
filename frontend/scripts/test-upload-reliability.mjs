@@ -22,7 +22,12 @@ const tsconfig = {
     rootDir: 'src',
     types: [],
   },
-  files: ['src/lib/api.ts', 'src/lib/uploadReliability.ts', 'src/vite-env.d.ts'],
+  files: [
+    'src/lib/api.ts',
+    'src/lib/uploadProgress.ts',
+    'src/lib/uploadReliability.ts',
+    'src/vite-env.d.ts',
+  ],
 };
 
 fs.rmSync(outDir, { recursive: true, force: true });
@@ -44,6 +49,7 @@ try {
 
   const helper = await import(pathToFileURL(path.join(outDir, 'lib', 'uploadReliability.js')).href);
   const apiModule = await import(pathToFileURL(path.join(outDir, 'lib', 'api.js')).href);
+  const progress = await import(pathToFileURL(path.join(outDir, 'lib', 'uploadProgress.js')).href);
 
   globalThis.window = {
     localStorage: { getItem: () => null, setItem: () => undefined, clear: () => undefined },
@@ -386,6 +392,46 @@ try {
     assert.equal(retry.started, true);
     assert.equal(retry.result, 'uploaded');
     assert.equal(uploadPosts, 2);
+  });
+
+  await test('combined upload percentage reflects real transfer and ETL phases', async () => {
+    assert.equal(progress.combinedUploadPercent(0, 0), 0);
+    assert.equal(progress.combinedUploadPercent(50, 0), 18);
+    assert.equal(progress.combinedUploadPercent(100, 0), 35);
+    assert.equal(progress.combinedUploadPercent(100, 50), 68);
+    assert.equal(progress.combinedUploadPercent(100, 100), 100);
+    assert.equal(progress.combinedUploadPercent(150, -10), 35);
+    assert.equal(progress.transferPhasePercent(null), 0);
+    assert.equal(progress.pipelinePhasePercent(undefined), 0);
+  });
+
+  await test('upload modal labels the active transfer phase correctly', async () => {
+    const uploading = helper.uploadModalCopy({
+      stage: 'running',
+      job: null,
+      statusFetchError: null,
+      uploadError: '',
+      transferPercent: 42,
+    });
+    assert.equal(uploading.stageLabel, 'Uploading file');
+
+    const registering = helper.uploadModalCopy({
+      stage: 'running',
+      job: null,
+      statusFetchError: null,
+      uploadError: '',
+      transferPercent: 100,
+    });
+    assert.equal(registering.stageLabel, 'Registering dataset');
+
+    const etl = helper.uploadModalCopy({
+      stage: 'running',
+      job: { id: 'job-15', status: 'Profiling' },
+      statusFetchError: null,
+      uploadError: '',
+      transferPercent: 100,
+    });
+    assert.equal(etl.stageLabel, 'Profiling medical columns');
   });
 
   console.log(`\n${passed} upload-reliability tests passed.`);

@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import pandas as pd
@@ -96,6 +96,7 @@ class TransformResult:
     normalization_summary: list[dict[str, Any]] = field(default_factory=list)
     derived_checks: list[dict[str, Any]] = field(default_factory=list)
     validation_summary: dict[str, Any] = field(default_factory=dict)
+    transformation_history: list[dict[str, Any]] = field(default_factory=list)
 
 
 def normalize_column_name(name: str) -> str:
@@ -205,19 +206,36 @@ def _unit_factor(source: str, target: str) -> tuple[float, str | None, str | Non
 
 def _normalize_series(
     series: pd.Series, source: str, target: str, missing_fn=is_missing
-) -> tuple[pd.Series, list[dict[str, str]]]:
+) -> tuple[pd.Series, list[dict[str, Any]]]:
     dtype = COMMON_SCHEMA.get(target, {}).get("dtype", "string")
-    notes: list[dict[str, str]] = []
+    notes: list[dict[str, Any]] = []
     factor = 1
 
+    unit_changes = 0
     if dtype == "numeric":
         factor, conversion_note, unit_warning = _unit_factor(source, target)
         if conversion_note:
-            notes.append({"action": "unit_conversion", "level": "INFO", "detail": conversion_note})
+            notes.append(
+                {
+                    "action": "unit_conversion",
+                    "level": "INFO",
+                    "detail": conversion_note,
+                    "affectedRecords": 0,
+                }
+            )
         if unit_warning:
-            notes.append({"action": "unit_not_stated", "level": "WARN", "detail": unit_warning})
+            notes.append(
+                {
+                    "action": "unit_not_stated",
+                    "level": "WARN",
+                    "detail": unit_warning,
+                    "affectedRecords": 0,
+                }
+            )
 
     values: list[Any] = []
+    date_changes = 0
+    trimmed = 0
     for value in series:
         if missing_fn(value):
             values.append(None)
@@ -225,17 +243,30 @@ def _normalize_series(
         if dtype == "numeric":
             number = _safe_number(value, missing_fn)
             if number is None:
-                values.append(_strip_scalar(value))
+                cleaned = _strip_scalar(value)
+                if cleaned != value:
+                    trimmed += 1
+                values.append(cleaned)
                 continue
             converted = number * factor
+            if factor != 1:
+                unit_changes += 1
             rounded = round(converted, 10)
             values.append(int(rounded) if float(rounded).is_integer() else rounded)
         elif dtype == "date":
             parsed = parse_unambiguous_date(value)
+            if parsed is not None and str(parsed) != str(value).strip():
+                date_changes += 1
             values.append(parsed if parsed is not None else _strip_scalar(value))
         else:
-            values.append(_strip_scalar(value))
+            cleaned = _strip_scalar(value)
+            if cleaned != value:
+                trimmed += 1
+            values.append(cleaned)
 
+    for note in notes:
+        if note["action"] == "unit_conversion":
+            note["affectedRecords"] = unit_changes
     if dtype == "date":
         notes.append(
             {
@@ -245,16 +276,37 @@ def _normalize_series(
                     "Only ISO and year-first dates were standardised; "
                     "ambiguous values were preserved and flagged."
                 ),
+                "affectedRecords": date_changes,
             }
         )
     rules = CATEGORY_RULES.get(target)
+    category_changes = 0
     if rules:
-        values = [rules.get(str(value).strip().lower(), value) if value is not None else None for value in values]
+        canonical: list[Any] = []
+        for value in values:
+            if value is None:
+                canonical.append(None)
+                continue
+            mapped = rules.get(str(value).strip().lower(), value)
+            if mapped != value:
+                category_changes += 1
+            canonical.append(mapped)
+        values = canonical
         notes.append(
             {
                 "action": "category_normalisation",
                 "level": "INFO",
                 "detail": f"Known {target} category representations were canonicalised; unknown values were preserved.",
+                "affectedRecords": category_changes,
+            }
+        )
+    if trimmed:
+        notes.append(
+            {
+                "action": "whitespace_trim",
+                "level": "INFO",
+                "detail": "Surrounding whitespace was removed; all other characters were preserved.",
+                "affectedRecords": trimmed,
             }
         )
     if dtype not in COMMON_SCHEMA:
@@ -263,6 +315,7 @@ def _normalize_series(
                 "action": "unpublished_target",
                 "level": "WARN",
                 "detail": f"No published validation rule exists for target '{target}'; values were only trimmed.",
+                "affectedRecords": 0,
             }
         )
     return pd.Series(values, index=series.index, dtype=object), notes
@@ -283,7 +336,40 @@ def _representation_warnings(series: pd.Series, missing_fn=is_missing) -> pd.Ser
     return warnings
 
 
-_RANGE_CATEGORY_PATTERN = re.compile(r"^\s*[\[(].+,.+[\])]\s*$|^\s*[<>]=?\s*\d")
+def _normalize_missing_markers(series: pd.Series) -> tuple[pd.Series, int]:
+    """Convert recognized missing markers to proper missing values (None) without imputing."""
+    values: list[Any] = []
+    converted = 0
+    for value in series:
+        if is_missing(value):
+            if value is None:
+                values.append(None)
+            else:
+                # Preserve actual None/NaN; convert string markers like '?', 'NA', 'Unknown' to None.
+                try:
+                    if pd.isna(value):
+                        values.append(None)
+                        continue
+                except (TypeError, ValueError):
+                    pass
+                values.append(None)
+                converted += 1
+        else:
+            values.append(value)
+    return pd.Series(values, index=series.index, dtype=object), converted
+
+
+# A range label is data, not a value to convert. The first alternative covers bare
+# numeric ranges such as "40-49", "15-19" and "0-2" (including spaced, dashed and
+# "to" forms) with optional brackets/comparators. The remaining alternatives keep
+# support for labelled brackets and open-ended comparison labels.
+_NUMERIC_RANGE_BODY = r"[-+]?\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*[-+]?\d+(?:\.\d+)?"
+_RANGE_CATEGORY_PATTERN = re.compile(
+    rf"^\s*[\[(]?\s*(?:[<>=]=?\s*)?{_NUMERIC_RANGE_BODY}\s*[)\]]?\s*$"
+    r"|^\s*[\[(]\s*.+?\s*.+?\s*[\])]\s*$"
+    r"|^\s*[<>]=?\s*\d",
+    re.IGNORECASE,
+)
 
 
 def _looks_like_range_category(value: Any, missing_fn=is_missing) -> bool:
@@ -441,6 +527,29 @@ def transform_dataset(
     row_issues: list[dict[str, Any]] = []
     used_targets: set[str] = set()
     mapped_sources: set[str] = set()
+    transformation_history: list[dict[str, Any]] = []
+    timestamp = datetime.now(UTC).isoformat()
+
+    def record_history(
+        *,
+        column: str,
+        transformation: str,
+        original_value: Any = "",
+        processed_value: Any = "",
+        reason: str,
+        affected_records: int,
+    ) -> None:
+        transformation_history.append(
+            {
+                "column": column,
+                "transformation": transformation,
+                "originalValue": "" if original_value is None else str(original_value),
+                "processedValue": "" if processed_value is None else str(processed_value),
+                "reason": reason,
+                "affectedRecords": int(affected_records),
+                "timestamp": timestamp,
+            }
+        )
 
     _log(
         result,
@@ -448,13 +557,57 @@ def transform_dataset(
         "",
         f"Preserved {len(original_columns)} source column(s) and their original order.",
     )
-    if medical_filter:
+    record_history(
+        column="(all)",
+        transformation="preserve_original_columns_and_rows",
+        reason="Original columns and rows are preserved by default; no automatic deletion.",
+        affected_records=len(frame),
+    )
+    # A preservation summary is also a truthy dict, so the opt-in flag must be checked
+    # explicitly. Otherwise a normal preserve-all run records a fake medical-only step.
+    if medical_filter and medical_filter.get("medicalOnly") is True:
         _log(
             result,
             "medical_filter",
             "",
             f"Retained {medical_filter.get('columnsRetained', len(original_columns))} medical column(s); "
             f"excluded {medical_filter.get('columnsExcluded', 0)} non-medical or identifying column(s).",
+        )
+        record_history(
+            column="(selected)",
+            transformation="medical_only_column_selection",
+            reason="Opt-in medical-only column selection was explicitly requested.",
+            affected_records=len(frame),
+        )
+
+    # Normalize recognized missing markers to proper missing values (None) in the processed copy.
+    # This does not impute values and does not drop rows/columns.
+    missing_marker_total = 0
+    for column in frame.columns:
+        normalized, converted = _normalize_missing_markers(frame[column])
+        if converted:
+            frame[column] = normalized
+            missing_marker_total += converted
+            _log(
+                result,
+                "missing_marker_normalization",
+                str(column),
+                f"Converted {converted} recognized missing marker value(s) to proper missing values (no imputation).",
+            )
+            record_history(
+                column=str(column),
+                transformation="missing_marker_normalization",
+                original_value="e.g. ?, NA, N/A, null, nan, empty cell",
+                processed_value="missing (null)",
+                reason="Recognized missing markers normalized in processed copy; originals preserved in source file.",
+                affected_records=converted,
+            )
+    if missing_marker_total == 0:
+        _log(
+            result,
+            "missing_marker_normalization",
+            "",
+            "No missing marker conversion needed; missing values preserved as detected.",
         )
 
     for source, target in approved_mapping.items():
@@ -489,19 +642,48 @@ def transform_dataset(
         frame[source_name] = converted
         for note in normalization_notes:
             _log(result, note["action"], source_name, note["detail"], note["level"])
+            affected = int(note.get("affectedRecords", 0) or 0)
+            if affected:
+                record_history(
+                    column=source_name,
+                    transformation=str(note["action"]),
+                    original_value="(per-row; see processed dataset)",
+                    processed_value="(safe normalisation)",
+                    reason=(
+                        f"{note['detail']} Applied while validating as '{schema_target}'; "
+                        "missing clinical values were never imputed."
+                    ),
+                    affected_records=affected,
+                )
+        values_changed = int((converted.astype(str) != series.astype(str)).sum())
         result.normalization_summary.append(
             {
                 "sourceColumn": source_name,
                 "targetColumn": schema_target,
                 "notes": normalization_notes,
-                "valuesChanged": int((converted.astype(str) != series.astype(str)).sum()),
+                "valuesChanged": values_changed,
             }
         )
 
         errors, warnings = _validate_values(converted, schema_target, missing_fn)
-        result.error_counts[schema_target] = int(errors.sum())
-        result.invalid_counts[schema_target] = int(errors.sum())
-        result.warning_counts[schema_target] = int(warnings.sum())
+        # Reports must be keyed by the real output column. The schema target is a
+        # validation role, not a column that exists in the processed dataset.
+        result.error_counts[source_name] = int(errors.sum())
+        result.invalid_counts[source_name] = int(errors.sum())
+        result.warning_counts[source_name] = int(warnings.sum())
+        range_categories = sum(1 for value in converted if _looks_like_range_category(value, missing_fn))
+        if range_categories:
+            record_history(
+                column=source_name,
+                transformation="range_category_preservation",
+                original_value="categorical range label",
+                processed_value="unchanged",
+                reason=(
+                    f"Range labels in a column validated as '{schema_target}' were preserved unchanged; "
+                    "numeric plausibility was not applied to them."
+                ),
+                affected_records=range_categories,
+            )
 
         for index in frame.index:
             position = int(index)
@@ -540,7 +722,7 @@ def transform_dataset(
             "common_schema_mapping",
             source_name,
             f"Validated as '{schema_target}' with {result.missing_counts[schema_target]} missing value(s); "
-            f"{result.error_counts[schema_target]} error(s) and {result.warning_counts[schema_target]} warning(s). "
+            f"{result.error_counts[source_name]} error(s) and {result.warning_counts[source_name]} warning(s). "
             "The original column name and approved values were preserved.",
         )
 
@@ -674,6 +856,12 @@ def transform_dataset(
             "kept the first occurrence and original row order.",
             "WARN" if duplicates_removed else "INFO",
         )
+        record_history(
+            column="(rows)",
+            transformation="exact_duplicate_removal",
+            reason="Opt-in exact duplicate removal; first occurrence kept, original order preserved.",
+            affected_records=duplicates_removed,
+        )
     else:
         _log(
             result,
@@ -682,6 +870,12 @@ def transform_dataset(
             f"Preserved all {len(frame)} row(s); {duplicate_count} exact duplicate record(s) were reported but "
             "not removed because duplicate removal is opt-in.",
         )
+        record_history(
+            column="(rows)",
+            transformation="duplicate_detection_only",
+            reason="Duplicates reported only; no rows removed because removal is opt-in.",
+            affected_records=0,
+        )
     _log(
         result,
         "validation_summary",
@@ -689,4 +883,5 @@ def transform_dataset(
         f"Recorded {result.review_count} row-level finding(s) after duplicate handling. No invalid value was "
         "changed, imputed or discarded, and no source column was silently dropped.",
     )
+    result.transformation_history = transformation_history
     return result

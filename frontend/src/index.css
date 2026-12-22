@@ -1473,6 +1473,149 @@ a.table-title:hover { color: var(--primary); }
 .log-message { line-height: 1.5; word-break: break-word; }
 .log-row .badge { font-family: var(--font); font-size: 9px; padding: 1px 5px; justify-self: start; }
 
+/* ---------------------------- ETL comparison ------------------------------ */
+
+.etl-compare { display: flex; flex-direction: column; gap: 18px; background: var(--surface); }
+.etl-compare > .card-header { margin-bottom: 0; }
+.etl-compare .etl-compare-section { display: flex; flex-direction: column; gap: 10px; }
+.etl-compare-section > h3 {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 7px;
+}
+.etl-compare-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.etl-compare-grid-tight { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.etl-compare-stat,
+.etl-compare-detail,
+.etl-compare-dimension {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.etl-compare-stat > span,
+.etl-compare-detail > span { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-3); }
+.etl-compare-stat > strong,
+.etl-compare-detail > strong { font-size: 16px; color: var(--text); line-height: 1.35; word-break: break-word; }
+.etl-compare-stat > small { font-size: 10.5px; color: var(--text-3); }
+.etl-compare-arrow { color: var(--primary); font-weight: 600; padding: 0 2px; }
+.etl-compare .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.etl-compare .table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 11px; }
+.etl-compare .table th,
+.etl-compare .table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.etl-compare .table th { background: var(--surface-2); color: var(--text-2); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.etl-compare .table tr:last-child td { border-bottom: 0; }
+.etl-compare .table td.num,
+.etl-compare .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.etl-compare .field-hint { margin: 0; font-size: 11px; color: var(--text-3); line-height: 1.55; }
+.etl-compare-checksum { display: inline-block; max-width: 100%; overflow-wrap: anywhere; font-size: 10.5px; }
+.etl-compare-dimension { gap: 8px; }
+.etl-compare-dimension-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.etl-compare-dimension-head > strong { font-size: 12px; }
+.etl-compare-metric { font-size: 20px; font-weight: 650; color: var(--primary); }
+.etl-compare-fraction { font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.etl-compare-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+  font-size: 11.5px;
+}
+.etl-compare-downloads { margin-top: 0; flex-wrap: wrap; }
+
+/* --------------------- Missing-value governance workflow -------------------- */
+
+.mv-card { gap: 16px; }
+.mv-steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.mv-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mv-step:hover { background: var(--surface-3); }
+.mv-step-active {
+  background: var(--surface);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.mv-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+}
+.mv-field { display: flex; flex-direction: column; gap: 5px; min-width: 220px; max-width: 360px; }
+.mv-field > span { font-size: 10.5px; font-weight: 600; color: var(--text-2); }
+.mv-field-grow { flex: 1; max-width: 520px; }
+.mv-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.mv-check input { accent-color: var(--primary); }
+.mv-settings { display: flex; flex-direction: column; gap: 10px; }
+.mv-settings > h4 { margin: 4px 0 0; font-size: 11.5px; color: var(--text-2); }
+.mv-column-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 14px; }
+.mv-issues,
+.mv-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+.mv-issues {
+  border: 1px solid var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+.mv-notice {
+  border: 1px solid var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+.mv-issues svg,
+.mv-notice svg { flex-shrink: 0; margin-top: 2px; }
+.mv-issues ul,
+.mv-notice ul { margin: 6px 0 0; padding-left: 18px; }
+
+@media (max-width: 1100px) {
+  .etl-compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .etl-compare-grid { grid-template-columns: 1fr; }
+}
+
+@media print {
+  .etl-compare, .etl-compare-stat, .etl-compare-detail, .etl-compare-dimension { background: #fff; color: #2b1b12; }
+  .etl-compare-downloads { display: none; }
+  .etl-compare-section { break-inside: avoid; }
+}
+
 /* -------------------------------- Quality --------------------------------- */
 
 .selector-card { padding: 16px 20px; }

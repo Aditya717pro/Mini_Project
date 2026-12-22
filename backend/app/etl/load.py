@@ -54,3 +54,25 @@ def publish_processed_output(
         ],
     )
     return paths["processed.csv"], paths["transform-log.json"]
+
+
+def publish_transformation_log(
+    *,
+    transformation_log: dict[str, Any],
+    storage: StorageService,
+    dataset_id: str,
+    version_id: str,
+) -> Path:
+    """Refresh the stored log after quality assessment and load verification."""
+    paths = storage.publish_processed_batch(
+        dataset_id,
+        version_id,
+        [
+            (
+                "transform-log.json",
+                json.dumps(transformation_log, indent=2, default=str).encode("utf-8"),
+                _validate_log,
+            )
+        ],
+    )
+    return paths["transform-log.json"]

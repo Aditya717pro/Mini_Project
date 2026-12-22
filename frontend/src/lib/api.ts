@@ -9,6 +9,7 @@ import type {
   DatasetVersionRecord,
   DatasetVersionsResponse,
   Domain,
+  EtlComparisonFormat,
   EtlJob,
   EtlJobListItem,
   PublicDatasetPage,
@@ -16,6 +17,9 @@ import type {
   FileFormat,
   FollowStatus,
   MappingDecisionInput,
+  MissingValueConfig,
+  MissingValuePreview,
+  MissingValueWorkflow,
   PasswordResetChannel,
   PasswordResetRequestResult,
   Role,
@@ -62,7 +66,6 @@ import type {
   UserListPage,
   UserSearchPage,
 } from '../types';
-
 import { describeNetworkFailure } from './uploadReliability.js';
 
 const RAW_BASE = (import.meta.env?.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000')
@@ -505,7 +508,10 @@ export const api = {
       `/datasets/${encodeURIComponent(datasetId)}/preview?limit=${encodeURIComponent(String(limit))}`,
     ),
 
-  uploadDataset: async (payload: UploadPayload): Promise<{ dataset: Dataset; jobId: string }> => {
+  uploadDataset: async (
+    payload: UploadPayload,
+    onProgress?: (percent: number) => void,
+  ): Promise<{ dataset: Dataset; jobId: string }> => {
     const form = new FormData();
     if (payload.file) form.append('file', payload.file);
     if (payload.generatedDatasetId) form.append('generated_dataset_id', payload.generatedDatasetId);
@@ -528,7 +534,11 @@ export const api = {
         drop_empty_columns: payload.dropEmptyColumns ?? false,
       }),
     );
-    const response = await request<ApiUploadResponse>('/datasets/', { method: 'POST', body: form });
+    const response = await uploadWithProgress<ApiUploadResponse>(
+      '/datasets/',
+      form,
+      onProgress ?? (() => undefined),
+    );
     return { dataset: toDataset(response.dataset), jobId: response.jobId };
   },
 
@@ -567,11 +577,45 @@ export const api = {
       body: JSON.stringify({ note }),
     }),
 
-  runJob: async (jobId: string, task: string): Promise<{ jobId: string; status: string; message: string }> =>
+  runJob: async (
+    jobId: string,
+    task: string,
+    missingValues?: MissingValueConfig,
+  ): Promise<{ jobId: string; status: string; message: string }> =>
     request<{ jobId: string; status: string; message: string }>(
       `/etl/jobs/${encodeURIComponent(jobId)}/run`,
-      { method: 'POST', body: JSON.stringify({ task }) },
+      { method: 'POST', body: JSON.stringify(missingValues ? { task, missingValues } : { task }) },
     ),
+
+  getMissingValueWorkflow: async (jobId: string): Promise<MissingValueWorkflow> =>
+    request<MissingValueWorkflow>(`/etl/jobs/${encodeURIComponent(jobId)}/missing-values`),
+
+  analyseMissingValues: async (
+    jobId: string,
+    config: MissingValueConfig,
+  ): Promise<MissingValueWorkflow> =>
+    request<MissingValueWorkflow>(`/etl/jobs/${encodeURIComponent(jobId)}/missing-values/analyse`, {
+      method: 'POST',
+      body: JSON.stringify(config),
+    }),
+
+  previewMissingValues: async (
+    jobId: string,
+    config: MissingValueConfig,
+  ): Promise<MissingValuePreview> =>
+    request<MissingValuePreview>(`/etl/jobs/${encodeURIComponent(jobId)}/missing-values/preview`, {
+      method: 'POST',
+      body: JSON.stringify(config),
+    }),
+
+  approveMissingValues: async (
+    jobId: string,
+    config: MissingValueConfig,
+  ): Promise<MissingValuePreview> =>
+    request<MissingValuePreview>(`/etl/jobs/${encodeURIComponent(jobId)}/missing-values/approve`, {
+      method: 'POST',
+      body: JSON.stringify(config),
+    }),
 
   retryEtlJob: async (jobId: string): Promise<EtlJob> =>
     request<EtlJob>(`/etl/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST' }),
@@ -621,6 +665,39 @@ export const api = {
     downloadBlob(
       `/datasets/${encodeURIComponent(datasetId)}/download`,
       `${title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.${format.toLowerCase()}`,
+    ),
+
+  downloadEtlQualityReport: async (jobId: string): Promise<void> =>
+    downloadBlob(`/etl/jobs/${encodeURIComponent(jobId)}/report`, `etl-quality-report-${jobId}.json`),
+
+  downloadEtlTransformationHistory: async (jobId: string): Promise<void> =>
+    downloadBlob(`/etl/jobs/${encodeURIComponent(jobId)}/transformation-history`, `etl-transformation-history-${jobId}.json`),
+
+  downloadEtlDatasetSummaryReport: async (jobId: string): Promise<void> =>
+    downloadBlob(`/etl/jobs/${encodeURIComponent(jobId)}/reports/dataset-summary`, `etl-dataset-summary-${jobId}.json`),
+
+  downloadEtlMissingValueReport: async (jobId: string): Promise<void> =>
+    downloadBlob(`/etl/jobs/${encodeURIComponent(jobId)}/reports/missing-values`, `etl-missing-values-${jobId}.json`),
+
+  downloadEtlDuplicateReport: async (jobId: string): Promise<void> =>
+    downloadBlob(`/etl/jobs/${encodeURIComponent(jobId)}/reports/duplicates`, `etl-duplicates-${jobId}.json`),
+
+  downloadEtlDataQualityReport: async (jobId: string): Promise<void> =>
+    downloadBlob(`/etl/jobs/${encodeURIComponent(jobId)}/reports/data-quality`, `etl-data-quality-${jobId}.json`),
+
+  downloadEtlComparisonReport: async (
+    jobId: string,
+    format: EtlComparisonFormat = 'json',
+  ): Promise<void> =>
+    downloadBlob(
+      `/etl/jobs/${encodeURIComponent(jobId)}/reports/comparison?format=${format}`,
+      `etl-comparison-${jobId}.${format}`,
+    ),
+
+  downloadProcessedExcel: async (dataset: Dataset): Promise<void> =>
+    downloadBlob(
+      `/datasets/${encodeURIComponent(dataset.id)}/download?format=xlsx`,
+      `${dataset.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-processed.xlsx`,
     ),
 
   listDatasetVersions: async (datasetId: string): Promise<DatasetVersionsResponse> =>

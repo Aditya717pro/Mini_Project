@@ -1,14 +1,39 @@
 from __future__ import annotations
 
-from typing import Annotated
+import json
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+import pandas as pd
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, defer, selectinload
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.api.deps import CurrentUser, get_app_settings, require_roles
 from app.core.config import Settings
 from app.db.session import get_db
+from app.etl.extract import read_raw_frame
+from app.etl.missing_values import (
+    DEFAULT_TOKENS,
+    STRATEGY_OPTIONS,
+    MissingValueConfig,
+    analyse_missing_values,
+    apply_missing_values,
+    preview_missing_values,
+    validate_missing_value_config,
+)
+from app.etl.pdf import build_pdf
+from app.etl.reports import (
+    build_all_reports,
+    comparison_csv,
+    comparison_pdf_lines,
+    comparison_report,
+    data_quality_report,
+    dataset_summary,
+    duplicate_report,
+    missing_value_report,
+    transformation_history_report,
+)
 from app.models.enums import JobStatus, UserRole
 from app.models.etl import ETLJob
 from app.models.user import User
@@ -30,6 +55,7 @@ from app.services.etl_service import run_etl
 from app.services.job_service import retry_job
 from app.services.mapping_service import approve_mappings, record_mapping_decisions
 from app.services.profiling_service import profile_job
+from app.services.storage_service import StorageService
 
 router = APIRouter(prefix="/etl", tags=["etl"])
 
@@ -240,6 +266,397 @@ def get_job(
     return to_job_response(_accessible_job(db, job_id, user))
 
 
+def _job_log(job: ETLJob) -> dict[str, Any]:
+    log = (job.dataset_version.transformation_log_json or {}) if job.dataset_version else {}
+    if not log.get("etl_quality_report"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No ETL report is available until the job completes successfully",
+        )
+    return log
+
+
+def _json_download(payload: dict[str, Any], filename: str) -> Response:
+    body = json.dumps(payload, indent=2, default=str, ensure_ascii=False).encode("utf-8")
+    return Response(
+        content=body,
+        media_type="application/json",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+def _job_report_payload(job: ETLJob) -> dict:
+    log = _job_log(job)
+    report = log.get("etl_quality_report") or {}
+    payload = build_all_reports(log)
+    return {
+        "jobId": job.id,
+        "datasetId": job.dataset_id,
+        "datasetTitle": job.dataset.title if job.dataset else "",
+        "status": job.status.value if hasattr(job.status, "value") else str(job.status),
+        "originalRowCount": report.get("originalRowCount", report.get("rowsBefore")),
+        "processedRowCount": report.get("processedRowCount", report.get("rowsAfter")),
+        "originalColumnCount": report.get("originalColumnCount", report.get("columnsBefore")),
+        "processedColumnCount": report.get("processedColumnCount", report.get("columnsAfter")),
+        "missingValuesBefore": report.get("missingValuesBefore", report.get("missingBeforeByColumn")),
+        "missingValuesAfter": report.get("missingValuesAfter", report.get("missingAfterByColumn")),
+        "duplicateRecordsDetected": report.get("duplicateRecordsDetected", report.get("duplicatesDetected")),
+        "recordsRemoved": report.get("recordsRemoved", report.get("rowsDropped")),
+        "columnsRemoved": report.get("columnsRemoved", report.get("columnsDropped")),
+        "dataQuality": report.get("dataQuality"),
+        "validation": report.get("validation"),
+        "deduplication": report.get("deduplication"),
+        "normalizations": report.get("normalizations"),
+        "unitConversions": report.get("unitConversions"),
+        "lineage": report.get("lineage"),
+        "transformationHistory": payload["transformationHistory"]["transformations"],
+        "reports": {
+            "datasetSummary": payload["datasetSummary"],
+            "missingValueReport": payload["missingValueReport"],
+            "duplicateReport": payload["duplicateReport"],
+            "dataQualityReport": payload["dataQualityReport"],
+            "comparisonReport": payload["comparisonReport"],
+        },
+        "etlQualityReport": report,
+    }
+
+
+@router.get("/jobs/{job_id}/report")
+def download_job_quality_report(
+    job_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+) -> Response:
+    job = _accessible_job(db, job_id, user)
+    return _json_download(_job_report_payload(job), f"etl-quality-report-{job_id}.json")
+
+
+@router.get("/jobs/{job_id}/transformation-history")
+def download_job_transformation_history(
+    job_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+) -> Response:
+    job = _accessible_job(db, job_id, user)
+    payload = transformation_history_report(_job_log(job))
+    return _json_download(
+        {
+            "jobId": job.id,
+            "transformationHistory": payload["transformations"],
+            **payload,
+        },
+        f"etl-transformation-history-{job_id}.json",
+    )
+
+
+@router.get("/jobs/{job_id}/reports/dataset-summary")
+def download_dataset_summary_report(
+    job_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+) -> Response:
+    job = _accessible_job(db, job_id, user)
+    log = _job_log(job)
+    return _json_download(
+        {"jobId": job.id, **dataset_summary(log.get("etl_quality_report") or {}, log)},
+        f"etl-dataset-summary-{job_id}.json",
+    )
+
+
+@router.get("/jobs/{job_id}/reports/missing-values")
+def download_missing_value_report(
+    job_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+) -> Response:
+    job = _accessible_job(db, job_id, user)
+    return _json_download(
+        {"jobId": job.id, **missing_value_report(_job_log(job).get("etl_quality_report") or {})},
+        f"etl-missing-values-{job_id}.json",
+    )
+
+
+@router.get("/jobs/{job_id}/reports/duplicates")
+def download_duplicate_report(
+    job_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+) -> Response:
+    job = _accessible_job(db, job_id, user)
+    return _json_download(
+        {"jobId": job.id, **duplicate_report(_job_log(job).get("etl_quality_report") or {})},
+        f"etl-duplicates-{job_id}.json",
+    )
+
+
+@router.get("/jobs/{job_id}/reports/data-quality")
+def download_data_quality_report(
+    job_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+) -> Response:
+    job = _accessible_job(db, job_id, user)
+    return _json_download(
+        {"jobId": job.id, **data_quality_report(_job_log(job).get("etl_quality_report") or {})},
+        f"etl-data-quality-{job_id}.json",
+    )
+
+
+@router.get("/jobs/{job_id}/reports/comparison")
+def download_comparison_report(
+    job_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    format: Literal["json", "csv", "pdf"] = "json",
+) -> Response:
+    """Download the consolidated original-versus-processed comparison artifact."""
+    job = _accessible_job(db, job_id, user)
+    log = _job_log(job)
+    comparison = comparison_report(log.get("etl_quality_report") or {}, log)
+    if format == "csv":
+        return Response(
+            content=comparison_csv(comparison),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f"attachment; filename=etl-comparison-{job_id}.csv"
+            },
+        )
+    if format == "pdf":
+        return Response(
+            content=build_pdf(comparison_pdf_lines(comparison)),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=etl-comparison-{job_id}.pdf"
+            },
+        )
+    return _json_download(
+        {
+            "jobId": job.id,
+            "datasetId": job.dataset_id,
+            "datasetTitle": job.dataset.title if job.dataset else "",
+            **comparison,
+        },
+        f"etl-comparison-{job_id}.json",
+    )
+
+
+def _raw_frame_for_missing_values(job: ETLJob, settings: Settings) -> pd.DataFrame:
+    """Read the original upload without computing a profile or mutating any file."""
+    version = job.dataset_version
+    if version is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Dataset version not found"
+        )
+    storage = StorageService(settings)
+    try:
+        raw_path = storage.resolve(version.raw_file_path, kind="raw")
+        return read_raw_frame(raw_path, job.dataset.format)
+    except (ValueError, FileNotFoundError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Original dataset file could not be read: {error}",
+        ) from error
+
+
+def _require_configurable_job(job: ETLJob) -> None:
+    if job.status not in {JobStatus.AWAITING_REVIEW, JobStatus.APPROVED}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Missing-value handling can only be configured before the ETL job runs",
+        )
+
+
+def _analysis_response(
+    job: ETLJob, frame: pd.DataFrame, config: MissingValueConfig
+) -> dict[str, Any]:
+    normalisation_only = MissingValueConfig(
+        tokens=config.tokens,
+        extra_tokens=config.extra_tokens,
+        column_tokens=config.column_tokens,
+        treat_empty_as_missing=config.treat_empty_as_missing,
+        treat_whitespace_as_missing=config.treat_whitespace_as_missing,
+    )
+    result = apply_missing_values(frame, normalisation_only, enforce_approval=False)
+    return {
+        "jobId": job.id,
+        "status": job.status.value if hasattr(job.status, "value") else str(job.status),
+        "canConfigure": job.status in {JobStatus.AWAITING_REVIEW, JobStatus.APPROVED},
+        "defaultTokens": list(DEFAULT_TOKENS),
+        "strategyOptions": STRATEGY_OPTIONS,
+        "config": config.as_dict(),
+        "analysis": result.before,
+        "normalisation": result.standardisation,
+        "afterNormalisation": result.after_normalisation,
+        "policy": (
+            "Step 1: Normalize missing markers on the processed copy only. "
+            "Step 2: Analyse missing values. "
+            "Step 3: Handle missing values only with explicit researcher approval."
+        ),
+    }
+
+
+@router.get("/jobs/{job_id}/missing-values")
+def get_missing_value_workflow(
+    job_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> dict[str, Any]:
+    """Return the dynamic missing-value analysis and researcher configuration options."""
+    job = _accessible_job(db, job_id, user)
+    pending = (job.profile_json or {}).get("pendingMissingValues")
+    config = MissingValueConfig.from_dict(pending)
+    last_run = None
+    if job.status == JobStatus.COMPLETED:
+        last_run = ((job.dataset_version.transformation_log_json or {}).get("etl_quality_report") or {}).get(
+            "missingValues"
+        )
+        return {
+            "jobId": job.id,
+            "status": job.status.value,
+            "canConfigure": False,
+            "defaultTokens": list(DEFAULT_TOKENS),
+            "strategyOptions": STRATEGY_OPTIONS,
+            "config": config.as_dict(),
+            "lastRun": last_run,
+            "policy": (
+                "Step 1: Normalize missing markers on the processed copy only. "
+                "Step 2: Analyse missing values. "
+                "Step 3: Handle missing values only with explicit researcher approval."
+            ),
+        }
+    frame = _raw_frame_for_missing_values(job, settings)
+    payload = _analysis_response(job, frame, config)
+    payload["pendingConfig"] = config.as_dict()
+    payload["lastRun"] = last_run
+    return payload
+
+
+@router.post("/jobs/{job_id}/missing-values/analyse")
+def analyse_job_missing_values(
+    job_id: str,
+    payload: dict[str, Any] | None,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> dict[str, Any]:
+    """Recompute dynamic column-wise missing-value analysis for a proposed marker configuration."""
+    job = _accessible_job(db, job_id, user)
+    frame = _raw_frame_for_missing_values(job, settings)
+    config = MissingValueConfig.from_dict(payload)
+    return _analysis_response(job, frame, config)
+
+
+@router.post("/jobs/{job_id}/missing-values/preview")
+def preview_job_missing_values(
+    job_id: str,
+    payload: dict[str, Any] | None,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> dict[str, Any]:
+    """Preview the effect of a proposed handling strategy without modifying any stored file."""
+    job = _accessible_job(db, job_id, user)
+    frame = _raw_frame_for_missing_values(job, settings)
+    config = MissingValueConfig.from_dict(payload)
+    try:
+        preview = preview_missing_values(frame, config)
+    except ValueError as error:
+        baseline = analyse_missing_values(frame, config)
+        preview = {
+            "strategy": config.strategy,
+            "previewOnly": True,
+            "canApply": False,
+            "blockingIssues": [str(error)],
+            "warnings": [],
+            "before": baseline,
+            "afterNormalisation": baseline,
+            "after": baseline,
+            "imputations": [],
+            "summary": {
+                "totalRecords": baseline["totalRecords"],
+                "originalMissing": baseline["totalMissingValues"],
+                "normalisedMarkers": baseline["normalisedMarkers"],
+                "afterNormalisationMissing": baseline["totalMissingValues"],
+                "imputedCells": 0,
+                "deletedMissing": 0,
+                "deletedRows": 0,
+                "deletedColumns": [],
+                "remainingMissing": baseline["totalMissingValues"],
+                "approvalRequired": config.approval_required,
+                "approvalObtained": config.approval_obtained,
+                "canApply": False,
+            },
+        }
+    preview["jobId"] = job.id
+    preview["strategyOptions"] = STRATEGY_OPTIONS
+    preview["config"] = config.as_dict()
+    return preview
+
+
+@router.post("/jobs/{job_id}/missing-values/approve")
+def approve_job_missing_values(
+    job_id: str,
+    payload: dict[str, Any] | None,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> dict[str, Any]:
+    """Record an explicit, authenticated researcher approval for a handling plan."""
+    job = _accessible_job(db, job_id, user)
+    _require_configurable_job(job)
+    frame = _raw_frame_for_missing_values(job, settings)
+    config = MissingValueConfig.from_dict(payload)
+    if config.approval_required:
+        config = config.with_server_approval(user.email)
+    try:
+        validation = validate_missing_value_config(config, frame, enforce_approval=True)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Missing-value handling was not approved: {error}",
+        ) from error
+    if validation["blockingIssues"]:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Missing-value handling was not approved: "
+            + "; ".join(validation["blockingIssues"]),
+        )
+    profile = dict(job.profile_json or {})
+    profile["pendingMissingValues"] = config.as_dict()
+    job.profile_json = profile
+    flag_modified(job, "profile_json")
+    log_audit(
+        db,
+        action="etl.missing_values_approved",
+        resource_type="etl_job",
+        resource_id=job.id,
+        actor_id=user.id,
+        details={
+            "strategy": config.strategy,
+            "approvedBy": config.approved_by,
+            "approvedAt": config.approved_at,
+            "columnImputations": sorted(config.column_imputations),
+            "removeColumns": list(config.remove_columns),
+            "indicatorColumns": config.indicator_columns,
+            "approvalNote": config.approval_note,
+        },
+    )
+    db.commit()
+    db.refresh(job)
+    preview = preview_missing_values(frame, config)
+    preview["jobId"] = job.id
+    preview["strategyOptions"] = STRATEGY_OPTIONS
+    preview["config"] = config.as_dict()
+    preview["approvalRecorded"] = True
+    preview["validation"] = {
+        key: value
+        for key, value in validation.items()
+        if key != "rules"
+    }
+    return preview
+
+
 @router.post("/jobs/{job_id}/profile", response_model=EtlJobResponse)
 def start_profiling(
     job_id: str,
@@ -294,6 +711,32 @@ def run_job(
             status_code=status.HTTP_409_CONFLICT,
             detail="Mappings must be reviewed and approved before ETL can run",
         )
+    requested_missing = (
+        payload.missingValues
+        if payload and payload.missingValues is not None
+        else (job.profile_json or {}).get("pendingMissingValues")
+    )
+    from_payload = bool(payload and payload.missingValues is not None)
+    missing_values: dict[str, Any] | None = None
+    if requested_missing is not None:
+        config = MissingValueConfig.from_dict(requested_missing)
+        if config.approval_required and from_payload:
+            config = config.with_server_approval(user.email)
+        frame = _raw_frame_for_missing_values(job, settings)
+        try:
+            validation = validate_missing_value_config(config, frame, enforce_approval=True)
+        except ValueError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Missing-value handling was not approved: {error}",
+            ) from error
+        if validation["blockingIssues"]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Missing-value handling was not approved: "
+                + "; ".join(validation["blockingIssues"]),
+            )
+        missing_values = config.as_dict()
     run_etl(
         db,
         settings=settings,
@@ -301,6 +744,7 @@ def run_job(
         actor=user,
         approved_mapping=mapping,
         research_task=payload.task if payload else None,
+        missing_values=missing_values,
         request=request,
     )
     return RunJobResponse(

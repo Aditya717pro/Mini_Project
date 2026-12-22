@@ -69,6 +69,7 @@ def retry_job(db: Session, job: ETLJob) -> ETLJob:
         raise conflict("Only failed ETL jobs can be retried")
     job.status = JobStatus.APPROVED
     job.current_stage = "extract"
+    job.progress = 10
     job.error_message = None
     job.completed_at = None
     log_job(db, job, "retry", "Retry requested; the original upload and existing repository record are retained.")

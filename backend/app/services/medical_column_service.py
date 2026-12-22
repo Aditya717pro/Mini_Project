@@ -64,7 +64,7 @@ ADMIN_PATTERN = re.compile(
     r"(^|[^a-z])(visit|encounter|admission|discharge|appointment|registration|insurance|billing|account|"
     r"payment|claim|invoice|policy|consent|ethics|authorisation|authorization|approval|status|timestamp|"
     r"created_at|updated_at|deleted_at|source|filename|file_name|batch|import|upload|download|sequence|"
-    r"queue|job|version|report|form|questionnaire|survey|note|comment)([^a-z]|$)"
+    r"queue|job|version|report|form|questionnaire|survey|notes?|comments?)([^a-z]|$)"
 )
 INTERNAL_PATTERN = re.compile(
     r"(^|[^a-z])(review|reviewer|audit|qc|quality|validation|flag|internal|private|secret|hash|token|"

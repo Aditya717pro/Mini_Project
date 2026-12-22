@@ -434,8 +434,9 @@ def test_version_download_verifies_checksum_and_access(
 
     raw_download = client.get(f"/api/v1/datasets/{dataset_id}/versions/{first.id}/download", headers=headers)
     assert raw_download.status_code == 200
-    assert b"subject_code" not in raw_download.content
-    assert raw_download.content.startswith(b"age_years,")
+    assert raw_download.content == store.resolve(first.raw_file_path, kind="raw").read_bytes()
+    assert raw_download.content.startswith(b"subject_code,")
+    assert SENTINEL.encode() in raw_download.content
 
     processed_file.write_bytes(b"corrupted,output\n")
     try:
@@ -451,6 +452,15 @@ def test_version_download_verifies_checksum_and_access(
 
     missing_version = client.get(f"/api/v1/datasets/{dataset_id}/versions/not-a-version/download", headers=headers)
     assert missing_version.status_code == 404
+
+    download_audit = db_session.scalars(
+        select(AuditLog).where(
+            AuditLog.action == "dataset.version_downloaded",
+            AuditLog.resource_id == second.id,
+        )
+    ).first()
+    assert download_audit is not None
+    assert download_audit.details_json.get("maskingApplied") is False
 
 
 def test_snapshot_requires_change_or_explicit_note(client: TestClient, db_session: Session) -> None:

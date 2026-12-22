@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
-from typing import Annotated
+from io import BytesIO
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 import pandas as pd
@@ -53,7 +54,6 @@ from app.services.dataset_service import (
     reject_dataset as reject_service,
 )
 from app.services.generated_ingestion_service import ingest_generated_dataset
-from app.services.medical_column_service import read_medical_frame, serialize_filtered_frame
 from app.services.storage_service import StorageService
 from app.services.upload_service import create_upload
 
@@ -278,22 +278,14 @@ def download_dataset_version(
             "dataset_id": dataset.id,
             "version_label": version.version_label,
             "checksum_sha256": version.checksum_sha256,
+            "maskingApplied": False,
         },
         request=request,
     )
     db.commit()
-    file_format = str(getattr(dataset.format, "value", dataset.format)).upper()
-    if version.processed_file_path:
-        content = path.read_bytes()
-        media = media_type
-    else:
-        try:
-            frame = read_medical_frame(path, file_format)
-        except (ValueError, OSError) as error:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
-        content, media = serialize_filtered_frame(frame, file_format)
-    safe_name = f"medical-only-{filename}"
-    quoted = quote(safe_name, safe="")
+    content = path.read_bytes()
+    media = media_type
+    quoted = quote(filename, safe="")
     return Response(
         content=content,
         media_type=media,
@@ -462,6 +454,7 @@ def download_dataset_endpoint(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser,
     settings: Annotated[Settings, Depends(get_app_settings)],
+    format: Annotated[Literal["csv", "xlsx"], Query()] = "csv",
 ):
     dataset = get_dataset(db, dataset_id)
     if not has_approved_access(db, dataset, user):
@@ -492,26 +485,41 @@ def download_dataset_endpoint(
     ):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Dataset checksum mismatch; download blocked.")
 
+    if format == "xlsx" and kind != "processed":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Excel export is available only for the processed ETL output",
+        )
     log_audit(
         db,
         action="dataset.downloaded",
         resource_type="dataset",
         resource_id=dataset.id,
         actor_id=user.id,
-        details={"version": version.version_label},
+        details={"version": version.version_label, "format": format},
     )
     db.commit()
 
-    file_format = "CSV" if kind == "processed" else str(getattr(dataset.format, "value", dataset.format)).upper()
-    if kind == "processed":
+    file_format = "XLSX" if format == "xlsx" else (
+        "CSV" if kind == "processed" else str(getattr(dataset.format, "value", dataset.format)).upper()
+    )
+    if format == "xlsx":
+        frame = pd.read_csv(path, dtype=str, keep_default_na=False)
+        buffer = BytesIO()
+        with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+            frame.to_excel(writer, index=False, sheet_name="Processed")
+        content = buffer.getvalue()
+        media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    elif kind == "processed":
         content = path.read_bytes()
         media = "text/csv"
     else:
-        try:
-            frame = read_medical_frame(path, file_format)
-        except (ValueError, OSError) as error:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
-        content, media = serialize_filtered_frame(frame, file_format)
+        content = path.read_bytes()
+        media = {
+            "CSV": "text/csv",
+            "XLSX": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "JSON": "application/json",
+        }.get(file_format, "application/octet-stream")
     prefix = "processed" if kind == "processed" else "original"
     filename = f"{prefix}-{dataset.title.replace(' ', '_')}_{version.version_label}.{file_format.lower()}"
     quoted = quote(filename, safe="")

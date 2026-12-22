@@ -34,11 +34,15 @@ import type {
   DatasetVersionRecord,
   DatasetVersionsResponse,
   Domain,
+  EtlComparisonFormat,
   EtlJob,
   EtlJobListItem,
   ExtractPreview,
   FileFormat,
   MappingDecisionInput,
+  MissingValueConfig,
+  MissingValuePreview,
+  MissingValueWorkflow,
   PasswordResetChannel,
   PasswordResetRequestResult,
   RequestStatus,
@@ -143,7 +147,10 @@ interface DemoStore {
   ) => Promise<void>;
   refresh: () => Promise<void>;
   deleteDataset: (datasetId: string) => Promise<DatasetDeleteResponse>;
-  uploadDataset: (input: UploadInput) => Promise<UploadResult>;
+  uploadDataset: (
+    input: UploadInput,
+    onProgress?: (percent: number) => void,
+  ) => Promise<UploadResult>;
   uploadSynthMedSource: (input: SynthMedUploadPayload, onProgress: (percent: number) => void) => Promise<string>;
   createSynthMedSourceFromRepository: (datasetId: string, versionId?: string) => Promise<SynthMedSourceDataset>;
   registerGeneratedDataset: (generatedId: string, payload: SynthMedGeneratedDatasetRegisterPayload) => Promise<SynthMedRegisterResponse>;
@@ -198,6 +205,10 @@ interface DemoStore {
   profileJob: (jobId: string) => Promise<void>;
   recordMappingDecisions: (jobId: string, decisions: MappingDecisionInput[]) => Promise<void>;
   approveMappings: (jobId: string, note?: string) => Promise<void>;
+  getMissingValueWorkflow: (jobId: string) => Promise<MissingValueWorkflow>;
+  analyseMissingValues: (jobId: string, config: MissingValueConfig) => Promise<MissingValueWorkflow>;
+  previewMissingValues: (jobId: string, config: MissingValueConfig) => Promise<MissingValuePreview>;
+  approveMissingValues: (jobId: string, config: MissingValueConfig) => Promise<MissingValuePreview>;
   publishJob: (jobId: string) => Promise<void>;
   cancelJob: (jobId: string) => Promise<void>;
   rejectJob: (jobId: string, reason: string) => Promise<void>;
@@ -211,6 +222,14 @@ interface DemoStore {
   approveDataset: (datasetId: string, reason: string) => Promise<void>;
   rejectDataset: (datasetId: string, reason: string) => Promise<void>;
   downloadDataset: (dataset: Dataset) => Promise<void>;
+  downloadEtlQualityReport: (jobId: string) => Promise<void>;
+  downloadEtlTransformationHistory: (jobId: string) => Promise<void>;
+  downloadEtlDatasetSummaryReport: (jobId: string) => Promise<void>;
+  downloadEtlMissingValueReport: (jobId: string) => Promise<void>;
+  downloadEtlDuplicateReport: (jobId: string) => Promise<void>;
+  downloadEtlDataQualityReport: (jobId: string) => Promise<void>;
+  downloadEtlComparisonReport: (jobId: string, format?: EtlComparisonFormat) => Promise<void>;
+  downloadProcessedExcel: (dataset: Dataset) => Promise<void>;
   listDatasetVersions: (datasetId: string) => Promise<DatasetVersionsResponse>;
   getDatasetVersion: (datasetId: string, versionId: string) => Promise<DatasetVersionRecord>;
   getDatasetLineage: (datasetId: string) => Promise<DatasetLineageResponse>;
@@ -250,6 +269,9 @@ const DemoContext = createContext<DemoStore | null>(null);
 const THEME_STORAGE_KEY = 'meddatahub.theme';
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : 'Unexpected API error');
+
+const asError = (error: unknown, fallback: string): Error =>
+  error instanceof Error ? error : new Error(`${fallback}: ${errorMessage(error)}`);
 
 const initialTheme = (): ThemeMode => 'light';
 
@@ -531,7 +553,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const uploadDataset = useCallback(
-    async (input: UploadInput) => {
+    async (input: UploadInput, onProgress?: (percent: number) => void) => {
       try {
         const outcome = await completeUpload({
           upload: async () => {
@@ -553,7 +575,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
               removeDuplicates: input.removeDuplicates,
               deduplicateColumns: input.deduplicateColumns,
               dropEmptyColumns: input.dropEmptyColumns,
-            });
+            }, onProgress);
             return { record: result.dataset, jobId: result.jobId };
           },
           fetchJob: (jobId) => api.getJob(jobId),
@@ -1044,6 +1066,29 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     [notify, replaceJob],
   );
 
+  const getMissingValueWorkflow = useCallback(
+    async (jobId: string) => api.getMissingValueWorkflow(jobId),
+    [],
+  );
+
+  const analyseMissingValues = useCallback(
+    async (jobId: string, config: MissingValueConfig) =>
+      api.analyseMissingValues(jobId, config),
+    [],
+  );
+
+  const previewMissingValues = useCallback(
+    async (jobId: string, config: MissingValueConfig) =>
+      api.previewMissingValues(jobId, config),
+    [],
+  );
+
+  const approveMissingValues = useCallback(
+    async (jobId: string, config: MissingValueConfig) =>
+      api.approveMissingValues(jobId, config),
+    [],
+  );
+
   const publishJob = useCallback(
     async (jobId: string) => {
       const job = jobs.find((item) => item.id === jobId);
@@ -1244,6 +1289,94 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       }
     },
     [notify],
+  );
+
+  const downloadEtlQualityReport = useCallback(
+    async (jobId: string) => {
+      try {
+        await api.downloadEtlQualityReport(jobId);
+      } catch (error) {
+        throw asError(error, 'Could not download ETL quality report');
+      }
+    },
+    [],
+  );
+
+  const downloadEtlTransformationHistory = useCallback(
+    async (jobId: string) => {
+      try {
+        await api.downloadEtlTransformationHistory(jobId);
+      } catch (error) {
+        throw asError(error, 'Could not download ETL transformation history');
+      }
+    },
+    [],
+  );
+
+  const downloadEtlDatasetSummaryReport = useCallback(
+    async (jobId: string) => {
+      try {
+        await api.downloadEtlDatasetSummaryReport(jobId);
+      } catch (error) {
+        throw asError(error, 'Could not download ETL dataset summary');
+      }
+    },
+    [],
+  );
+
+  const downloadEtlMissingValueReport = useCallback(
+    async (jobId: string) => {
+      try {
+        await api.downloadEtlMissingValueReport(jobId);
+      } catch (error) {
+        throw asError(error, 'Could not download ETL missing-value report');
+      }
+    },
+    [],
+  );
+
+  const downloadEtlDuplicateReport = useCallback(
+    async (jobId: string) => {
+      try {
+        await api.downloadEtlDuplicateReport(jobId);
+      } catch (error) {
+        throw asError(error, 'Could not download ETL duplicate report');
+      }
+    },
+    [],
+  );
+
+  const downloadEtlDataQualityReport = useCallback(
+    async (jobId: string) => {
+      try {
+        await api.downloadEtlDataQualityReport(jobId);
+      } catch (error) {
+        throw asError(error, 'Could not download ETL data-quality report');
+      }
+    },
+    [],
+  );
+
+  const downloadEtlComparisonReport = useCallback(
+    async (jobId: string, format: EtlComparisonFormat = 'json') => {
+      try {
+        await api.downloadEtlComparisonReport(jobId, format);
+      } catch (error) {
+        throw asError(error, `Could not download ETL comparison report (${format})`);
+      }
+    },
+    [],
+  );
+
+  const downloadProcessedExcel = useCallback(
+    async (dataset: Dataset) => {
+      try {
+        await api.downloadProcessedExcel(dataset);
+      } catch (error) {
+        throw asError(error, 'Could not download processed Excel file');
+      }
+    },
+    [],
   );
 
   const downloadDatasetVersion = useCallback(
@@ -1544,6 +1677,10 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       profileJob,
       recordMappingDecisions,
       approveMappings,
+      getMissingValueWorkflow,
+      analyseMissingValues,
+      previewMissingValues,
+      approveMissingValues,
       publishJob,
       cancelJob,
       rejectJob,
@@ -1553,6 +1690,14 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
       approveDataset,
       rejectDataset,
       downloadDataset,
+      downloadEtlQualityReport,
+      downloadEtlTransformationHistory,
+      downloadEtlDatasetSummaryReport,
+      downloadEtlMissingValueReport,
+      downloadEtlDuplicateReport,
+      downloadEtlDataQualityReport,
+      downloadEtlComparisonReport,
+      downloadProcessedExcel,
       listDatasetVersions,
       getDatasetVersion,
       getDatasetLineage,
@@ -1654,6 +1799,13 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
     approveDataset,
     rejectDataset,
     downloadDataset,
+    downloadEtlQualityReport,
+    downloadEtlTransformationHistory,
+    downloadEtlDatasetSummaryReport,
+    downloadEtlMissingValueReport,
+    downloadEtlDuplicateReport,
+    downloadEtlDataQualityReport,
+    downloadProcessedExcel,
     listDatasetVersions,
     getDatasetVersion,
     getDatasetLineage,

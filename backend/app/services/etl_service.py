@@ -85,7 +85,12 @@ def run_etl(
     processed_version_id = str(uuid4())
     options = EtlOptions.from_profile(job.profile_json)
     if missing_values is not None:
-        options = replace(options, missing_values=MissingValueConfig.from_dict(missing_values))
+        config = MissingValueConfig.from_dict(missing_values)
+        if config.approval_required:
+            # Authoritative approval provenance comes from the authenticated researcher,
+            # never from a client-supplied identity string.
+            config = config.with_server_approval(actor.email)
+        options = replace(options, missing_values=config)
     try:
         pipeline = run_pipeline(
             raw_path=raw_path,
@@ -192,12 +197,15 @@ def run_etl(
         db.refresh(job)
         return job
     except Exception as exc:
-        fail_job(
-            db,
-            job,
-            exc,
-            message="ETL failed. The original file and previous successful outputs remain available.",
-        )
+        cleanup_error: Exception | None = None
+        try:
+            storage.discard_processed_version(dataset.id, processed_version_id)
+        except Exception as error:
+            cleanup_error = error
+        message = "ETL failed. The original file and previous successful outputs remain available."
+        if cleanup_error is not None:
+            message += f" Partial processed artifacts could not be removed: {cleanup_error}"
+        fail_job(db, job, exc, message=message)
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"ETL processing failed: {exc}",
