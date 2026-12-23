@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -242,8 +243,12 @@ def run_pipeline(
     version_id: str,
     source_checksum: str,
     options: EtlOptions | None = None,
-    progress_callback=None,
+    progress_callback: Callable[[str, int, str], None] | None = None,
 ) -> PipelineResult:
+    def report(stage: str, progress: int, message: str) -> None:
+        if progress_callback is not None:
+            progress_callback(stage, progress, message)
+
     options = options or EtlOptions()
     raw_profile = extract_dataset(
         raw_path, file_format, drop_empty_columns=options.drop_empty_columns
@@ -252,6 +257,11 @@ def run_pipeline(
     raw_extraction_profile = extracted.profile
     raw_rows = extracted.profile.row_count
     raw_columns = extracted.profile.column_count
+    report(
+        "extract",
+        40,
+        f"Extracted {raw_rows:,} rows and {raw_columns:,} columns; starting column profiling.",
+    )
     raw_column_names = [str(column) for column in extracted.dataframe.columns]
     retained_columns = [str(column) for column in extracted.dataframe.columns]
 
@@ -297,6 +307,7 @@ def run_pipeline(
     if not missing_result.valid_values_preserved:
         raise ValueError("Missing-value processing changed a valid source value")
     processed_frame = missing_result.dataframe
+    report("transform", 52, "Missing-value markers standardised; checking value preservation.")
     extracted.dataframe = processed_frame
     extracted.profile = build_profile(
         processed_frame,
@@ -327,6 +338,7 @@ def run_pipeline(
         missing_fn=standardised_missing,
     )
     transformed.transformation_history.extend(_missing_value_history(missing_result))
+    report("transform", 64, "Mappings applied; checking row and value preservation.")
     _add_approval_metadata(
         transformed.transformation_history, approved_mapping, options.missing_values
     )
@@ -513,6 +525,7 @@ def run_pipeline(
         dataset_id=dataset_id,
         version_id=version_id,
     )
+    report("load", 72, "Processed output written; verifying persisted rows and values.")
 
     try:
         loaded = pd.read_csv(processed_path, dtype=str, keep_default_na=False)
@@ -521,15 +534,15 @@ def run_pipeline(
     remaining_duplicates = verify_no_exact_duplicates(loaded, output_columns)
     expected_remaining = 0 if options.remove_duplicates else transformed.duplicate_count
     duplicates_verified = remaining_duplicates == expected_remaining
+    expected_frame = output_frame.map(_csv_cell)
     row_order_verified = (
         list(loaded.columns) == output_columns
         and len(loaded) == len(output_frame)
-        and all(
-            all(
-                _csv_cell(value) == str(loaded.iloc[row_index][column])
-                for column, value in row.items()
-            )
-            for row_index, (_, row) in enumerate(output_frame.iterrows())
+        and bool(
+            (
+                expected_frame.to_numpy(dtype=object)
+                == loaded.to_numpy(dtype=object)
+            ).all()
         )
     )
     persisted_missing = analyse_missing_values(loaded, options.missing_values)
@@ -569,6 +582,7 @@ def run_pipeline(
         ),
     }
     transformation_log["load_verification"] = verification
+    report("verify", 88, "Persisted output verified; compiling quality reports.")
 
     data_quality = assess_quality(
         frame=output_frame,

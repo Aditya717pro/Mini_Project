@@ -323,17 +323,17 @@ def _normalize_series(
 
 def _representation_warnings(series: pd.Series, missing_fn=is_missing) -> pd.Series:
     groups: dict[str, set[str]] = {}
-    keys: dict[Any, str] = {}
-    for index, value in series.items():
+    keys: list[tuple[int, str]] = []
+    for position, value in enumerate(series):
         if missing_fn(value):
             continue
         key = " ".join(str(value).split()).casefold()
-        keys[index] = key
+        keys.append((position, key))
         groups.setdefault(key, set()).add(str(value).strip())
-    warnings = pd.Series(False, index=series.index)
-    for index, key in keys.items():
-        warnings.at[index] = len(groups[key]) > 1
-    return warnings
+    flags = [False] * len(series)
+    for position, key in keys:
+        flags[position] = len(groups[key]) > 1
+    return pd.Series(flags, index=series.index, dtype=bool)
 
 
 def _normalize_missing_markers(series: pd.Series) -> tuple[pd.Series, int]:

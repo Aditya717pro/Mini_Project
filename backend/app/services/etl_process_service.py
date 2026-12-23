@@ -264,6 +264,9 @@ def _execute_job(
                 35,
                 "Source file extracted and checked; starting clean, validate and preserve pipeline.",
             )
+            def report_pipeline_progress(stage: str, progress: int, message: str) -> None:
+                _set_progress(db, job, stage, min(progress, 70), message)
+
             options = _etl_options(dict(job.options_json or {}))
             pipeline = run_pipeline(
                 raw_path=raw_path,
@@ -274,6 +277,7 @@ def _execute_job(
                 version_id=str(uuid4()),
                 source_checksum=job.checksum_sha256,
                 options=options,
+                progress_callback=report_pipeline_progress,
             )
             processed_content = pipeline.processed_path.read_bytes()
             processed_checksum = _checksum(processed_content)

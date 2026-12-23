@@ -760,11 +760,12 @@ def apply_missing_values(
         masks[name] = mask
         values: list[Any] = []
         found: Counter[str] = Counter()
-        for position, value in enumerate(frame[column]):
-            if bool(mask.iloc[position]):
+        tokens = config.tokens_for(name)
+        for value, is_missing_value in zip(frame[column], mask, strict=True):
+            if is_missing_value:
                 label = _missing_value(
                     value,
-                    config.tokens_for(name),
+                    tokens,
                     empty=config.treat_empty_as_missing,
                     whitespace=config.treat_whitespace_as_missing,
                 )[1] or "(empty)"
@@ -774,11 +775,8 @@ def apply_missing_values(
                     standardisation_counts[label] += 1
                     found[label] += 1
                 values.append(None)
-                continue
-            values.append(value)
-            original = frame[column].iloc[position]
-            if not _same_value(original, value):
-                valid_values_preserved = False
+            else:
+                values.append(value)
         standardised[column] = pd.Series(values, index=frame.index, dtype=object)
         empty_cells = int(found.get("(empty)", 0))
         whitespace_cells = int(found.get("(whitespace)", 0))

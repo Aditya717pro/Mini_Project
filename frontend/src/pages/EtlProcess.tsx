@@ -110,6 +110,9 @@ export const EtlProcess = () => {
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
   const [activeJob, setActiveJob] = useState<EtlProcessJob | null>(null);
+  const [progressStalled, setProgressStalled] = useState(false);
+  const lastProgressRef = useRef(-1);
+  const stalledPollsRef = useRef(0);
   const [processModalOpen, setProcessModalOpen] = useState(false);
   const [processError, setProcessError] = useState('');
   const [busy, setBusy] = useState('');
@@ -169,6 +172,14 @@ export const EtlProcess = () => {
       try {
         const updated = await api.getEtlProcessJob(activeJob.id);
         setActiveJob(updated);
+        if (updated.progress > lastProgressRef.current) {
+          lastProgressRef.current = updated.progress;
+          stalledPollsRef.current = 0;
+          setProgressStalled(false);
+        } else {
+          stalledPollsRef.current += 1;
+          if (stalledPollsRef.current >= 4) setProgressStalled(true);
+        }
         if (updated.status === 'Completed') {
           setProcessError('');
           notify('success', `ETL Process completed: ${formatNumber(updated.rowsOut)} rows verified.`);
@@ -176,8 +187,8 @@ export const EtlProcess = () => {
         } else if (updated.status === 'Failed') {
           setProcessError(updated.errorMessage || 'ETL Process failed.');
         }
-      } catch (error) {
-        setProcessError(error instanceof Error ? error.message : 'Could not refresh job progress.');
+      } catch {
+        // Keep polling: the backend may be busy processing a large file.
       }
     }, 600);
     return () => window.clearInterval(timer);
@@ -228,6 +239,9 @@ export const EtlProcess = () => {
     setUploadPercent(0);
     setProcessError('');
     setActiveJob(null);
+    setProgressStalled(false);
+    lastProgressRef.current = -1;
+    stalledPollsRef.current = 0;
     setProcessModalOpen(true);
     try {
       // Automatic: same default ETL behavior as upload (preserve columns/rows, no opt-in destructive rules).
@@ -600,6 +614,7 @@ export const EtlProcess = () => {
         title="ETL Process"
         subtitle={modalJob?.title || title || 'Processing dataset'}
         percent={uploading ? uploadPercent : (modalJob?.progress ?? 0)}
+        indeterminate={!uploading && modalJob?.status === 'Processing' && progressStalled}
         stage={stageLabel}
         error={processError}
         dismissible={!uploading && modalJob?.status !== 'Processing'}

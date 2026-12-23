@@ -91,6 +91,10 @@ def run_etl(
             # never from a client-supplied identity string.
             config = config.with_server_approval(actor.email)
         options = replace(options, missing_values=config)
+    def report_pipeline_progress(stage: str, progress: int, message: str) -> None:
+        set_job_progress(db, job, stage=stage, progress=min(progress, 70))
+        log_job(db, job, stage, message)
+
     try:
         pipeline = run_pipeline(
             raw_path=raw_path,
@@ -101,6 +105,7 @@ def run_etl(
             version_id=processed_version_id,
             source_checksum=version.checksum_sha256 or "",
             options=options,
+            progress_callback=report_pipeline_progress,
         )
         set_job_progress(db, job, stage="load", progress=75)
         log_job(

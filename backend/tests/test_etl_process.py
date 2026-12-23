@@ -171,3 +171,32 @@ def test_etl_process_rejects_unsupported_format(client: TestClient, db_session: 
         data={},
     )
     assert response.status_code == 422, response.text
+
+
+def test_pipeline_reports_real_progress_and_verifies_persisted_rows(tmp_path) -> None:
+    from app.core.config import Settings
+    from app.etl.pipeline import run_pipeline
+    from app.models.enums import FileFormat
+    from app.services.storage_service import StorageService
+
+    raw_path = tmp_path / "large-ish.csv"
+    rows = ["participant_id,age_years,outcome"]
+    rows.extend(f"P{index},{20 + index % 60},{index % 2}" for index in range(600))
+    raw_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    milestones: list[tuple[str, int]] = []
+    result = run_pipeline(
+        raw_path=raw_path,
+        file_format=FileFormat.CSV,
+        approved_mapping={},
+        storage=StorageService(Settings()),
+        dataset_id="progress-dataset",
+        version_id="progress-version",
+        source_checksum="checksum",
+        progress_callback=lambda stage, progress, _message: milestones.append((stage, progress)),
+    )
+    assert [progress for _, progress in milestones] == sorted(progress for _, progress in milestones)
+    assert {"extract", "transform", "load", "verify"}.issubset({stage for stage, _ in milestones})
+    assert result.transformation_log["load_verification"]["passed"] is True
+    assert result.transformation_log["rows_out"] == 600
+
