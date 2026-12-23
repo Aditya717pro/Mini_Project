@@ -184,7 +184,7 @@ export const Repository = () => {
                             aria-label={`Download ${d.title}`}
                             title="Download"
                             data-testid={`repo-download-${d.id}`}
-                            disabled={!(d.status === 'Available' && (d.access === 'Open' || role === 'Administrator' || d.owner === user.name || approvedDatasetIds.has(d.id)))}
+                            disabled={!(d.access === 'Open' || d.isPublic || role === 'Administrator' || d.ownerId === user.id || d.owner === user.name || approvedDatasetIds.has(d.id))}
                             onClick={() => void downloadDataset(d)}
                           >
                             <Download size={15} />

@@ -9,8 +9,11 @@ export default defineConfig({
       '/api': {
         target: `http://127.0.0.1:${process.env.E2E_API_PORT ?? '8000'}`,
         changeOrigin: true,
+        timeout: 10 * 60 * 1000,
+        proxyTimeout: 10 * 60 * 1000,
         configure: (proxy) => {
           proxy.on('error', (_error, _request, response) => {
+            if (response.headersSent) return;
             response.writeHead(503, { 'Content-Type': 'application/json' });
             response.end(
               JSON.stringify({

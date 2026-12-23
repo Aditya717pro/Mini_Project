@@ -44,7 +44,6 @@ import type {
   EtlProcessJob,
   EtlProcessJobListItem,
   EtlProcessListResponse,
-  EtlProcessOptions,
   EtlProcessPreview,
   EtlProcessReport,
   EtlProcessStage,
@@ -105,11 +104,7 @@ export const EtlProcess = () => {
   const [extractPreview, setExtractPreview] = useState<ExtractPreview | null>(null);
   const [checksum, setChecksum] = useState('');
   const [title, setTitle] = useState('');
-  const [options, setOptions] = useState<EtlProcessOptions>({
-    medicalOnly: false,
-    removeDuplicates: false,
-    dropEmptyColumns: false,
-  });
+  // ETL Process runs with the same default preservation rules as upload (no optional destructive rules).
   const [fileError, setFileError] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -235,15 +230,11 @@ export const EtlProcess = () => {
     setActiveJob(null);
     setProcessModalOpen(true);
     try {
+      // Automatic: same default ETL behavior as upload (preserve columns/rows, no opt-in destructive rules).
       const created = await api.createEtlProcessJob(
         {
           file,
           title: title.trim() || undefined,
-          options: {
-            medicalOnly: Boolean(options.medicalOnly),
-            removeDuplicates: Boolean(options.removeDuplicates),
-            dropEmptyColumns: Boolean(options.dropEmptyColumns),
-          },
         },
         setUploadPercent,
       );
@@ -455,33 +446,10 @@ export const EtlProcess = () => {
                   data-testid="etl-process-title"
                 />
               </Field>
-              <div className="stack-sm">
-                <SectionTitle>Optional processing rules</SectionTitle>
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(options.medicalOnly)}
-                    onChange={(event) => setOptions((current) => ({ ...current, medicalOnly: event.target.checked }))}
-                  />
-                  <span>Medical columns only (opt-in privacy filtering)</span>
-                </label>
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(options.removeDuplicates)}
-                    onChange={(event) => setOptions((current) => ({ ...current, removeDuplicates: event.target.checked }))}
-                  />
-                  <span>Remove exact duplicate rows</span>
-                </label>
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(options.dropEmptyColumns)}
-                    onChange={(event) => setOptions((current) => ({ ...current, dropEmptyColumns: event.target.checked }))}
-                  />
-                  <span>Drop completely empty columns</span>
-                </label>
-              </div>
+              <Alert tone="info" title="Automatic ETL (same as upload)">
+                ETL runs automatically with the default governed pipeline: extract, transform, load, and verify. Original
+                values are preserved; no optional destructive rules are applied.
+              </Alert>
               <div className="inline-actions">
                 <Button type="submit" disabled={!file || uploading} data-testid="etl-process-start">
                   {uploading ? <Loader2 size={15} className="spin" /> : <ShieldCheck size={15} />}

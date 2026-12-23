@@ -33,7 +33,6 @@ import type {
   DatasetVersionComparison,
   DatasetVersionRecord,
   DatasetVersionsResponse,
-  Domain,
   EtlComparisonFormat,
   EtlJob,
   EtlJobListItem,
@@ -95,7 +94,7 @@ export interface UploadInput {
   generatedDatasetId?: string;
   title: string;
   description: string;
-  domain: Domain;
+  domain: string;
   access: AccessLevel;
   tags: string[];
   ageRange: string;
@@ -563,7 +562,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
               generatedDatasetId: input.generatedDatasetId,
               title: input.title,
               description: input.description,
-              domain: input.domain,
+              domain: input.domain.trim(),
               access: input.access,
               tags: input.tags,
               ageRange: input.ageRange,

@@ -190,10 +190,19 @@ export const AppLayout = () => {
 
           <div className="topbar-right">
             <div className="topbar-dataset-tools">
-              <span className="topbar-stat" title="Datasets visible to you">
+              <button
+                type="button"
+                className="topbar-stat topbar-stat-link"
+                title="Datasets you have and can access"
+                onClick={() => {
+                  setSidebarOpen(false);
+                  navigate('/repository');
+                }}
+                data-testid="topbar-dataset-count"
+              >
                 <Database size={14} />
                 {formatNumber(datasets.length)} datasets
-              </span>
+              </button>
               <button
                 type="button"
                 className="topbar-browse"

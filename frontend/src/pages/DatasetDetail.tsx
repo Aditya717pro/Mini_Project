@@ -39,7 +39,8 @@ export const DatasetDetail = () => {
   const isPublished = dataset?.isPublic === true;
   const approvedRequest = useMemo(() => requests.some((r) => r.datasetId === dataset?.id && r.direction === 'Outgoing' && r.status === 'Approved'), [requests, dataset?.id]);
   const hasAccess = isPublic || isPublished || role === 'Administrator' || isOwner || approvedRequest;
-  const canDownload = !!dataset && dataset.status === 'Available' && hasAccess;
+  // Backend allows download for any user with access (owner/admin/approved/open/public); status is not required.
+  const canDownload = !!dataset && hasAccess;
   const isSynthetic = dataset?.origin === 'Synthetic';
   const detailDatasetId = dataset?.id ?? '';
   const sourceGeneratedDatasetId = dataset?.sourceGeneratedDatasetId ?? '';

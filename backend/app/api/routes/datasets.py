@@ -1,12 +1,17 @@
 ﻿from __future__ import annotations
 
+import shutil
+import tempfile
 from io import BytesIO
+from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
 
 import pandas as pd
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from starlette.datastructures import UploadFile
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, get_app_settings, require_roles
 from app.core.config import Settings
@@ -536,23 +541,37 @@ async def upload_dataset(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser,
     settings: Annotated[Settings, Depends(get_app_settings)],
-    metadata: Annotated[str, Form()],
-    file: Annotated[UploadFile | None, File()] = None,
-    generated_dataset_id: Annotated[str | None, Form()] = None,
 ) -> UploadResponse:
     if user.role not in {UserRole.CONTRIBUTOR, UserRole.ADMINISTRATOR}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only contributors can upload datasets")
+    max_bytes = settings.max_upload_bytes
     try:
-        parsed_metadata = DatasetMetadataInput.model_validate_json(metadata)
+        form = await request.form(max_part_size=max_bytes + 2 * 1024 * 1024, max_files=2, max_fields=10)
+    except Exception as error:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Upload could not be parsed. Ensure the file is within the {max_bytes // (1024 * 1024)} MB limit.",
+        ) from error
+
+    metadata_raw = form.get("metadata")
+    if not isinstance(metadata_raw, str):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Missing upload metadata")
+    try:
+        parsed_metadata = DatasetMetadataInput.model_validate_json(metadata_raw)
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Invalid metadata: {error}",
         ) from error
 
+    generated_dataset_id = form.get("generated_dataset_id")
+    if not isinstance(generated_dataset_id, str) or not generated_dataset_id.strip():
+        generated_dataset_id = None
+
     try:
         if generated_dataset_id:
-            dataset, job = ingest_generated_dataset(
+            dataset, job = await run_in_threadpool(
+                ingest_generated_dataset,
                 db,
                 settings=settings,
                 user=user,
@@ -565,30 +584,43 @@ async def upload_dataset(
                 "Review every mapping suggestion, then approve and run the pipeline."
             )
         else:
-            if file is None:
+            file = form.get("file")
+            if not isinstance(file, UploadFile) or not file.filename:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="Select a file or provide a generated dataset ID",
                 )
-            content = await file.read()
-            if not content:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The uploaded file is empty"
+            suffix = Path(file.filename).suffix
+            temp_path: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+                    temp_path = Path(tmp.name)
+                    shutil.copyfileobj(file.file, tmp)
+                size = temp_path.stat().st_size
+                if size <= 0:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail="The uploaded file is empty",
+                    )
+                if size > settings.max_upload_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=f"File exceeds the {settings.max_upload_bytes // (1024 * 1024)} MB limit",
+                    )
+                dataset, job = await run_in_threadpool(
+                    create_upload,
+                    db,
+                    settings=settings,
+                    user=user,
+                    filename=file.filename or "upload",
+                    content=None,
+                    source_path=temp_path,
+                    metadata=parsed_metadata,
+                    request=request,
                 )
-            if len(content) > settings.max_upload_bytes:
-                raise HTTPException(
-                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                    detail=f"File exceeds the {settings.max_upload_bytes // (1024 * 1024)} MB limit",
-                )
-            dataset, job = create_upload(
-                db,
-                settings=settings,
-                user=user,
-                filename=file.filename or "upload",
-                content=content,
-                metadata=parsed_metadata,
-                request=request,
-            )
+            finally:
+                if temp_path is not None:
+                    temp_path.unlink(missing_ok=True)
             message = (
                 "Upload accepted. The ETL job is queued; start profiling, review every mapping suggestion, "
                 "then approve and run the pipeline."

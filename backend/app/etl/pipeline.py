@@ -234,14 +234,15 @@ def _effective_mapping(
 
 def run_pipeline(
     *,
-    raw_path: str | Path,
+    raw_path: Path,
     file_format: FileFormat,
     approved_mapping: dict[str, str | None],
     storage: StorageService,
     dataset_id: str,
     version_id: str,
-    source_checksum: str = "",
+    source_checksum: str,
     options: EtlOptions | None = None,
+    progress_callback=None,
 ) -> PipelineResult:
     options = options or EtlOptions()
     raw_profile = extract_dataset(

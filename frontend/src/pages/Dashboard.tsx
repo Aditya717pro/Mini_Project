@@ -173,13 +173,15 @@ export const Dashboard = () => {
       ) : null}
 
       <div className="stats-grid" style={{ width: '100%' }}>
-        <StatCard
-          label="Available Datasets"
-          value={available.length}
-          hint="Ready for research use"
-          icon={<Database size={20} />}
-          tone="info"
-        />
+        <Link to="/repository" className="stat-card-link" aria-label="View available datasets in My Repository">
+          <StatCard
+            label="Available Datasets"
+            value={available.length}
+            hint="Ready for research use"
+            icon={<Database size={20} />}
+            tone="info"
+          />
+        </Link>
       </div>
 
       {/* Graphs & Plots row 1: Domain distribution + Monthly trend */}

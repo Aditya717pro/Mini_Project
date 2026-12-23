@@ -160,6 +160,7 @@ const uploadWithProgress = <T>(
   new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_ROOT}${path}`);
+    xhr.timeout = 15 * 60 * 1000;
     const token = tokenStore.get();
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.upload.onprogress = (event) => {
@@ -191,6 +192,10 @@ const uploadWithProgress = <T>(
           ),
         ),
       );
+    xhr.ontimeout = () =>
+      reject(new ApiError(0, `Upload timed out while waiting for ${API_ROOT}${path}.`));
+    xhr.onabort = () =>
+      reject(new ApiError(0, `Upload was interrupted before ${API_ROOT}${path} responded.`));
     xhr.send(form);
   });
 
@@ -319,7 +324,7 @@ export interface UploadPayload {
   generatedDatasetId?: string;
   title: string;
   description: string;
-  domain: Domain;
+  domain: string;
   access: AccessLevel;
   tags: string[];
   ageRange: string;

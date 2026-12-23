@@ -441,6 +441,7 @@ export const OperationProgressModal = ({
   footer,
   dismissible = true,
   testId,
+  indeterminate = false,
 }: {
   open: boolean;
   variant: 'running' | 'success' | 'error';
@@ -454,6 +455,7 @@ export const OperationProgressModal = ({
   footer?: ReactNode;
   dismissible?: boolean;
   testId?: string;
+  indeterminate?: boolean;
 }) => (
   <Modal
     open={open}
@@ -469,9 +471,15 @@ export const OperationProgressModal = ({
         <div className="operation-progress-heading">
           <Loader2 className="spin" size={18} />
           <span>{stage || 'Working'}</span>
-          <strong aria-live="polite">{Math.round(percent)}%</strong>
+          {!indeterminate ? <strong aria-live="polite">{Math.round(percent)}%</strong> : <strong aria-live="polite">In progress</strong>}
         </div>
-        <ProgressBar value={percent} tone="info" height={12} />
+        {indeterminate ? (
+          <div className="progress-track" style={{ height: 12 }} role="progressbar" aria-label="Processing">
+            <div className="progress-fill tone-info progress-indeterminate" />
+          </div>
+        ) : (
+          <ProgressBar value={percent} tone="info" height={12} />
+        )}
         {detail ? <div className="operation-progress-detail">{detail}</div> : null}
       </div>
     ) : null}

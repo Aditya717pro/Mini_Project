@@ -3,7 +3,8 @@ from __future__ import annotations
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from starlette.datastructures import UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_app_settings
@@ -32,25 +33,51 @@ async def create_etl_process_job(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser,
     settings: Annotated[Settings, Depends(get_app_settings)],
-    file: Annotated[UploadFile, File()],
-    title: Annotated[str | None, Form()] = None,
-    options: Annotated[str | None, Form()] = None,
 ) -> EtlProcessJobResponse:
+    max_bytes = settings.max_upload_bytes
     try:
-        parsed_options = EtlProcessOptionsInput.model_validate_json(options) if options else EtlProcessOptionsInput()
-    except ValueError as error:
+        form = await request.form(max_part_size=max_bytes + 2 * 1024 * 1024, max_files=2, max_fields=10)
+    except Exception as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Invalid ETL options: {error}",
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Upload could not be parsed. Ensure the file is within the {max_bytes // (1024 * 1024)} MB limit.",
         ) from error
-    content = await file.read()
+    try:
+        file = form.get("file")
+        if not isinstance(file, UploadFile) or not file.filename:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Select a dataset file")
+        title = form.get("title")
+        options = form.get("options")
+        try:
+            parsed_options = (
+                EtlProcessOptionsInput.model_validate_json(options)
+                if isinstance(options, str) and options
+                else EtlProcessOptionsInput()
+            )
+        except ValueError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid ETL options: {error}",
+            ) from error
+        content = await file.read()
+        if not content:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The uploaded file is empty")
+        if len(content) > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"File exceeds the {max_bytes // (1024 * 1024)} MB limit",
+            )
+        filename = file.filename or "upload"
+        title_value = title if isinstance(title, str) else None
+    finally:
+        await form.close()
     job = etl_process_service.create_job(
         db,
         settings=settings,
         user=user,
-        filename=file.filename or "upload",
+        filename=filename,
         content=content,
-        title=title,
+        title=title_value,
         options=parsed_options,
         request=request,
         session_factory=_session_factory(request),

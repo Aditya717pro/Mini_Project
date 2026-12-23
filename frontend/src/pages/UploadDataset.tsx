@@ -40,7 +40,6 @@ import { extractFile, MAX_FILE_BYTES, UploadValidationError } from '../lib/extra
 import { formatBytes, formatNumber } from '../lib/format';
 import type {
   AccessLevel,
-  Domain,
   EtlJob,
   ExtractPreview,
   FileFormat,
@@ -74,7 +73,7 @@ type RequiredField = (typeof REQUIRED_FIELD_ORDER)[number];
 interface FormState {
   title: string;
   description: string;
-  domain: Domain | '';
+  domain: string;
   access: AccessLevel;
   tags: string;
   ageRange: string;
@@ -113,7 +112,7 @@ export const UploadDataset = () => {
   const inputRef = useRef<HTMLInputElement>(null);
   const fileFieldRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
-  const domainRef = useRef<HTMLSelectElement>(null);
+  const domainRef = useRef<HTMLInputElement>(null);
   const ageRangeRef = useRef<HTMLInputElement>(null);
   const [generatedDetail, setGeneratedDetail] = useState<SynthMedGeneratedDatasetDetail | null>(null);
 
@@ -322,7 +321,7 @@ export const UploadDataset = () => {
         handleEtlJobUpdate(await api.getJob(jobId));
       } catch (error) {
         recordStatusFetchFailure(jobId, error);
-        return;
+        // Keep polling: backend may be busy processing a large file or temporarily unreachable.
       }
     },
     [handleEtlJobUpdate, recordStatusFetchFailure],
@@ -336,7 +335,7 @@ export const UploadDataset = () => {
       sessionStorage.setItem(ETL_JOB_STORAGE_KEY, jobId);
       setAutoEtlStage('running');
       void pollEtlJob(jobId);
-      etlPollTimerRef.current = window.setInterval(() => void pollEtlJob(jobId), 600);
+      etlPollTimerRef.current = window.setInterval(() => void pollEtlJob(jobId), 1500);
     },
     [pollEtlJob, stopEtlPolling],
   );
@@ -453,7 +452,7 @@ export const UploadDataset = () => {
         generatedDatasetId: generatedDatasetId || undefined,
         title: form.title,
         description: form.description,
-        domain: form.domain as Domain,
+        domain: form.domain.trim(),
         access: form.access,
         tags: form.tags
           .split(',')
@@ -551,6 +550,12 @@ export const UploadDataset = () => {
                 uploadTransferPercent,
                 Math.max(etlPeakProgress, autoEtlJob?.progress ?? 0),
               )
+        }
+        indeterminate={
+          autoEtlStage === 'running' &&
+          uploadTransferPercent === 100 &&
+          Math.max(etlPeakProgress, autoEtlJob?.progress ?? 0) <= (autoEtlJob?.progress ?? 0) &&
+          ['Processing', 'Running', 'Profiling', 'Approved', 'Queued'].includes(autoEtlJob?.status ?? '')
         }
         stage={modalCopy.stageLabel}
         detail={modalCopy.detail}
@@ -739,20 +744,22 @@ export const UploadDataset = () => {
                 />
               </Field>
               <Field label="Medical domain" required error={errors.domain} htmlFor="domain">
-                <select
+                <input
                   ref={domainRef}
                   id="domain"
+                  list="domain-options"
                   className={errors.domain ? 'input input-invalid' : 'input'}
                   value={form.domain}
-                  onChange={(event) => setField('domain', event.target.value as Domain)}
+                  onChange={(event) => setField('domain', event.target.value)}
+                  placeholder="Select or type a medical domain"
                   aria-invalid={Boolean(errors.domain)}
                   aria-describedby={errors.domain ? 'domain-error' : undefined}
-                >
-                  <option value="">Select a medical domain</option>
+                />
+                <datalist id="domain-options">
                   {domains.map((domain) => (
-                    <option key={domain} value={domain}>{domain}</option>
+                    <option key={domain} value={domain} />
                   ))}
-                </select>
+                </datalist>
               </Field>
               <div className="field span-2">
                 <Field label="Description" hint="Optional" htmlFor="description">

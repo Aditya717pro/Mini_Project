@@ -27,6 +27,14 @@ def _checksum(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
+def _checksum_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
@@ -37,7 +45,8 @@ def create_upload(
     settings: Settings,
     user: User,
     filename: str,
-    content: bytes,
+    content: bytes | None = None,
+    source_path: Path | None = None,
     metadata: DatasetMetadataInput,
     origin: str = "Original",
     provenance_json: dict | None = None,
@@ -49,8 +58,22 @@ def create_upload(
     request: Request | None = None,
 ) -> tuple[Dataset, ETLJob]:
     file_format: FileFormat = format_for_extension(filename)
-    validate_upload(filename, content, settings.max_upload_bytes)
-    checksum = _checksum(content)
+    raw_bytes = content
+    if source_path is not None:
+        file_size = source_path.stat().st_size
+        if file_size <= 0:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The uploaded file is empty")
+        if file_size > settings.max_upload_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"File exceeds the {settings.max_upload_bytes // (1024 * 1024)} MB limit",
+            )
+        raw_bytes = source_path.read_bytes()
+    if raw_bytes is None:
+        raise ValueError("Either content or source_path must be provided")
+    validate_upload(filename, raw_bytes, settings.max_upload_bytes)
+    checksum = _checksum(raw_bytes)
+    file_size = len(raw_bytes)
     dataset_id = str(uuid4())
     version_id = str(uuid4())
     job_id = str(uuid4())
@@ -58,7 +81,7 @@ def create_upload(
     raw_path: Path | None = None
 
     try:
-        raw_path = storage.save_raw(dataset_id, "v1.0", filename, content)
+        raw_path = storage.save_raw(dataset_id, "v1.0", filename, raw_bytes)
         raw_relative_path = storage.relative_path(raw_path, kind="raw")
         options = EtlOptions(
             medical_only=bool(getattr(metadata, "medical_only", False)),
@@ -118,7 +141,7 @@ def create_upload(
             generation_model=generation_model,
             provenance_json=provenance_json or {},
             checksum_sha256=checksum,
-            file_size_bytes=len(content),
+            file_size_bytes=file_size,
             record_count=profile.row_count,
             column_count=profile.column_count,
             current_version_number=1,
@@ -133,7 +156,7 @@ def create_upload(
             version_label="v1.0",
             raw_file_path=raw_relative_path,
             checksum_sha256=checksum,
-            file_size_bytes=len(content),
+            file_size_bytes=file_size,
             record_count=profile.row_count,
             column_count=profile.column_count,
             profile_json=profile_payload,

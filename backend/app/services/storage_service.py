@@ -24,13 +24,31 @@ class StorageService:
         self.raw_root.mkdir(parents=True, exist_ok=True)
         self.processed_root.mkdir(parents=True, exist_ok=True)
 
-    def save_raw(self, dataset_id: str, version_label: str, filename: str, content: bytes) -> Path:
+    def save_raw(
+        self,
+        dataset_id: str,
+        version_label: str,
+        filename: str,
+        content: bytes | None = None,
+        *,
+        source_path: Path | None = None,
+    ) -> Path:
         dataset_id = _safe_component(dataset_id)
         filename = _safe_component(Path(filename).name)
         directory = self.raw_root / dataset_id[:2] / dataset_id
         directory.mkdir(parents=True, exist_ok=True)
         target = directory / f"{version_label}-{dataset_id[:8]}-{filename}"
-        target.write_bytes(content)
+        if source_path is not None:
+            with source_path.open("rb") as src, target.open("wb") as dst:
+                while True:
+                    chunk = src.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    dst.write(chunk)
+        else:
+            if content is None:
+                raise ValueError("Either content or source_path must be provided")
+            target.write_bytes(content)
         return target
 
     def processed_target(self, dataset_id: str, version_id: str, filename: str) -> Path:
