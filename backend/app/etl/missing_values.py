@@ -286,12 +286,6 @@ def _method(value: Any) -> str | None:
 def _missing_value(value: Any, tokens: set[str], *, empty: bool, whitespace: bool) -> tuple[bool, str | None]:
     if value is None:
         return True, "(null)"
-    try:
-        native = pd.isna(value)
-        if bool(native):
-            return True, "(null)"
-    except (TypeError, ValueError):
-        pass
     if isinstance(value, str):
         stripped = value.strip()
         if not stripped:
@@ -300,23 +294,29 @@ def _missing_value(value: Any, tokens: set[str], *, empty: bool, whitespace: boo
             if empty or whitespace:
                 return True, "(whitespace)" if value else "(empty)"
             return False, None
-        if stripped.casefold() in tokens:
+        if tokens and stripped.casefold() in tokens:
             return True, stripped
+        return False, None
+    try:
+        if bool(pd.isna(value)):
+            return True, "(null)"
+    except (TypeError, ValueError):
+        pass
     return False, None
 
 
 def missing_mask(series: pd.Series, config: MissingValueConfig, column: str) -> pd.Series:
-    tokens = config.tokens_for(column)
-    values = [
-        _missing_value(
-            value,
-            tokens,
-            empty=config.treat_empty_as_missing,
-            whitespace=config.treat_whitespace_as_missing,
-        )[0]
-        for value in series
-    ]
-    return pd.Series(values, index=series.index, dtype=bool)
+    tokens = {token.casefold() for token in config.tokens_for(column) if token}
+    native = series.isna()
+    is_string = series.map(lambda value: isinstance(value, str))
+    text = series.where(is_string, "").astype(str)
+    stripped = text.str.strip()
+    marker = stripped.str.casefold().isin(tokens - {""})
+    if config.treat_empty_as_missing:
+        marker |= stripped == ""
+    elif config.treat_whitespace_as_missing:
+        marker |= (stripped == "") & (text != "")
+    return (native | (is_string & marker)).astype(bool)
 
 
 def missing_predicate(config: MissingValueConfig, column: str) -> Callable[[Any], bool]:
@@ -330,7 +330,14 @@ def missing_predicate(config: MissingValueConfig, column: str) -> Callable[[Any]
 
 
 def standardised_missing(value: Any) -> bool:
-    return _missing_value(value, set(), empty=False, whitespace=False)[0]
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return False
+    try:
+        return bool(pd.isna(value))
+    except (TypeError, ValueError):
+        return False
 
 
 def _safe_number(value: Any) -> float | None:
@@ -486,6 +493,7 @@ class MissingValueResult:
     approval: dict[str, Any]
     indicator_columns: list[str] = field(default_factory=list)
     deleted_missing_by_column: dict[str, int] = field(default_factory=dict)
+    majority_cleanup: dict[str, Any] | None = None
     timestamp: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
     def as_report(self) -> dict[str, Any]:
@@ -506,6 +514,7 @@ class MissingValueResult:
             "indicatorColumns": self.indicator_columns,
             "deletedMissingByColumn": dict(self.deleted_missing_by_column),
             "approval": self.approval,
+            "majority_cleanup": self.majority_cleanup,
             "timestamp": self.timestamp,
             "validValuesPreserved": self.valid_values_preserved,
             "policy": (

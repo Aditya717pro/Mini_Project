@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Annotated, Literal
 from urllib.parse import quote
 
@@ -149,6 +150,21 @@ def get_etl_process_report(
     user: CurrentUser,
 ) -> EtlProcessReportResponse:
     return etl_process_service.get_report(db, job_id, user)
+
+
+@router.get("/jobs/{job_id}/report/download")
+def download_etl_process_report(
+    job_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+):
+    report = etl_process_service.get_report(db, job_id, user)
+    filename = f"etl_report_{job_id[:8]}.json"
+    return Response(
+        content=json.dumps(report.model_dump(mode="json"), indent=2, ensure_ascii=False).encode("utf-8"),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.post("/jobs/{job_id}/publish", response_model=UploadResponse, status_code=status.HTTP_201_CREATED)

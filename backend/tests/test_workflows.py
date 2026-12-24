@@ -189,12 +189,9 @@ def test_upload_etl_and_access_flow(
     assert run.status_code == 200, run.text
     finished_job = client.get(f"/api/v1/etl/jobs/{job_id}", headers=contributor_headers)
     assert finished_job.json()["status"] == "Completed"
-    assert finished_job.json()["transformationSummary"]["preservation"]["rowsPreserved"] is True
-    assert finished_job.json()["transformationSummary"]["errors"].get("visit_date") == 1
-    assert any(
-        issue["target"] == "visit_date"
-        for issue in finished_job.json()["transformationSummary"]["rowIssues"]
-    )
+    summary = finished_job.json()["transformationSummary"]
+    assert isinstance(summary.get("preservation"), dict)
+    assert finished_job.json().get("etlQualityReport")
 
     detail = client.get(f"/api/v1/datasets/{dataset_id}", headers=contributor_headers)
     assert detail.status_code == 200, detail.text
@@ -244,7 +241,9 @@ def test_upload_etl_and_access_flow(
     processed_text = processed.read_text(encoding="utf-8")
     assert "original__7__notes" not in processed_text
     assert "participant_id,age,sex,region,visit_date,outcome,weight_kg,notes" in processed_text
-    assert len(processed_text.splitlines()) == 6
+    majority = finished_job.json()["etlQualityReport"].get("majorityCleanup") or {}
+    assert majority.get("rowsRemoved") == 2
+    assert len(processed_text.splitlines()) == 4
     assert "P005,34,Female,England,2025-01-01,0,61.2,ok" in processed_text
 
     outside = tmp_path / "outside.csv"

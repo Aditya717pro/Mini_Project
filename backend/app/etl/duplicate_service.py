@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 from typing import Any
 
 import pandas as pd
 
 from app.etl.extract import is_missing
+from app.etl.missing_values import standardised_missing
 
 BOOLEAN_TOKENS = {
     "true": True,
@@ -15,6 +17,9 @@ BOOLEAN_TOKENS = {
     "y": True,
     "n": False,
 }
+_SEPARATOR = "\x01"
+_MISSING_KEY = "missing" + _SEPARATOR
+_DECIMAL_FORMAT = r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$"
 
 
 def normalize_duplicate_value(value: Any, missing_fn=is_missing) -> tuple[str, Any]:
@@ -40,6 +45,77 @@ def normalize_duplicate_value(value: Any, missing_fn=is_missing) -> tuple[str, A
     return ("text", " ".join(text.split()).casefold())
 
 
+@lru_cache(maxsize=200_000)
+def _normalize_string_key(text: str, *, native_only: bool = False) -> str:
+    stripped = text.strip()
+    if not stripped:
+        return _MISSING_KEY
+    lowered = stripped.casefold()
+    if not native_only and lowered in {"?", "na", "n/a", "n.a.", "null", "none", "nan", "<na>"}:
+        return _MISSING_KEY
+    if lowered in BOOLEAN_TOKENS:
+        return "boolean" + _SEPARATOR + str(BOOLEAN_TOKENS[lowered])
+    candidate = stripped.replace(",", "")
+    canonical = _canonical_decimal(candidate)
+    if canonical is not None:
+        return "number" + _SEPARATOR + canonical
+    return "text" + _SEPARATOR + " ".join(stripped.split()).casefold()
+
+
+def _canonical_decimal(candidate: str) -> str | None:
+    if len(candidate) > 32:
+        try:
+            number = Decimal(candidate)
+        except InvalidOperation:
+            return None
+        return format(number.normalize(), "f") if number.is_finite() else None
+    try:
+        number = float(candidate)
+    except ValueError:
+        return None
+    if number != number or number in (float("inf"), float("-inf")):
+        return None
+    negative = candidate.startswith("-")
+    body = candidate.lstrip("+-")
+    if "e" in body or "E" in body:
+        try:
+            return format(Decimal(candidate).normalize(), "f")
+        except InvalidOperation:
+            return None
+    int_part, dot, frac_part = body.partition(".")
+    int_part = int_part.lstrip("0") or "0"
+    frac_part = frac_part.rstrip("0")
+    canonical = int_part + ("." + frac_part if frac_part else "")
+    if negative:
+        canonical = "-" + canonical
+    return canonical
+
+
+def _normalize_value_cached(value: Any, *, native_only: bool = False) -> str:
+    if isinstance(value, str):
+        return _normalize_string_key(value, native_only=native_only)
+    if value is None or isinstance(value, (int, float)) and value != value:
+        return _MISSING_KEY
+    if isinstance(value, bool):
+        return "boolean" + _SEPARATOR + str(value)
+    if isinstance(value, pd.Timestamp):
+        return "datetime" + _SEPARATOR + value.isoformat()
+    try:
+        if pd.isna(value):
+            return _MISSING_KEY
+    except (TypeError, ValueError):
+        pass
+    return _normalize_string_key(str(value), native_only=native_only)
+
+
+def _normalized_column(series: pd.Series, *, missing_fn=is_missing) -> pd.Series:
+    if missing_fn is standardised_missing:
+        return series.map(lambda value: _normalize_value_cached(value, native_only=True))
+    if missing_fn is not is_missing:
+        return series.map(lambda value: _SEPARATOR.join(map(str, normalize_duplicate_value(value, missing_fn))))
+    return series.map(_normalize_value_cached)
+
+
 def detect_exact_duplicates(
     dataframe: pd.DataFrame, compared_columns: list[str], *, missing_fn=is_missing
 ) -> dict[str, Any]:
@@ -53,10 +129,7 @@ def detect_exact_duplicates(
             "keptSourceRows": [],
         }
     normalized = pd.DataFrame(
-        {
-            column: dataframe[column].map(lambda value: normalize_duplicate_value(value, missing_fn))
-            for column in columns
-        },
+        {column: _normalized_column(dataframe[column], missing_fn=missing_fn) for column in columns},
         index=dataframe.index,
     )
     duplicate_mask = normalized.duplicated(keep="first")

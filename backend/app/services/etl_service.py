@@ -254,6 +254,17 @@ def verify_processed_output(*, pipeline, processed_path: Path, storage: StorageS
     etl_options = EtlOptions.from_dict(pipeline.transformation_log.get("etl_options") or {})
     persisted_missing = analyse_missing_values(processed, etl_options.missing_values)
     expected_missing = pipeline.missing_result.after
+    if pipeline.transformation_log.get("majority_cleanup") is not None:
+        expected_column_set = set(expected_columns)
+        expected_missing = {
+            **expected_missing,
+            "totalColumns": len(expected_columns),
+            "columns": [
+                item
+                for item in expected_missing["columns"]
+                if item["column"] in expected_column_set
+            ],
+        }
     missing_statistics_match = (
         persisted_missing["totalMissingValues"] == expected_missing["totalMissingValues"]
         and persisted_missing["rowsWithMissing"] == expected_missing["rowsWithMissing"]

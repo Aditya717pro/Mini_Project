@@ -25,7 +25,7 @@ import {
   PageHeader,
   SectionTitle,
 } from '../components/ui';
-import { api } from '../lib/api';
+import { api, type UploadTransferStats } from '../lib/api';
 import { combinedUploadPercent } from '../lib/uploadProgress';
 import {
   createSubmissionGuard,
@@ -38,6 +38,7 @@ import { useDemo, type UploadInput } from '../store/DemoStore';
 import { domains } from '../data/mockData';
 import { extractFile, MAX_FILE_BYTES, UploadValidationError } from '../lib/extract';
 import { formatBytes, formatNumber } from '../lib/format';
+import { estimateStageEta, formatEta, formatThroughput, type StageEtaSample } from '../lib/progressEta';
 import type {
   AccessLevel,
   EtlJob,
@@ -134,11 +135,14 @@ export const UploadDataset = () => {
   const [autoEtlStatusErrorCode, setAutoEtlStatusErrorCode] = useState<number | null>(null);
   const [etlPeakProgress, setEtlPeakProgress] = useState(0);
   const [uploadTransferPercent, setUploadTransferPercent] = useState<number | null>(null);
+  const [transferStats, setTransferStats] = useState<UploadTransferStats | null>(null);
+  const [etlEtaSeconds, setEtlEtaSeconds] = useState<number | null>(null);
   const submitGuardRef = useRef(createSubmissionGuard());
   const etlPollTimerRef = useRef<number | null>(null);
   const etlJobIdRef = useRef('');
   const etlTaskRef = useRef('General clinical research');
   const etlPeakProgressRef = useRef(0);
+  const etaSamplesRef = useRef<StageEtaSample[]>([]);
   const etlTerminalHandledRef = useRef(false);
   const etlRecoveredRef = useRef(false);
 
@@ -291,6 +295,12 @@ export const UploadDataset = () => {
       if (progress !== etlPeakProgressRef.current) {
         etlPeakProgressRef.current = progress;
         setEtlPeakProgress(progress);
+        const samples = etaSamplesRef.current;
+        if (!samples.length || progress > samples[samples.length - 1].progress) {
+          samples.push({ progress, atMs: Date.now() });
+          if (samples.length > 12) samples.shift();
+          setEtlEtaSeconds(estimateStageEta(samples, progress));
+        }
       }
       if (job.status === 'Completed') {
         stopEtlPolling();
@@ -366,6 +376,9 @@ export const UploadDataset = () => {
     etlPeakProgressRef.current = 0;
     setEtlPeakProgress(0);
     setUploadTransferPercent(null);
+    setTransferStats(null);
+    setEtlEtaSeconds(null);
+    etaSamplesRef.current = [];
     setSubmitting(false);
   }, [clearEtlSession]);
 
@@ -472,10 +485,17 @@ export const UploadDataset = () => {
       setAutoEtlStatusErrorCode(null);
       etlPeakProgressRef.current = 0;
       setEtlPeakProgress(0);
+      etaSamplesRef.current = [];
+      setEtlEtaSeconds(null);
       setAutoEtlStage('running');
       setUploadTransferPercent(generatedDatasetId ? 100 : 0);
+      setTransferStats(null);
       try {
-        const result = await uploadDataset(input, setUploadTransferPercent);
+        const result = await uploadDataset(
+          input,
+          setUploadTransferPercent,
+          generatedDatasetId ? undefined : setTransferStats,
+        );
         setUploadTransferPercent(100);
         setFile(null);
         setPreview(null);
@@ -506,6 +526,11 @@ export const UploadDataset = () => {
     uploadError: autoEtlError,
     formatCount: formatNumber,
     transferPercent: uploadTransferPercent,
+    transferStats,
+    etlEtaLabel: formatEta(etlEtaSeconds),
+    formatBytes,
+    formatSpeed: formatThroughput,
+    formatEta,
   });
 
   return (

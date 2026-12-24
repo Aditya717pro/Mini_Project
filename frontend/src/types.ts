@@ -512,6 +512,7 @@ export interface EtlQualityReport {
   missingAfterByColumn?: Record<string, { missing?: number; missingPct?: number }>;
   options?: EtlOptionsSummary;
   preservation?: EtlPreservationSummary;
+  majorityCleanup?: unknown;
   dataQuality?: {
     completeness?: DataQualityMetric;
     uniqueness?: DataQualityMetric;

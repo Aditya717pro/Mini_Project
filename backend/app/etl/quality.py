@@ -5,8 +5,8 @@ from typing import Any
 
 import pandas as pd
 
-from app.etl.duplicate_service import normalize_duplicate_value
-from app.etl.extract import ExtractionProfile, infer_column_type, is_missing
+from app.etl.duplicate_service import _normalized_column
+from app.etl.extract import ExtractionProfile, infer_column_type, is_missing, missing_mask
 from app.etl.options import EtlOptions
 from app.etl.transform import (
     COMMON_SCHEMA,
@@ -24,11 +24,11 @@ def _percentage(numerator: int, denominator: int) -> float | None:
 
 
 def _missing_count(series: pd.Series) -> int:
-    return int(series.map(is_missing).sum())
+    return int(missing_mask(series).sum())
 
 
 def _duplicate_mask(keys: pd.Series) -> pd.Series:
-    return keys.map(normalize_duplicate_value).duplicated(keep="first")
+    return _normalized_column(keys).duplicated(keep="first")
 
 
 # Only columns explicitly mapped to a participant identity, or named as an
@@ -125,7 +125,7 @@ def _repeated_identifiers(
             columns.append(name)
     by_column: dict[str, Any] = {}
     for name in columns:
-        normalized = frame[name].map(normalize_duplicate_value)
+        normalized = _normalized_column(frame[name])
         repeated = normalized.duplicated(keep="first")
         by_column[name] = {
             "column": name,
@@ -239,7 +239,7 @@ def assess_quality(
     ]
     if compared_columns:
         row_keys = pd.DataFrame(
-            {column: frame[column].map(normalize_duplicate_value) for column in compared_columns},
+            {column: _normalized_column(frame[column]) for column in compared_columns},
             index=frame.index,
         )
         duplicate_mask = row_keys.duplicated(keep="first")

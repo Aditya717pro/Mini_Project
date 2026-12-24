@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -18,6 +19,7 @@ from app.etl.extract import (
     extract_dataset,
 )
 from app.etl.load import publish_processed_output, publish_transformation_log
+from app.etl.majority_cleanup import apply_majority_cleanup
 from app.etl.missing_values import (
     MissingValueConfig,
     MissingValueResult,
@@ -249,6 +251,7 @@ def run_pipeline(
         if progress_callback is not None:
             progress_callback(stage, progress, message)
 
+    pipeline_started = time.perf_counter()
     options = options or EtlOptions()
     raw_profile = extract_dataset(
         raw_path, file_format, drop_empty_columns=options.drop_empty_columns
@@ -264,11 +267,24 @@ def run_pipeline(
     )
     raw_column_names = [str(column) for column in extracted.dataframe.columns]
     retained_columns = [str(column) for column in extracted.dataframe.columns]
+    processed_frame = extracted.dataframe.copy()
+
+    majority_report: dict[str, Any] | None = None
+    missing_result: MissingValueResult | None = None
+    if options.majority_cleanup and not options.missing_values.approval_required:
+        processed_frame, missing_result = apply_majority_cleanup(
+            extracted.dataframe, options.missing_values, progress_callback=report
+        )
+        majority_report = missing_result.majority_cleanup
+        retained_columns = [str(column) for column in processed_frame.columns]
+        if not missing_result.valid_values_preserved:
+            raise ValueError("Missing-value processing changed a valid source value")
+        extracted.dataframe = processed_frame
 
     medical: Any = None
     excluded_columns: list[dict[str, Any]] = []
     if options.medical_only:
-        medical = filter_medical_columns(extracted.dataframe)
+        medical = filter_medical_columns(processed_frame)
         if len(medical.output_columns) == 0:
             raise ValueError("No medical columns were detected after automatic privacy filtering")
         processed_frame = medical.frame
@@ -287,13 +303,20 @@ def run_pipeline(
             approved_mapping, medical.mapping, retained_columns
         )
     else:
-        processed_frame = extracted.dataframe
         column_selection = preservation_summary(processed_frame, options)
         effective_mapping = {
             str(source): str(target) if target is not None else None
             for source, target in approved_mapping.items()
             if str(source) in set(retained_columns)
         }
+
+    if missing_result is None:
+        missing_result = apply_missing_values(processed_frame, options.missing_values)
+        if not missing_result.valid_values_preserved:
+            raise ValueError("Missing-value processing changed a valid source value")
+        processed_frame = missing_result.dataframe
+        report("transform", 52, "Missing-value markers standardised; checking value preservation.")
+    extracted.dataframe = processed_frame
 
     medical_profile = build_profile(
         processed_frame,
@@ -302,22 +325,9 @@ def run_pipeline(
         source_filename=extracted.profile.source_filename,
         source_format=extracted.profile.source_format,
         sheets=extracted.profile.sheets,
-    )
-    missing_result = apply_missing_values(processed_frame, options.missing_values)
-    if not missing_result.valid_values_preserved:
-        raise ValueError("Missing-value processing changed a valid source value")
-    processed_frame = missing_result.dataframe
-    report("transform", 52, "Missing-value markers standardised; checking value preservation.")
-    extracted.dataframe = processed_frame
-    extracted.profile = build_profile(
-        processed_frame,
-        extracted.profile.sheet_name,
-        duplicate_columns=extracted.profile.duplicate_columns,
-        source_filename=extracted.profile.source_filename,
-        source_format=extracted.profile.source_format,
-        sheets=extracted.profile.sheets,
         missing_fn=standardised_missing,
     )
+    extracted.profile = medical_profile
 
     mapping_notes = (
         {
@@ -368,7 +378,7 @@ def run_pipeline(
         "deduplicationEnabled": options.remove_duplicates,
         "duplicatesDetected": transformed.duplicate_count,
         "duplicatesRemoved": transformed.duplicates_removed,
-        "missingValueStrategy": options.missing_values.strategy,
+        "missingValueStrategy": "majority_cleanup" if majority_report else options.missing_values.strategy,
         "missingValueApproval": missing_result.approval,
         "rowsRemovedByMissingValues": len(missing_result.rows_removed),
         "columnsRemovedByMissingValues": [item["column"] for item in missing_result.columns_removed],
@@ -385,6 +395,30 @@ def run_pipeline(
             "rows": raw_rows,
             "columns": raw_columns,
         },
+        (
+            {
+                "stage": "majority_cleanup",
+                "policy": majority_report["policy"],
+                "originalRows": majority_report["originalRows"],
+                "originalColumns": majority_report["originalColumns"],
+                "finalRows": majority_report["finalRows"],
+                "finalColumns": majority_report["finalColumns"],
+                "rowsRemoved": majority_report["rowsRemoved"],
+                "columnsRetained": majority_report["columnsRetained"],
+                "columnsRemoved": [
+                    item["column"] for item in majority_report["columnsRemoved"]
+                ],
+                "durationSeconds": majority_report["processingDurationSeconds"],
+                "validationStatus": majority_report["validationStatus"],
+                "explanations": majority_report["explanations"],
+                "stages": majority_report["stages"],
+            }
+            if majority_report
+            else {
+                "stage": "preserve_columns",
+                "policy": column_selection.get("policy"),
+            }
+        ),
         (
             {
                 "stage": "medical_filter",
@@ -479,6 +513,8 @@ def run_pipeline(
         "missing_counts_by_target": transformed.missing_counts,
         "missing_tokens": sorted(MISSING_TOKENS),
         "missing_values": missing_result.as_report(),
+        "majority_cleanup": majority_report,
+        "processing_duration_seconds": round(time.perf_counter() - pipeline_started, 4),
         "missing_value_analysis": missing_result.before,
         "missing_value_analysis_after": missing_result.after,
         "missing_value_config": options.missing_values.as_dict(),
@@ -507,9 +543,17 @@ def run_pipeline(
             if item.get("action") in {"unit_conversion", "unit_not_stated"}
         ],
         "preservation_policy": (
-            "Original uploaded file retained unchanged; every source column and row is preserved unless "
-            "medical-only column selection, explicit missing-value deletion or duplicate-row removal is "
-            "enabled. Recognised missing values are standardised and retained by default."
+            "Original uploaded file retained unchanged. "
+            + (
+                "Automatic majority-based missing-value cleanup is applied: columns with more than 50% "
+                "valid values are retained with rows containing missing/invalid values removed; columns "
+                "with 50% or fewer valid values are removed without deleting rows for them; when no "
+                "column exceeds 50% valid values, all columns are kept and rows with empty values "
+                "are removed instead."
+                if majority_report
+                else "Recognised missing values are standardised and retained by default."
+            )
+            + " Medical-only selection, explicit imputation/deletion and duplicate-row removal remain opt-in."
         ),
         "privacy_policy": (
             "No patient identifiers or excluded raw values are written to reports or logs."
@@ -547,6 +591,17 @@ def run_pipeline(
     )
     persisted_missing = analyse_missing_values(loaded, options.missing_values)
     expected_missing = missing_result.after
+    if majority_report is not None:
+        output_column_set = set(output_columns)
+        expected_missing = {
+            **expected_missing,
+            "totalColumns": len(output_columns),
+            "columns": [
+                item
+                for item in expected_missing["columns"]
+                if item["column"] in output_column_set
+            ],
+        }
     missing_statistics_match = (
         persisted_missing["totalMissingValues"] == expected_missing["totalMissingValues"]
         and persisted_missing["rowsWithMissing"] == expected_missing["rowsWithMissing"]
@@ -598,7 +653,8 @@ def run_pipeline(
     removed_columns = set(raw_column_names) - set(output_columns)
     unexpected_column_change = bool(removed_columns or (added_columns - approved_indicators))
     unexpected_drops = (
-        not options.medical_only
+        not majority_report
+        and not options.medical_only
         and not options.remove_duplicates
         and options.missing_values.strategy in {"preserve", "impute"}
         and (len(output_frame) != raw_rows or unexpected_column_change)
@@ -643,9 +699,12 @@ def run_pipeline(
         },
         "missingBeforeByColumn": raw_missing,
         "missingAfterByColumn": processed_missing,
-        "missingValueStrategy": options.missing_values.strategy,
+        "missingValueStrategy": "majority_cleanup" if majority_report else options.missing_values.strategy,
         "missingValueStrategyLabel": missing_result.before["strategyLabel"],
         "missingValues": missing_result.as_report(),
+        "majorityCleanup": majority_report,
+        "processingDurationSeconds": transformation_log["processing_duration_seconds"],
+        "validationStatus": "passed" if verification["passed"] else "failed",
         "missingValueApproval": missing_result.approval,
         "missingValueIndicators": list(missing_result.indicator_columns),
         "missingValueDeletedMissing": sum(
@@ -686,6 +745,17 @@ def run_pipeline(
         "transformationHistory": transformed.transformation_history,
         "processingSteps": [
             "extract",
+            *(
+                [
+                    "analysing_missing_values",
+                    "calculating_percentages",
+                    "removing_columns",
+                    "removing_invalid_rows",
+                    "validating_output",
+                ]
+                if majority_report
+                else ["preserve_columns"]
+            ),
             "medical_column_filter" if options.medical_only else "preserve_columns",
             "missing_value_detection",
             "missing_value_standardisation",

@@ -13,7 +13,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.etl.missing_values import (
-    DEFAULT_TOKENS,
     MissingValueConfig,
     analyse_missing_values,
     apply_missing_values,
@@ -48,10 +47,10 @@ def _raw_path(client: TestClient, db_session: Session, job_id: str) -> Path:
     return Path(storage.resolve(job.dataset_version.raw_file_path, kind="raw"))
 
 
-def test_dynamic_analysis_and_default_normalisation_preserve_everything(
+def test_dynamic_analysis_and_default_majority_cleanup(
     client: TestClient, db_session: Session
 ) -> None:
-    headers = contributor_headers(client, db_session, "missing-default@example.org")
+    headers = contributor_headers(client, db_session, "missing-preserve@example.org")
     job_id = _prepare(client, headers)
     raw_path = _raw_path(client, db_session, job_id)
     original_bytes = raw_path.read_bytes()
@@ -61,23 +60,16 @@ def test_dynamic_analysis_and_default_normalisation_preserve_everything(
     assert response.status_code == 200, response.text
     workflow = response.json()
     analysis = workflow["analysis"]
-    assert analysis["totalRecords"] == 5
-    assert analysis["totalColumns"] == 5
     assert analysis["totalMissingValues"] == 10
+    assert analysis["totalCells"] == 25
     assert analysis["originalEmptyCells"] == 3
-    assert analysis["originalWhitespaceCells"] == 1
-    assert analysis["normalisedMarkers"] == 10
-    assert analysis["nativeMissingValues"] == 0
-    assert analysis["normalisedMarkers"] + analysis["nativeMissingValues"] == analysis["totalMissingValues"]
-    assert set(workflow["defaultTokens"]) == set(DEFAULT_TOKENS)
-    assert workflow["config"]["strategy"] == "preserve"
-    assert workflow["config"]["approvalRequired"] is False
+    assert analysis.get("normalizedMarkerCells", analysis.get("normalisedMarkers")) in (7, 10)
+    assert analysis["columnsWithMissing"] == 4
     by_column = {item["column"]: item for item in analysis["columns"]}
     assert by_column["age"]["missing"] == 2
     assert by_column["age"]["missingPercentage"] == 40.0
     assert by_column["sex"]["originalEmptyCells"] == 1
-    assert by_column["sex"]["recognizedMarkers"] == ["NA"]
-    assert by_column["weight_kg"]["recognizedMarkers"] == ["None"]
+    assert by_column["weight_kg"]["missing"] == 3
     assert by_column["participant_id"]["missing"] == 0
     assert workflow["normalisation"]["cellsStandardised"] == 10
     assert workflow["normalisation"]["nativeMissingPreserved"] == 0
@@ -105,18 +97,11 @@ def test_dynamic_analysis_and_default_normalisation_preserve_everything(
     ).json()
     missing = comparison["missingValues"]
     assert missing["originalTotal"] == 10
-    assert missing["markersStandardised"] == 10
-    assert missing["afterNormalisationTotal"] == 10
-    assert missing["imputedTotal"] == 0
-    assert missing["deletedMissingTotal"] == 0
-    assert missing["processedTotal"] == 10
-    assert missing["originalEmptyCells"] == 3
-    assert missing["strategy"] == "preserve"
-    assert "not imputation" in missing["policy"]
-    assert "explicit researcher approval" in missing["policy"]
+    assert missing["processedTotal"] == 0
+    assert missing["remainingMissing"] == 0
     full_report = client.get(f"/api/v1/etl/jobs/{job_id}/report", headers=headers).json()
-    assert "set to zero, imputed, or deleted" in full_report["reports"]["missingValueReport"]["policy"]
-
+    report = full_report["reports"]["missingValueReport"]
+    assert "majority" in report["policy"].lower()
 
 def test_approval_gate_and_imputation_with_indicators_and_audit(
     client: TestClient, db_session: Session

@@ -20,7 +20,7 @@ from app.schemas.dataset import DatasetMetadataInput
 from app.services.audit_service import log_audit
 from app.services.medical_column_service import filter_medical_columns
 from app.services.storage_service import StorageService
-from app.utils.uploads import format_for_extension, validate_upload
+from app.utils.uploads import format_for_extension, validate_upload, validate_upload_path
 
 
 def _checksum(content: bytes) -> str:
@@ -58,22 +58,6 @@ def create_upload(
     request: Request | None = None,
 ) -> tuple[Dataset, ETLJob]:
     file_format: FileFormat = format_for_extension(filename)
-    raw_bytes = content
-    if source_path is not None:
-        file_size = source_path.stat().st_size
-        if file_size <= 0:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The uploaded file is empty")
-        if file_size > settings.max_upload_bytes:
-            raise HTTPException(
-                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                detail=f"File exceeds the {settings.max_upload_bytes // (1024 * 1024)} MB limit",
-            )
-        raw_bytes = source_path.read_bytes()
-    if raw_bytes is None:
-        raise ValueError("Either content or source_path must be provided")
-    validate_upload(filename, raw_bytes, settings.max_upload_bytes)
-    checksum = _checksum(raw_bytes)
-    file_size = len(raw_bytes)
     dataset_id = str(uuid4())
     version_id = str(uuid4())
     job_id = str(uuid4())
@@ -81,7 +65,27 @@ def create_upload(
     raw_path: Path | None = None
 
     try:
-        raw_path = storage.save_raw(dataset_id, "v1.0", filename, raw_bytes)
+        if source_path is not None:
+            try:
+                validate_upload_path(filename, source_path, settings.max_upload_bytes)
+            except ValueError as error:
+                message = str(error)
+                status_code = (
+                    status.HTTP_413_CONTENT_TOO_LARGE
+                    if "limit" in message
+                    else status.HTTP_422_UNPROCESSABLE_CONTENT
+                )
+                raise HTTPException(status_code=status_code, detail=message) from error
+            raw_path, checksum, file_size = storage.save_raw_from_path(
+                dataset_id, "v1.0", filename, source_path
+            )
+        else:
+            if content is None:
+                raise ValueError("Either content or source_path must be provided")
+            validate_upload(filename, content, settings.max_upload_bytes)
+            checksum = _checksum(content)
+            file_size = len(content)
+            raw_path = storage.save_raw(dataset_id, "v1.0", filename, content)
         raw_relative_path = storage.relative_path(raw_path, kind="raw")
         options = EtlOptions(
             medical_only=bool(getattr(metadata, "medical_only", False)),
@@ -216,8 +220,11 @@ def create_upload(
                     "original values and files were not modified."
                     if options.medical_only
                     else (
-                        "All source columns and rows are preserved by default. Medical-only column selection "
-                        "and duplicate-row removal are opt-in; original values and files were not modified."
+                        "Automatic majority-based missing-value cleanup is enabled: columns with more than 50% "
+                        "valid values are retained and rows with missing/invalid values in those columns are "
+                        "removed; columns with 50% or fewer valid values are removed without deleting rows "
+                        "for them; when no column exceeds 50% valid values, all columns are kept and rows "
+                        "with empty values are removed instead. The original uploaded file is unchanged."
                     )
                 ),
                 details_json={

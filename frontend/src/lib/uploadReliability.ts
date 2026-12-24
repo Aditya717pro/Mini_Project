@@ -199,13 +199,25 @@ export const stageLabelForJob = (job: EtlJobStatusSnapshot | null): string => {
   if (job.status === 'Profiling') return 'Profiling medical columns';
   if (job.status === 'Approved') return 'Applying medical-only mappings';
   if (job.status === 'Processing' || job.status === 'Running') {
-    if (job.currentStage === 'verify') return 'Verifying processed output';
-    if (job.currentStage === 'load') return 'Loading processed dataset';
-    if (job.currentStage === 'transform') return 'Transforming medical columns';
-    return 'Extracting source file';
+    const stage = job.currentStage;
+    if (stage === 'verify' || stage === 'Validating output') return 'Validating output';
+    if (stage === 'load' || stage === 'Saving processed dataset') return 'Saving processed dataset';
+    if (stage === 'Analysing missing values') return 'Analysing missing values';
+    if (stage === 'Calculating percentages') return 'Calculating percentages';
+    if (stage === 'Removing columns') return 'Removing columns';
+    if (stage === 'Removing invalid rows') return 'Removing invalid rows';
+    if (stage === 'transform') return 'Transforming medical columns';
+    return 'Reading dataset';
   }
   return 'Finalising repository record';
 };
+
+export interface UploadTransferSnapshot {
+  loadedBytes: number;
+  totalBytes: number;
+  bytesPerSecond: number | null;
+  etaSeconds: number | null;
+}
 
 export interface UploadModalState {
   stage: UploadModalStage;
@@ -215,7 +227,46 @@ export interface UploadModalState {
   uploadError: string;
   formatCount?: (value: number) => string;
   transferPercent?: number | null;
+  transferStats?: UploadTransferSnapshot | null;
+  etlEtaLabel?: string | null;
+  formatBytes?: (bytes: number) => string;
+  formatSpeed?: (bytesPerSecond: number | null) => string;
+  formatEta?: (seconds: number | null) => string;
 }
+
+type ProgressDetailContext = Pick<
+  UploadModalState,
+  | 'job'
+  | 'formatCount'
+  | 'transferPercent'
+  | 'transferStats'
+  | 'etlEtaLabel'
+  | 'formatBytes'
+  | 'formatSpeed'
+  | 'formatEta'
+>;
+
+const progressDetail = (state: ProgressDetailContext): string => {
+  const job = state.job;
+  const base = job
+    ? `Backend status ${job.status} · ${(state.formatCount ?? ((value: number) => String(value)))(job.rowsIn ?? 0)} rows in · ` +
+      `${(state.formatCount ?? ((value: number) => String(value)))(job.rowsOut ?? 0)} rows out`
+    : 'The repository record and governed ETL job are being created.';
+  const stats = state.transferStats;
+  const parts = [base];
+  if (stats && stats.totalBytes > 0 && state.formatBytes) {
+    parts.push(
+      `${state.formatBytes(stats.loadedBytes)} of ${state.formatBytes(stats.totalBytes)} uploaded`,
+    );
+  }
+  if (stats?.bytesPerSecond && state.formatSpeed) parts.push(state.formatSpeed(stats.bytesPerSecond));
+  const etaLabel =
+    state.transferPercent != null && state.transferPercent < 100
+      ? state.formatEta?.(stats?.etaSeconds ?? null)
+      : state.etlEtaLabel;
+  if (etaLabel) parts.push(etaLabel);
+  return parts.join(' · ');
+};
 
 export const uploadModalCopy = ({
   stage,
@@ -225,16 +276,28 @@ export const uploadModalCopy = ({
   uploadError,
   formatCount = (value) => String(value),
   transferPercent = null,
+  transferStats = null,
+  etlEtaLabel = null,
+  formatBytes,
+  formatSpeed,
+  formatEta,
 }: UploadModalState): UploadModalCopy => {
+  const detailContext = {
+    job,
+    formatCount,
+    transferPercent,
+    transferStats,
+    etlEtaLabel,
+    formatBytes,
+    formatSpeed,
+    formatEta,
+  };
   if (stage === 'success') {
     return {
       title: 'Uploaded successfully!',
       subtitle: 'Your dataset has been uploaded successfully.',
       stageLabel: 'Completed',
-      detail: job
-        ? `Backend status ${job.status} · ${formatCount(job.rowsIn ?? 0)} rows in · ` +
-          `${formatCount(job.rowsOut ?? 0)} rows out`
-        : 'The repository record and governed ETL job are being created.',
+      detail: progressDetail(detailContext),
       error: '',
     };
   }
@@ -297,10 +360,7 @@ export const uploadModalCopy = ({
         : job
           ? stageLabelForJob(job)
           : 'Registering dataset',
-    detail: job
-      ? `Backend status ${job.status} · ${formatCount(job.rowsIn ?? 0)} rows in · ` +
-        `${formatCount(job.rowsOut ?? 0)} rows out`
-      : 'The repository record and governed ETL job are being created.',
+    detail: progressDetail(detailContext),
     error: '',
   };
 };

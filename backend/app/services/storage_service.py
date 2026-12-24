@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -50,6 +51,24 @@ class StorageService:
                 raise ValueError("Either content or source_path must be provided")
             target.write_bytes(content)
         return target
+
+    def save_raw_from_path(
+        self, dataset_id: str, version_label: str, filename: str, source_path: Path
+    ) -> tuple[Path, str, int]:
+        """Stream a staged upload into raw storage while computing SHA-256 in one pass."""
+        dataset_id = _safe_component(dataset_id)
+        filename = _safe_component(Path(filename).name)
+        directory = self.raw_root / dataset_id[:2] / dataset_id
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / f"{version_label}-{dataset_id[:8]}-{filename}"
+        digest = hashlib.sha256()
+        size = 0
+        with source_path.open("rb") as src, target.open("wb") as dst:
+            for chunk in iter(lambda: src.read(1024 * 1024), b""):
+                digest.update(chunk)
+                dst.write(chunk)
+                size += len(chunk)
+        return target, digest.hexdigest(), size
 
     def processed_target(self, dataset_id: str, version_id: str, filename: str) -> Path:
         dataset_id = _safe_component(dataset_id)

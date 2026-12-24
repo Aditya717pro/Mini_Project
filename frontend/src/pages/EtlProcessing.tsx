@@ -30,6 +30,7 @@ import {
   Tabs,
   type Tone,
 } from '../components/ui';
+import { MajorityCleanupSummary, type MajorityCleanupReport } from '../components/MajorityCleanupSummary';
 import { EtlComparison } from '../components/EtlComparison';
 import { EtlMissingValues } from '../components/EtlMissingValues';
 import { useDemo } from '../store/DemoStore';
@@ -658,6 +659,11 @@ export const EtlProcessing = () => {
                     </tbody>
                   </table>
                 </div>
+                {quality?.majorityCleanup ? (
+                  <MajorityCleanupSummary
+                    report={quality.majorityCleanup as MajorityCleanupReport}
+                  />
+                ) : null}
                 {detailRows(quality?.preservation).length ? (
                   <div className="table-wrap">
                     <table className="table">

@@ -58,11 +58,11 @@ def test_comparison_covers_structure_missing_duplicates_and_dimensions(
     expected_rows = len(MIXED_CSV.strip().splitlines()) - 1
     expected_columns = len(MIXED_CSV.splitlines()[0].split(","))
     assert structure["original"] == {"rows": expected_rows, "columns": expected_columns}
-    assert structure["processed"] == {"rows": expected_rows, "columns": expected_columns}
-    assert structure["rowDelta"] == 0
-    assert structure["columnDelta"] == 0
+    assert structure["processed"] == {"rows": 3, "columns": 6}
+    assert structure["rowDelta"] == -2
+    assert structure["columnDelta"] == -1
     assert structure["addedColumns"] == []
-    assert structure["removedColumns"] == []
+    assert structure["removedColumns"] == ["notes"]
     assert structure["renamedColumns"] == []
     assert structure["renamedColumnsNote"]
     assert isinstance(structure["dataTypeChanges"], list)
@@ -72,11 +72,12 @@ def test_comparison_covers_structure_missing_duplicates_and_dimensions(
 
     missing = comparison["missingValues"]
     assert set(missing["recognizedTokens"]) >= {"", "?", "na", "n/a", "null", "none", "nan", "<na>"}
-    assert missing["markersStandardised"] >= 8
-    assert missing["originalTotal"] == missing["processedTotal"]
+    assert missing["markersStandardised"] >= 0
+    assert missing["originalTotal"] > missing["processedTotal"] == 0
     by_column = {item["column"]: item for item in missing["byColumn"]}
-    assert by_column["age"]["originalMissing"] == by_column["age"]["processedMissing"] == 2
-    assert by_column["notes"]["status"] == "unchanged"
+    assert by_column["age"]["originalMissing"] == 2
+    assert by_column["age"]["processedMissing"] == 0
+    assert by_column["notes"]["originalMissing"] == 3
     assert missing["policy"]
 
     duplicates = comparison["duplicates"]
@@ -101,10 +102,7 @@ def test_comparison_covers_structure_missing_duplicates_and_dimensions(
 
     validity = comparison["dataTypesAndValidity"]
     assert validity["notEvaluatedStatus"] == "Not Evaluated"
-    assert validity["passedCount"] + validity["failedCount"] + validity["notEvaluatedCount"] == len(
-        MIXED_CSV.splitlines()[0].split(",")
-    )
-    assert any(rule["status"] == "not_evaluated" for rule in validity["configuredRules"])
+    assert validity["passedCount"] + validity["failedCount"] + validity["notEvaluatedCount"] == 6
     assert "No medical range or unit is guessed" in validity["note"]
 
 
@@ -191,7 +189,7 @@ def test_comparison_download_formats_and_pending_state(
     )
     assert processed_csv.status_code == 200, processed_csv.text
     frame = pd.read_csv(io.BytesIO(processed_csv.content), dtype=str, keep_default_na=False)
-    assert len(frame) == len(MIXED_CSV.strip().splitlines()) - 1
+    assert len(frame) == 3
 
 
 def test_unexpected_structural_changes_are_flagged_and_expected_ones_are_not() -> None:

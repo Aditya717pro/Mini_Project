@@ -75,12 +75,12 @@ class ExtractResult:
 def is_missing(value: Any) -> bool:
     if value is None:
         return True
+    if isinstance(value, str):
+        return value.strip().lower() in MISSING_TOKENS
     try:
-        if pd.isna(value):
-            return True
+        return bool(pd.isna(value))
     except (TypeError, ValueError):
         return False
-    return isinstance(value, str) and value.strip().lower() in MISSING_TOKENS
 
 
 def json_value(value: Any, *, missing_fn=is_missing) -> Any:
@@ -93,10 +93,30 @@ def json_value(value: Any, *, missing_fn=is_missing) -> Any:
     return str(value)
 
 
+_TYPE_SAMPLE_LIMIT = 5000
+
+
+def missing_mask(series: pd.Series) -> pd.Series:
+    """Vectorised equivalent of is_missing for profiling."""
+    native = series.isna()
+    is_string = series.map(lambda value: isinstance(value, str))
+    text = series.where(is_string, "").astype(str)
+    stripped = text.str.strip()
+    marker = stripped.str.lower().isin(MISSING_TOKENS - {""}) | (stripped == "")
+    return (native | (is_string & marker)).astype(bool)
+
+
 def _present_values(series: pd.Series, *, missing_fn=is_missing) -> list[str]:
-    # Materialise present values once. Profiling used to rebuild this list in
-    # every inference helper, which dominated upload time for wide files.
-    return [str(value).strip() for value in series if not missing_fn(value)]
+    # Materialise present values once using a vectorised mask for the default
+    # predicate, and sample large columns deterministically for type heuristics.
+    if missing_fn is is_missing:
+        present = series.loc[~missing_mask(series)]
+    else:
+        present = series.loc[[not missing_fn(value) for value in series]]
+    if len(present) > _TYPE_SAMPLE_LIMIT:
+        step = max(1, len(present) // _TYPE_SAMPLE_LIMIT)
+        present = present.iloc[::step]
+    return [str(value).strip() for value in present]
 
 
 def _date_counts(present: Sequence[str]) -> tuple[int, int]:

@@ -34,10 +34,12 @@ import {
   Tabs,
   type Tone,
 } from '../components/ui';
-import { api } from '../lib/api';
+import { MajorityCleanupSummary, type MajorityCleanupReport } from '../components/MajorityCleanupSummary';
+import { api, type UploadTransferStats } from '../lib/api';
 import { domains } from '../data/mockData';
 import { extractFile, MAX_FILE_BYTES, UploadValidationError } from '../lib/extract';
 import { formatBytes, formatDateTime, formatNumber } from '../lib/format';
+import { estimateStageEta, formatEta, formatThroughput, type StageEtaSample } from '../lib/progressEta';
 import { useDemo } from '../store/DemoStore';
 import type {
   AccessLevel,
@@ -109,10 +111,13 @@ export const EtlProcess = () => {
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
+  const [transferStats, setTransferStats] = useState<UploadTransferStats | null>(null);
+  const [etlEtaSeconds, setEtlEtaSeconds] = useState<number | null>(null);
   const [activeJob, setActiveJob] = useState<EtlProcessJob | null>(null);
   const [progressStalled, setProgressStalled] = useState(false);
   const lastProgressRef = useRef(-1);
   const stalledPollsRef = useRef(0);
+  const etaSamplesRef = useRef<StageEtaSample[]>([]);
   const [processModalOpen, setProcessModalOpen] = useState(false);
   const [processError, setProcessError] = useState('');
   const [busy, setBusy] = useState('');
@@ -176,6 +181,12 @@ export const EtlProcess = () => {
           lastProgressRef.current = updated.progress;
           stalledPollsRef.current = 0;
           setProgressStalled(false);
+          const samples = etaSamplesRef.current;
+          if (!samples.length || updated.progress > samples[samples.length - 1].progress) {
+            samples.push({ progress: updated.progress, atMs: Date.now() });
+            if (samples.length > 12) samples.shift();
+            setEtlEtaSeconds(estimateStageEta(samples, updated.progress));
+          }
         } else {
           stalledPollsRef.current += 1;
           if (stalledPollsRef.current >= 4) setProgressStalled(true);
@@ -237,20 +248,23 @@ export const EtlProcess = () => {
     }
     setUploading(true);
     setUploadPercent(0);
+    setTransferStats(null);
+    setEtlEtaSeconds(null);
     setProcessError('');
     setActiveJob(null);
     setProgressStalled(false);
     lastProgressRef.current = -1;
     stalledPollsRef.current = 0;
+    etaSamplesRef.current = [];
     setProcessModalOpen(true);
     try {
-      // Automatic: same default ETL behavior as upload (preserve columns/rows, no opt-in destructive rules).
       const created = await api.createEtlProcessJob(
         {
           file,
           title: title.trim() || undefined,
         },
         setUploadPercent,
+        setTransferStats,
       );
       setActiveJob(created);
       if (created.status === 'Completed') {
@@ -392,9 +406,26 @@ export const EtlProcess = () => {
     : modalJob && modalJob.status === 'Completed'
       ? 'success'
       : 'running';
+  const transferDetail =
+    uploading && transferStats && transferStats.totalBytes > 0
+      ? `${formatBytes(transferStats.loadedBytes)} / ${formatBytes(transferStats.totalBytes)}`
+      : '';
+  const transferSpeed = uploading ? formatThroughput(transferStats?.bytesPerSecond ?? null) : '';
   const stageLabel = uploading
-    ? `Uploading source file (${Math.round(uploadPercent)}%)`
-    : STAGE_LABELS[modalJob?.currentStage || 'extract'] || 'Running ETL Process';
+    ? [
+        `Uploading source file (${Math.round(uploadPercent)}%)`,
+        transferDetail,
+        transferSpeed,
+        formatEta(transferStats?.etaSeconds ?? null),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : [
+        STAGE_LABELS[modalJob?.currentStage || 'extract'] || 'Running ETL Process',
+        modalJob?.status === 'Processing' ? formatEta(etlEtaSeconds) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
 
   return (
     <div className="stack" data-testid="etl-process-page">
@@ -621,10 +652,19 @@ export const EtlProcess = () => {
         onClose={() => setProcessModalOpen(false)}
         detail={
           modalJob?.status === 'Completed' ? (
-            <div className="review-grid">
-              <InfoRow label="Rows">{formatNumber(modalJob.rowsIn)} → {formatNumber(modalJob.rowsOut)}</InfoRow>
-              <InfoRow label="Columns">{formatNumber(modalJob.columnsIn)} → {formatNumber(modalJob.columnsOut)}</InfoRow>
-              <InfoRow label="Format">{modalJob.availableFormats.join(', ') || 'CSV'}</InfoRow>
+            <div className="stack-sm">
+              <div className="review-grid">
+                <InfoRow label="Rows">{formatNumber(modalJob.rowsIn)} → {formatNumber(modalJob.rowsOut)}</InfoRow>
+                <InfoRow label="Columns">{formatNumber(modalJob.columnsIn)} → {formatNumber(modalJob.columnsOut)}</InfoRow>
+                <InfoRow label="Format">{modalJob.availableFormats.join(', ') || 'CSV'}</InfoRow>
+              </div>
+              <MajorityCleanupSummary
+                report={
+                  (modalJob.etlQualityReport?.majorityCleanup as MajorityCleanupReport | undefined)
+                  ?? (modalJob.summary?.majority_cleanup as MajorityCleanupReport | undefined)
+                }
+                compact
+              />
             </div>
           ) : undefined
         }
@@ -682,6 +722,14 @@ export const EtlProcess = () => {
         onClose={() => setReportJobId(null)}
         wide
         testId="etl-process-report-modal"
+        footer={
+          reportJobId ? (
+            <>
+              <Button variant="secondary" onClick={() => void api.downloadEtlProcessJobReport(reportJobId).catch((error) => notify('error', error instanceof Error ? error.message : 'Could not download ETL report.'))}>Download ETL Report</Button>
+              <Button onClick={() => setReportJobId(null)}>Close</Button>
+            </>
+          ) : undefined
+        }
       >
         {reportError ? <Alert tone="danger" title="Report unavailable">{reportError}</Alert> : null}
         {!report && !reportError ? <div className="muted">Loading ETL report…</div> : null}
@@ -695,6 +743,10 @@ export const EtlProcess = () => {
               <InfoRow label="Verification passed">{displayValue(report.etlQualityReport.verificationPassed)}</InfoRow>
               <InfoRow label="Checksum"><code className="code small">{report.processedChecksumSha256?.slice(0, 20) || report.checksumSha256.slice(0, 20)}…</code></InfoRow>
             </div>
+            <MajorityCleanupSummary
+              report={(report.etlQualityReport.majorityCleanup as MajorityCleanupReport | undefined)
+                ?? (report.summary.majority_cleanup as MajorityCleanupReport | undefined)}
+            />
             {Object.entries(report.etlQualityReport).length ? (
               <div>
                 <SectionTitle>Quality report</SectionTitle>

@@ -685,37 +685,41 @@ def transform_dataset(
                 affected_records=range_categories,
             )
 
-        for index in frame.index:
-            position = int(index)
-            if bool(errors.at[index]):
-                validation_flags[position].append(f"{schema_target}:error")
-                row_issues.append(
-                    {
-                        "originalRow": int(original_rows.at[index]),
-                        "row": int(original_rows.at[index]),
-                        "source": source_name,
-                        "target": schema_target,
-                        "severity": "error",
-                        "code": "invalid_value",
-                        "message": (
-                            f"Invalid value for {schema_target}; "
-                            "the approved medical value was preserved and flagged."
-                        ),
-                    }
-                )
-            if bool(warnings.at[index]):
-                validation_flags[position].append(f"{schema_target}:review")
-                row_issues.append(
-                    {
-                        "originalRow": int(original_rows.at[index]),
-                        "row": int(original_rows.at[index]),
-                        "source": source_name,
-                        "target": schema_target,
-                        "severity": "warning",
-                        "code": "review_value",
-                        "message": f"Value for {schema_target} requires review; no automatic correction was made.",
-                    }
-                )
+        if errors.any() or warnings.any():
+            error_flags = errors.tolist()
+            warning_flags = warnings.tolist()
+            original_row_values = original_rows.tolist()
+            for position, (is_error, is_warning) in enumerate(zip(error_flags, warning_flags, strict=True)):
+                original_row = int(original_row_values[position])
+                if is_error:
+                    validation_flags[position].append(f"{schema_target}:error")
+                    row_issues.append(
+                        {
+                            "originalRow": original_row,
+                            "row": original_row,
+                            "source": source_name,
+                            "target": schema_target,
+                            "severity": "error",
+                            "code": "invalid_value",
+                            "message": (
+                                f"Invalid value for {schema_target}; "
+                                "the approved medical value was preserved and flagged."
+                            ),
+                        }
+                    )
+                if is_warning:
+                    validation_flags[position].append(f"{schema_target}:review")
+                    row_issues.append(
+                        {
+                            "originalRow": original_row,
+                            "row": original_row,
+                            "source": source_name,
+                            "target": schema_target,
+                            "severity": "warning",
+                            "code": "review_value",
+                            "message": f"Value for {schema_target} requires review; no automatic correction was made.",
+                        }
+                    )
         result.mapped_columns.append(source_name)
         _log(
             result,

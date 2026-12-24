@@ -8,9 +8,12 @@ import pandas as pd
 from app.etl.missing_values import STRATEGY_LABELS, MissingValueConfig
 
 PRESERVATION_POLICY = (
-    "All original columns and rows are preserved by default. Recognised missing values are standardised "
-    "and retained. Medical-only column selection, missing-value imputation/deletion and exact duplicate-row "
-    "removal are opt-in."
+    "Automatic majority-based missing-value handling is applied by default. Columns with more than 50% "
+    "valid values are retained and rows with missing/invalid values in those retained columns are removed; "
+    "columns with 50% or fewer valid values are removed without deleting rows for them; when no column "
+    "exceeds 50% valid values, all columns are kept and rows with empty values are removed instead. The "
+    "original uploaded file is immutable; medical-only selection, imputation and exact duplicate-row removal remain "
+    "opt-in."
 )
 
 
@@ -20,18 +23,24 @@ class EtlOptions:
     remove_duplicates: bool = False
     deduplicate_columns: list[str] = field(default_factory=list)
     drop_empty_columns: bool = False
+    majority_cleanup: bool = True
     missing_values: MissingValueConfig = field(default_factory=MissingValueConfig)
 
     def as_dict(self) -> dict[str, Any]:
-        mode = "medical_only" if self.medical_only else "preserve_all_columns"
+        mode = "medical_only" if self.medical_only else "majority_based_cleanup"
         return {
             "medicalOnly": self.medical_only,
             "removeDuplicates": self.remove_duplicates,
             "deduplicateColumns": list(self.deduplicate_columns),
             "dropEmptyColumns": self.drop_empty_columns,
+            "majorityCleanup": self.majority_cleanup,
             "missingValues": self.missing_values.as_dict(),
-            "missingValueStrategy": self.missing_values.strategy,
-            "missingValueStrategyLabel": STRATEGY_LABELS[self.missing_values.strategy],
+            "missingValueStrategy": "majority_cleanup" if self.majority_cleanup else self.missing_values.strategy,
+            "missingValueStrategyLabel": (
+                "Automatic Majority-Based Cleanup"
+                if self.majority_cleanup
+                else STRATEGY_LABELS[self.missing_values.strategy]
+            ),
             "columnSelection": mode,
             "policy": PRESERVATION_POLICY,
         }
@@ -53,6 +62,7 @@ class EtlOptions:
             drop_empty_columns=bool(
                 payload.get("dropEmptyColumns", payload.get("drop_empty_columns", False))
             ),
+            majority_cleanup=bool(payload.get("majorityCleanup", True)),
             missing_values=MissingValueConfig.from_dict(
                 payload.get("missingValues", payload.get("missing_values", {}))
             ),

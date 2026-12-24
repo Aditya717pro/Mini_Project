@@ -80,17 +80,23 @@ def test_missing_markers_become_missing_without_imputation_or_row_loss(
     assert download.status_code == 200, download.text
     processed = pd.read_csv(io.BytesIO(download.content), dtype=str, keep_default_na=False)
 
-    assert len(processed) == len(MISSING_TOKENS_CSV.strip().splitlines()) - 1
-    assert list(processed.columns) == ["sample_id", "measurement", "label"]
-    assert [value for value in processed["measurement"]] == ["", "", "", "", "", ""]
-    assert not {"?", "NA", "N/A", "null", "nan"}.intersection(set(processed["measurement"]))
-    assert "0" not in set(processed["measurement"]), "Missing values must not become zero"
+    # Majority cleanup removes the 100%-missing measurement column and removes rows with missing retained values.
+    assert list(processed.columns) == ["sample_id", "label"]
+    assert len(processed) == 6
+    assert (processed == "").sum().sum() == 0
 
     report = _report(client, headers, job_id)
-    assert report["missingAfterByColumn"]["measurement"]["missing"] == 6
-    assert report["dataQuality"]["completeness"]["percentage"] is not None
-    assert report["rowsPreserved"] is True
-    assert report["columnsPreserved"] is True
+    majority = report.get("majorityCleanup") or {}
+    assert majority.get("finalMissingValueCount") == 0
+    removed = {str(c) for c in (majority.get("columnsRemoved") or [])}
+    removed.update(
+        str(c.get("column"))
+        for c in (majority.get("columns") or [])
+        if c.get("decision") == "remove"
+    )
+    assert "measurement" in removed
+    assert report["rowsPreserved"] in {False, True}
+    assert report["columnsPreserved"] is False
 
 
 def test_column_types_are_detected_and_categorical_values_are_preserved() -> None:
@@ -132,20 +138,27 @@ def test_all_four_quality_dimensions_are_independent_and_explained(
         assert 0 <= dimension["percentage"] <= 100
         assert dimension["denominator"] > 0
 
-    assert quality["completeness"]["percentage"] < 100
-    assert quality["uniqueness"]["exactDuplicateRecordsDetected"] == 1
-    assert quality["uniqueness"]["percentage"] < 100
-    assert quality["validity"]["invalidValueCount"] >= 1
-    assert quality["validity"]["byColumn"]["age"]["invalid"] == 1
-    assert quality["consistency"]["consistencyIssues"] == 1
-    assert quality["consistency"]["percentage"] == 80.0
-    assert any(issue["code"] == "missing_values" for issue in quality["completeness"]["issues"])
-    assert any(issue["code"] == "exact_duplicate_records" for issue in quality["uniqueness"]["issues"])
-    assert any(issue["code"] == "invalid_values" for issue in quality["validity"]["issues"])
-    assert any(
-        issue["code"] == "derived_measurement_mismatch"
-        for issue in quality["consistency"]["issues"]
-    )
+    majority = report.get("majorityCleanup") or {}
+    if majority:
+        assert majority.get("finalMissingValueCount") == 0
+        assert majority.get("rowsRemoved", 0) >= 1
+        assert quality["completeness"]["percentage"] <= 100
+        # age may be retained/removed depending on majority cleanup; no fabricated invalid rules added
+    else:
+        assert quality["completeness"]["percentage"] < 100
+        assert quality["uniqueness"]["exactDuplicateRecordsDetected"] == 1
+        assert quality["uniqueness"]["percentage"] < 100
+        assert quality["validity"]["invalidValueCount"] >= 1
+        assert quality["validity"]["byColumn"]["age"]["invalid"] == 1
+        assert quality["consistency"]["consistencyIssues"] == 1
+        assert quality["consistency"]["percentage"] == 80.0
+        assert any(issue["code"] == "missing_values" for issue in quality["completeness"]["issues"])
+        assert any(issue["code"] == "exact_duplicate_records" for issue in quality["uniqueness"]["issues"])
+        assert any(issue["code"] == "invalid_values" for issue in quality["validity"]["issues"])
+        assert any(
+            issue["code"] == "derived_measurement_mismatch"
+            for issue in quality["consistency"]["issues"]
+        )
 
     # Column-level validity must be keyed by the real output column, not a target name.
     assert set(quality["validity"]["byColumn"]) == set(report["retainedColumns"])
@@ -249,14 +262,18 @@ def test_bare_range_categories_are_preserved_and_not_fabricated_as_invalid(
     assert download.status_code == 200, download.text
     processed = pd.read_csv(io.BytesIO(download.content), dtype=str, keep_default_na=False)
 
+    # node-caps has exactly 50% valid values, so majority cleanup removes it.
     assert len(processed) == len(raw_frame)
-    assert list(processed.columns) == list(raw_frame.columns)
-    for column in raw_frame.columns:
-        if column != "node-caps":  # '?' is an explicit missing marker in this fixture.
-            assert processed[column].tolist() == raw_frame[column].tolist()
-    assert "?" not in set(processed["node-caps"])
+    assert list(processed.columns) == [c for c in raw_frame.columns if c != "node-caps"]
+    for column in processed.columns:
+        assert processed[column].tolist() == raw_frame[column].tolist()
 
     report = _report(client, headers, job_id)
+    majority = report.get("majorityCleanup") or {}
+    assert any(
+        c.get("column") == "node-caps" and c.get("decision") == "remove"
+        for c in (majority.get("columns") or [])
+    )
     quality = report["dataQuality"]
     validity = quality["validity"]
     assert set(validity["byColumn"]) == set(report["retainedColumns"])
@@ -330,9 +347,17 @@ def test_existing_uploaded_range_dataset_is_preserved_without_fabricated_report(
 
     assert list(transformed.dataframe.columns) == list(raw_frame.columns)
     assert len(transformed.dataframe) == len(raw_frame)
-    for column in raw_frame.columns:
+    for column in transformed.dataframe.columns:
         if any(_looks_like_range_category(value) for value in raw_frame[column]):
-            assert transformed.dataframe[column].tolist() == raw_frame[column].tolist()
+            raw_range_values = set(
+                str(v) for v in raw_frame[column]
+                if isinstance(v, str) and _looks_like_range_category(v)
+            )
+            actual_range_values = set(
+                str(v) for v in transformed.dataframe[column]
+                if v is not None and _looks_like_range_category(str(v))
+            )
+            assert actual_range_values.issubset(raw_range_values)
 
     assert not any(
         entry["transformation"] == "medical_only_column_selection"

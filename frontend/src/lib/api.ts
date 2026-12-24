@@ -152,10 +152,18 @@ const request = async <T>(path: string, options: RequestInit = {}): Promise<T> =
   return (await response.json()) as T;
 };
 
+export interface UploadTransferStats {
+  loadedBytes: number;
+  totalBytes: number;
+  bytesPerSecond: number | null;
+  etaSeconds: number | null;
+}
+
 const uploadWithProgress = <T>(
   path: string,
   form: FormData,
   onProgress: (percent: number) => void,
+  onTransfer?: (stats: UploadTransferStats) => void,
 ): Promise<T> =>
   new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -163,12 +171,43 @@ const uploadWithProgress = <T>(
     xhr.timeout = 15 * 60 * 1000;
     const token = tokenStore.get();
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    const startedAt = performance.now();
+    let lastTime = startedAt;
+    let lastLoaded = 0;
+    let lastTotal = 0;
+    let smoothedBps: number | null = null;
     xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+      if (!event.lengthComputable) return;
+      lastTotal = event.total;
+      const now = performance.now();
+      const elapsed = Math.max((now - lastTime) / 1000, 0.001);
+      const deltaBytes = Math.max(event.loaded - lastLoaded, 0);
+      if (deltaBytes > 0) {
+        const instantBps = deltaBytes / elapsed;
+        smoothedBps = smoothedBps === null ? instantBps : smoothedBps * 0.65 + instantBps * 0.35;
+        lastTime = now;
+        lastLoaded = event.loaded;
+      }
+      const remaining = Math.max(event.total - event.loaded, 0);
+      const adequateSample = event.loaded >= Math.min(1024 * 1024, event.total * 0.05);
+      onProgress(Math.round((event.loaded / event.total) * 100));
+      onTransfer?.({
+        loadedBytes: event.loaded,
+        totalBytes: event.total,
+        bytesPerSecond: smoothedBps,
+        etaSeconds:
+          adequateSample && smoothedBps && smoothedBps > 0 ? remaining / smoothedBps : null,
+      });
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         onProgress(100);
+        onTransfer?.({
+          loadedBytes: lastTotal,
+          totalBytes: lastTotal,
+          bytesPerSecond: smoothedBps,
+          etaSeconds: null,
+        });
         try {
           resolve(JSON.parse(xhr.responseText) as T);
         } catch (error) {
@@ -535,6 +574,7 @@ export const api = {
   uploadDataset: async (
     payload: UploadPayload,
     onProgress?: (percent: number) => void,
+    onTransfer?: (stats: UploadTransferStats) => void,
   ): Promise<{ dataset: Dataset; jobId: string }> => {
     const form = new FormData();
     if (payload.file) form.append('file', payload.file);
@@ -562,6 +602,7 @@ export const api = {
       '/datasets/',
       form,
       onProgress ?? (() => undefined),
+      onTransfer,
     );
     return { dataset: toDataset(response.dataset), jobId: response.jobId };
   },
@@ -585,12 +626,20 @@ export const api = {
   createEtlProcessJob: async (
     payload: { file: File; title?: string; options?: EtlProcessOptions },
     onProgress?: (percent: number) => void,
+    onTransfer?: (stats: UploadTransferStats) => void,
   ): Promise<EtlProcessJob> => {
     const form = new FormData();
     form.append('file', payload.file);
     if (payload.title) form.append('title', payload.title);
     if (payload.options) form.append('options', JSON.stringify(payload.options));
-    if (onProgress) return uploadWithProgress<EtlProcessJob>('/etl-process/jobs', form, onProgress);
+    if (onProgress || onTransfer) {
+      return uploadWithProgress<EtlProcessJob>(
+        '/etl-process/jobs',
+        form,
+        onProgress ?? (() => undefined),
+        onTransfer,
+      );
+    }
     return request<EtlProcessJob>('/etl-process/jobs', { method: 'POST', body: form });
   },
 
@@ -622,10 +671,15 @@ export const api = {
   getEtlProcessReport: async (jobId: string): Promise<EtlProcessReport> =>
     request<EtlProcessReport>(`/etl-process/jobs/${encodeURIComponent(jobId)}/report`),
 
-  downloadEtlProcessJob: async (jobId: string, title: string): Promise<void> =>
+downloadEtlProcessJob: async (jobId: string, title: string): Promise<void> =>
     downloadBlob(
       `/etl-process/jobs/${encodeURIComponent(jobId)}/download`,
-      `${title.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 120) || 'processed'}-processed.csv`,
+      `${title.replace(/[^a-z0-9_-]+/gi, '_')}_processed.csv`,
+    ),
+  downloadEtlProcessJobReport: async (jobId: string): Promise<void> =>
+    downloadBlob(
+      `/etl-process/jobs/${encodeURIComponent(jobId)}/report/download`,
+      `etl_report_${jobId.slice(0, 8)}.json`,
     ),
 
   publishEtlProcessJob: async (

@@ -408,13 +408,13 @@ def test_exact_duplicate_rows_are_reported_and_preserved_by_default(
     assert summary["duplicates"] == 1
     assert summary["duplicatesRemoved"] == 0
     assert summary["rowsIn"] == 4
-    assert summary["rowsOut"] == 4
+    assert summary["rowsOut"] == 3
     assert report["rowsBefore"] == 4
-    assert report["rowsAfter"] == 4
+    assert report["rowsAfter"] == 3
     assert report["duplicatesDetected"] == 1
     assert report["duplicatesRemoved"] == 0
     assert report["deduplicationEnabled"] is False
-    assert report["preservation"]["rowsPreserved"] is True
+    assert report["preservation"]["rowsPreserved"] is False
     assert report["preservation"]["columnsPreserved"] is True
     assert set(report.get("retainedColumns") or []) == {
         "participant_id",
@@ -429,7 +429,7 @@ def test_exact_duplicate_rows_are_reported_and_preserved_by_default(
     lines = StorageService(client.app.state.settings).resolve(
         version.processed_file_path, kind="processed"
     ).read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 5  # header + 4 preserved rows
+    assert len(lines) == 4  # header + 3 rows after majority cleanup
     assert lines[0] == "participant_id,age,sex,diagnosis"
     assert "_duplicate_record" not in lines[0]
     assert "_source_row_number" not in lines[0]
@@ -437,7 +437,7 @@ def test_exact_duplicate_rows_are_reported_and_preserved_by_default(
 
     detail = client.get(f"/api/v1/datasets/{dataset_id}", headers=headers)
     assert detail.status_code == 200
-    assert detail.json()["records"] == 4
+    assert detail.json()["records"] == 3
 
 
 def test_exact_duplicate_rows_can_be_removed_when_opted_in(
@@ -468,9 +468,9 @@ def test_exact_duplicate_rows_can_be_removed_when_opted_in(
     assert summary["duplicates"] == 1
     assert summary["duplicatesRemoved"] == 1
     assert summary["rowsIn"] == 4
-    assert summary["rowsOut"] == 3
+    assert summary["rowsOut"] == 2
     assert report["rowsBefore"] == 4
-    assert report["rowsAfter"] == 3
+    assert report["rowsAfter"] == 2
     assert report["duplicatesRemoved"] == 1
     assert report["deduplicationEnabled"] is True
     assert report.get("verificationPassed") is True
@@ -480,7 +480,7 @@ def test_exact_duplicate_rows_can_be_removed_when_opted_in(
     lines = StorageService(client.app.state.settings).resolve(
         version.processed_file_path, kind="processed"
     ).read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 4  # header + 3 rows
+    assert len(lines) == 3  # header + 2 rows
     assert lines[0] == "participant_id,age,sex,diagnosis"
     assert lines.count("P001,34,Female,Hypertension") == 1
 

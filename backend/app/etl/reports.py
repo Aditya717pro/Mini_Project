@@ -89,12 +89,19 @@ def missing_value_report(report: dict[str, Any]) -> dict[str, Any]:
         or missing_values.get("indicatorColumns")
         or [],
         "policy": (
-            "Recognized markers are converted to proper missing values in the processed copy only. "
-            "No missing clinical value is set to zero; imputation or deletion occurs only under "
-            "explicit researcher approval and is recorded per column."
-            if approved
-            else "Recognized markers are converted to proper missing values in the processed copy only. "
-            "No missing clinical value is set to zero, imputed, or deleted."
+            (
+                "Automatic majority-based missing-value cleanup removed low-validity columns and removed rows "
+                "with missing/invalid values in retained columns. No values were imputed or synthetically filled."
+            )
+            if (report.get("majorityCleanup") or missing_values.get("majority_cleanup"))
+            else (
+                "Recognized markers are converted to proper missing values in the processed copy only. "
+                "No missing clinical value is set to zero; imputation or deletion occurs only under "
+                "explicit researcher approval and is recorded per column."
+                if approved
+                else "Recognized markers are converted to proper missing values in the processed copy only. "
+                "No missing clinical value is set to zero, imputed, or deleted."
+            )
         ),
         "totalMissingBefore": _sum_missing(before),
         "totalMissingAfterNormalisation": after_normalisation.get("totalMissingValues"),
@@ -434,9 +441,11 @@ def comparison_report(report: dict[str, Any], log: dict[str, Any] | None = None)
     processed_checksum = report.get("processedChecksumSha256") or verification.get(
         "processedChecksumSha256"
     )
+    majority_cleanup = report.get("majorityCleanup") or {}
     expected_row_change = bool(
         report.get("deduplicationEnabled")
         or (strategy == "remove_rows" and approval.get("obtained"))
+        or majority_cleanup
     )
     expected_column_change = bool(
         report.get("medicalOnly")
@@ -446,6 +455,7 @@ def comparison_report(report: dict[str, Any], log: dict[str, Any] | None = None)
         or report.get("dropEmptyColumns")
         or options.get("dropEmptyColumns")
         or options.get("columnSelection")
+        or majority_cleanup
     )
     row_delta = (rows_after or 0) - (rows_before or 0)
     column_delta = (columns_after or 0) - (columns_before or 0)

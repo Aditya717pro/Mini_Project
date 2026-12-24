@@ -17,6 +17,7 @@ import {
   tokenStore,
   type SynthMedSourceClinicalValidationPayload,
   type SynthMedUploadPayload,
+  type UploadTransferStats,
 } from '../lib/api';
 import {
   completeUpload,
@@ -149,6 +150,7 @@ interface DemoStore {
   uploadDataset: (
     input: UploadInput,
     onProgress?: (percent: number) => void,
+    onTransfer?: (stats: UploadTransferStats) => void,
   ) => Promise<UploadResult>;
   uploadSynthMedSource: (input: SynthMedUploadPayload, onProgress: (percent: number) => void) => Promise<string>;
   createSynthMedSourceFromRepository: (datasetId: string, versionId?: string) => Promise<SynthMedSourceDataset>;
@@ -552,7 +554,11 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const uploadDataset = useCallback(
-    async (input: UploadInput, onProgress?: (percent: number) => void) => {
+    async (
+      input: UploadInput,
+      onProgress?: (percent: number) => void,
+      onTransfer?: (stats: UploadTransferStats) => void,
+    ) => {
       try {
         const outcome = await completeUpload({
           upload: async () => {
@@ -574,7 +580,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
               removeDuplicates: input.removeDuplicates,
               deduplicateColumns: input.deduplicateColumns,
               dropEmptyColumns: input.dropEmptyColumns,
-            }, onProgress);
+            }, onProgress, onTransfer);
             return { record: result.dataset, jobId: result.jobId };
           },
           fetchJob: (jobId) => api.getJob(jobId),

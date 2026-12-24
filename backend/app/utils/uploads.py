@@ -95,3 +95,63 @@ def validate_upload(filename: str, content: bytes, max_bytes: int) -> FileFormat
     else:
         _validate_xlsx(content)
     return declared
+
+
+def validate_upload_path(filename: str, path: Path, max_bytes: int) -> FileFormat:
+    """Validate a staged upload without loading large files fully into memory."""
+    declared = format_for_extension(filename)
+    size = path.stat().st_size
+    if size <= 0:
+        raise ValueError("File is empty")
+    if size > max_bytes:
+        raise ValueError(f"File exceeds the {max_bytes // (1024 * 1024)} MB upload limit")
+
+    if declared == FileFormat.CSV:
+        with path.open("rb") as handle:
+            sample = handle.read(256 * 1024)
+        try:
+            text = sample.decode("utf-8-sig")
+        except UnicodeDecodeError as error:
+            raise ValueError("File is not valid UTF-8 text") from error
+        newline = text.rfind("\n")
+        if newline >= 0:
+            text = text[: newline + 1]
+        if "\x00" in text:
+            raise ValueError("CSV content contains binary data")
+        reader = csv.reader(io.StringIO(text), strict=True)
+        rows: list[list[str]] = []
+        try:
+            for row in reader:
+                if any(cell.strip() for cell in row):
+                    rows.append(row)
+                if len(rows) > MAX_HEADER_ROWS:
+                    break
+        except csv.Error as error:
+            raise ValueError("CSV is malformed") from error
+        if len(rows) < 2:
+            raise ValueError("CSV must contain a header row and at least one data row")
+        if not any(cell.strip() for cell in rows[0]):
+            raise ValueError("CSV header row is empty")
+        counts = Counter(name.strip() for name in rows[0])
+        duplicates = sorted(name for name, count in counts.items() if count > 1 and name)
+        if duplicates:
+            raise ValueError(f"Duplicate CSV column names are not supported: {', '.join(duplicates)}")
+        expected = len(rows[0])
+        for index, row in enumerate(rows[1:], start=2):
+            if len(row) != expected:
+                raise ValueError(f"Malformed CSV file: row {index} has {len(row)} columns; expected {expected}")
+    elif declared == FileFormat.JSON:
+        with path.open("rb") as handle:
+            _json_records(handle.read())
+    else:
+        with path.open("rb") as handle:
+            signature = handle.read(4)
+        if not signature.startswith(b"PK\x03\x04"):
+            raise ValueError("XLSX content is missing a ZIP signature")
+        try:
+            with zipfile.ZipFile(path) as archive:
+                if "xl/workbook.xml" not in archive.namelist():
+                    raise ValueError("XLSX workbook structure is invalid")
+        except zipfile.BadZipFile as error:
+            raise ValueError("XLSX workbook is not a valid ZIP archive") from error
+    return declared
