@@ -1,0 +1,662 @@
+{
+  "columnLevel": [
+    {
+      "Column": "age",
+      "Metric": "KSComplement",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "menopause",
+      "Metric": "TVComplement",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "tumor-size",
+      "Metric": "KSComplement",
+      "Score": 0.9852941176470589,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "inv-nodes",
+      "Metric": "KSComplement",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "node-caps",
+      "Metric": "TVComplement",
+      "Score": 7.575757465794197e-09,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "deg-malig",
+      "Metric": "KSComplement",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "breast",
+      "Metric": "TVComplement",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "breast-quad",
+      "Metric": "TVComplement",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "irradiat",
+      "Metric": "TVComplement",
+      "Score": 7.352941144844749e-09,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "class",
+      "Metric": "TVComplement",
+      "Score": 1.0,
+      "Table": "synthmed"
+    }
+  ],
+  "columnPairLevel": [
+    {
+      "Column 1": "age",
+      "Column 2": "menopause",
+      "Meets Threshold?": true,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.5066032230551388,
+      "Real Correlation": null,
+      "Score": 1.0,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "age",
+      "Column 2": "tumor-size",
+      "Meets Threshold?": false,
+      "Metric": "CorrelationSimilarity",
+      "Real Association": null,
+      "Real Correlation": -0.008815720537902826,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "age",
+      "Column 2": "inv-nodes",
+      "Meets Threshold?": false,
+      "Metric": "CorrelationSimilarity",
+      "Real Association": null,
+      "Real Correlation": -0.03081974832368368,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "age",
+      "Column 2": "node-caps",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.1963766147064321,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "age",
+      "Column 2": "deg-malig",
+      "Meets Threshold?": false,
+      "Metric": "CorrelationSimilarity",
+      "Real Association": null,
+      "Real Correlation": -0.08457768892029024,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "age",
+      "Column 2": "breast",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.2145156456964422,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "age",
+      "Column 2": "breast-quad",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.19256284124783818,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "age",
+      "Column 2": "irradiat",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.15617002448339232,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "age",
+      "Column 2": "class",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.09777507254825046,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "menopause",
+      "Column 2": "tumor-size",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.15810915247681762,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "menopause",
+      "Column 2": "inv-nodes",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.09982231019183334,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "menopause",
+      "Column 2": "node-caps",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.19421063411960232,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "menopause",
+      "Column 2": "deg-malig",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.14094327676665344,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "menopause",
+      "Column 2": "breast",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.08037371072648888,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "menopause",
+      "Column 2": "breast-quad",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.1049598488715777,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "menopause",
+      "Column 2": "irradiat",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.10520676171185808,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "menopause",
+      "Column 2": "class",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.038964273802660945,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "tumor-size",
+      "Column 2": "inv-nodes",
+      "Meets Threshold?": false,
+      "Metric": "CorrelationSimilarity",
+      "Real Association": null,
+      "Real Correlation": 0.12568889849051748,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "tumor-size",
+      "Column 2": "node-caps",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.18868414006049883,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "tumor-size",
+      "Column 2": "deg-malig",
+      "Meets Threshold?": false,
+      "Metric": "CorrelationSimilarity",
+      "Real Association": null,
+      "Real Correlation": 0.19543624257122416,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "tumor-size",
+      "Column 2": "breast",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.2086719317472803,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "tumor-size",
+      "Column 2": "breast-quad",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.24755911314190007,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "tumor-size",
+      "Column 2": "irradiat",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.26333741826154405,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "tumor-size",
+      "Column 2": "class",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.2468707565286663,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "inv-nodes",
+      "Column 2": "node-caps",
+      "Meets Threshold?": true,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.5498151965876572,
+      "Real Correlation": null,
+      "Score": 2.220446049250313e-16,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "inv-nodes",
+      "Column 2": "deg-malig",
+      "Meets Threshold?": false,
+      "Metric": "CorrelationSimilarity",
+      "Real Association": null,
+      "Real Correlation": 0.31475793232639165,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "inv-nodes",
+      "Column 2": "breast",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.16029658158266222,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "inv-nodes",
+      "Column 2": "breast-quad",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.1117741830702951,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "inv-nodes",
+      "Column 2": "irradiat",
+      "Meets Threshold?": true,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.3965531219318975,
+      "Real Correlation": null,
+      "Score": 1.1102230246251565e-16,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "inv-nodes",
+      "Column 2": "class",
+      "Meets Threshold?": true,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.3332876533455645,
+      "Real Correlation": null,
+      "Score": 1.0,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "node-caps",
+      "Column 2": "deg-malig",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.2496291084053882,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "node-caps",
+      "Column 2": "breast",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.0786362099715711,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "node-caps",
+      "Column 2": "breast-quad",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.08466702962562883,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "node-caps",
+      "Column 2": "irradiat",
+      "Meets Threshold?": true,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.3664781066828186,
+      "Real Correlation": null,
+      "Score": -2.220446049250313e-16,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "node-caps",
+      "Column 2": "class",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.27785528504973256,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "deg-malig",
+      "Column 2": "breast",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.06356524415866845,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "deg-malig",
+      "Column 2": "breast-quad",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.09224420274112335,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "deg-malig",
+      "Column 2": "irradiat",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.2018693685277047,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "deg-malig",
+      "Column 2": "class",
+      "Meets Threshold?": true,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.32643249906713767,
+      "Real Correlation": null,
+      "Score": 1.0,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "breast",
+      "Column 2": "breast-quad",
+      "Meets Threshold?": true,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.36035577424515713,
+      "Real Correlation": null,
+      "Score": 0.9963235294117647,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "breast",
+      "Column 2": "irradiat",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.02092025759352867,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "breast",
+      "Column 2": "class",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.05499125700910669,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "breast-quad",
+      "Column 2": "irradiat",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.12057550200671345,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "breast-quad",
+      "Column 2": "class",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.13047251711894467,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    },
+    {
+      "Column 1": "irradiat",
+      "Column 2": "class",
+      "Meets Threshold?": false,
+      "Metric": "ContingencySimilarity",
+      "Real Association": 0.18748481852879836,
+      "Real Correlation": null,
+      "Score": null,
+      "Synthetic Correlation": null,
+      "Table": "synthmed"
+    }
+  ],
+  "diagnosticProperties": {
+    "Constraint Validity": null,
+    "Data Structure": 0.05263157894736842,
+    "Data Validity": 0.8029411764705883
+  },
+  "diagnosticScore": 0.4277863777089783,
+  "diagnostics": [
+    {
+      "Column": "age",
+      "Metric": "BoundaryAdherence",
+      "Property": "Data Validity",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "menopause",
+      "Metric": "CategoryAdherence",
+      "Property": "Data Validity",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "tumor-size",
+      "Metric": "BoundaryAdherence",
+      "Property": "Data Validity",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "inv-nodes",
+      "Metric": "BoundaryAdherence",
+      "Property": "Data Validity",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "node-caps",
+      "Metric": "CategoryAdherence",
+      "Property": "Data Validity",
+      "Score": 0.029411764705882353,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "deg-malig",
+      "Metric": "BoundaryAdherence",
+      "Property": "Data Validity",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "breast",
+      "Metric": "CategoryAdherence",
+      "Property": "Data Validity",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "breast-quad",
+      "Metric": "CategoryAdherence",
+      "Property": "Data Validity",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "irradiat",
+      "Metric": "CategoryAdherence",
+      "Property": "Data Validity",
+      "Score": 0.0,
+      "Table": "synthmed"
+    },
+    {
+      "Column": "class",
+      "Metric": "CategoryAdherence",
+      "Property": "Data Validity",
+      "Score": 1.0,
+      "Table": "synthmed"
+    },
+    {
+      "Metric": "TableStructure",
+      "Property": "Data Structure",
+      "Score": 0.05263157894736842,
+      "Table": "synthmed"
+    }
+  ],
+  "explanations": {
+    "columnLevel": "Per-column distribution similarity against the uploaded source data.",
+    "columnPairLevel": "Pairwise correlation or association similarity against the uploaded source data.",
+    "diagnosticScore": "Share of SDMetrics validity checks passed; 1.0 means all configured checks passed.",
+    "diagnostics": "Data validity diagnostics such as boundary and schema checks.",
+    "overallQualityScore": "Average of SDMetrics column-shape and column-pair similarity scores; 1.0 is the closest match."
+  },
+  "limitations": [
+    "Statistical similarity does not mean the synthetic data is clinically valid.",
+    "Scores are computed only over the columns and transformations used for training."
+  ],
+  "method": "SDMetrics QualityReport and DiagnosticReport",
+  "overallQualityScore": 0.6847163873010568,
+  "propertyScores": {
+    "Column Pair Trends": 0.5709033613445378,
+    "Column Shapes": 0.7985294132575758
+  }
+}

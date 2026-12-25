@@ -689,6 +689,43 @@ export interface EtlProcessOptions {
   missingValues?: Record<string, unknown> | null;
 }
 
+export interface EtlProgressStageDetail {
+  key: string;
+  label: string;
+  status: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  durationSeconds: number | null;
+  workUnit: string | null;
+  workCompleted: number;
+  workTotal: number | null;
+  speedPerSecond: number | null;
+  indeterminate: boolean;
+  message: string | null;
+  operation: string;
+}
+
+export interface EtlProgressDetails {
+  stageKey: string;
+  stageLabel: string;
+  stageStatus: string;
+  operation: string;
+  message: string;
+  stageIndeterminate: boolean;
+  overallProgress: number;
+  completedWorkUnits: number;
+  totalWorkUnits: number;
+  rowsPerSecond: number | null;
+  bytesPerSecond: number | null;
+  elapsedSeconds: number;
+  etaSeconds: number | null;
+  etaState: 'calculating' | 'estimating' | 'reliable' | 'almost_complete';
+  lastUpdatedAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  stages: EtlProgressStageDetail[];
+}
+
 export interface EtlProcessJobListItem {
   id: string;
   title: string;
@@ -708,6 +745,15 @@ export interface EtlProcessJobListItem {
   repositoryDatasetId: string | null;
   availableFormats: string[];
   stages: EtlProcessStage[];
+  progressStageKey?: string | null;
+  progressStageLabel?: string | null;
+  progressStageStatus?: string | null;
+  progressStageStartedAt?: string | null;
+  progressLastUpdatedAt?: string | null;
+  progressDetails?: Partial<EtlProgressDetails> | null;
+  activityState?: string;
+  activityMessage?: string | null;
+  workerAlive?: boolean | null;
 }
 
 export interface EtlProcessJob extends EtlProcessJobListItem {

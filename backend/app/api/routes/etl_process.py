@@ -107,6 +107,14 @@ def list_etl_process_jobs(
     )
 
 
+@router.get("/jobs/latest", response_model=EtlProcessJobResponse | None)
+def get_latest_etl_process_job(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+) -> EtlProcessJobResponse | None:
+    return etl_process_service.get_latest_job(db, user)
+
+
 @router.get("/jobs/{job_id}", response_model=EtlProcessJobResponse)
 def get_etl_process_job(
     job_id: str,

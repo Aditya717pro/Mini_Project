@@ -1,0 +1,34 @@
+{
+  "exactOverlapPercentage": 100.0,
+  "exactOverlapRecords": 272,
+  "limitations": [
+    "This is a heuristic screening, not a formal privacy guarantee.",
+    "No differential privacy mechanism is implemented.",
+    "A low re-identification signal does not prove that re-identification is impossible.",
+    "Nearest-neighbour distances use a scale-normalised encoding of modelled columns only."
+  ],
+  "method": "Exact overlap, duplicate detection, nearest-neighbour distance and SDMetrics NewRowSynthesis",
+  "nearestNeighbourDistance": {
+    "median": 0.0,
+    "minimum": 0.0,
+    "p90": 0.0,
+    "suspiciousRecords": 272,
+    "threshold": 0.05
+  },
+  "newRowSynthesisError": null,
+  "newRowSynthesisScore": 1.0,
+  "realDuplicateRecords": 226,
+  "riskyColumns": {
+    "identifiers": [],
+    "quasiIdentifiers": [
+      "age"
+    ]
+  },
+  "syntheticDuplicateRecords": 226,
+  "warnings": [
+    "272 synthetic record(s) exactly match uploaded source records under modelled columns.",
+    "272 synthetic record(s) are unusually close to an uploaded source record under the encoded 0.05 nearest-neighbour threshold.",
+    "226 duplicate synthetic record(s) were generated.",
+    "Synthetic medical data is not automatically anonymous."
+  ]
+}

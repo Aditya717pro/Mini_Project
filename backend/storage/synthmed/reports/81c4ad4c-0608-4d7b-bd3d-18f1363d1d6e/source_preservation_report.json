@@ -1,0 +1,144 @@
+{
+  "acceptedBatchCount": 272,
+  "ageBounds": {
+    "max": 0,
+    "min": 0
+  },
+  "ageColumn": "age",
+  "ageDeviation": {
+    "count": 0,
+    "max": null,
+    "mean": null,
+    "median": null,
+    "min": null
+  },
+  "ageToleranceYears": 0,
+  "ageViolationCount": 0,
+  "ageWithinTolerance": {
+    "count": 0,
+    "percentage": 100.0,
+    "toleranceYears": 0,
+    "total": 0
+  },
+  "bmiConsistency": {
+    "checked": false,
+    "correctedRecords": 0,
+    "correction": "recalculated_from_height_weight_when_source_was_consistent",
+    "generatedChecked": false,
+    "generatedViolations": 0,
+    "sourceInconsistentRecordsPreserved": 0
+  },
+  "diseaseLevelMismatchCount": 0,
+  "diseaseLevelPreservation": {
+    "available": false,
+    "column": null
+  },
+  "diseaseMismatchCount": 0,
+  "diseasePreservation": {
+    "available": false,
+    "column": null
+  },
+  "duplicateRecords": 226,
+  "duplicateSourceCorrespondenceCount": 0,
+  "enabled": true,
+  "extraRecordCount": 0,
+  "finalValidationStatus": "Passed",
+  "genderMismatchCount": 0,
+  "genderPreservation": {
+    "available": false,
+    "column": null
+  },
+  "generatedAgeDistribution": {
+    "count": 0
+  },
+  "generatedRecordCount": 272,
+  "generationStrategy": "StrictSourceAligned",
+  "heightWeightBmiConsistency": {
+    "checked": false,
+    "correctedRecords": 0,
+    "formula": null,
+    "inconsistentRecords": 0,
+    "missingBmiFilled": 0,
+    "sourceInconsistentRecordsPreserved": 0,
+    "tolerance": null
+  },
+  "medicalMeasurementDistributionDifferences": [],
+  "method": "Source-Aligned Generation (Medical Numerical Perturbation)",
+  "missingRecordCount": 0,
+  "missingValues": {
+    "generated": {},
+    "source": {}
+  },
+  "mode": "Source-Aligned Generation (Medical Numerical Perturbation)",
+  "notes": [
+    "Record-level constraint satisfaction and population-level distribution similarity are reported separately.",
+    "Clinical plausibility is assessed by clinical/schema validation, not by distribution similarity alone.",
+    "Source anchors and source row identifiers are internal only and are never exported."
+  ],
+  "numericTolerances": {},
+  "numericViolationCount": 0,
+  "numericViolations": {},
+  "originalAgeDistribution": {
+    "count": 0
+  },
+  "privacyEvaluationWarning": "Strict source-aligned generation retains substantial source information and is not anonymous; no differential privacy mechanism is applied. Review the actual privacy evaluation before release.",
+  "protectedCategoricalMismatchCount": 0,
+  "recordLevelValidation": {
+    "ageDeviations": [],
+    "ageToleranceViolations": 0,
+    "ageViolationCount": 0,
+    "ageWithinTolerance": {
+      "count": 0,
+      "percentage": 100.0,
+      "toleranceYears": 0,
+      "total": 0
+    },
+    "bmiConsistency": {
+      "checked": false,
+      "correctedRecords": 0,
+      "correction": "recalculated_from_height_weight_when_source_was_consistent",
+      "generatedChecked": false,
+      "generatedViolations": 0,
+      "sourceInconsistentRecordsPreserved": 0
+    },
+    "diseaseLevelMismatchCount": 0,
+    "diseaseMismatchCount": 0,
+    "duplicateSourceCorrespondenceCount": 0,
+    "extraRecordCount": 0,
+    "failures": [],
+    "finalValidationStatus": "Passed",
+    "genderMismatchCount": 0,
+    "generatedRecordCount": 272,
+    "limitations": [
+      "Strict source-aligned generation retains substantial source information and is not anonymous.",
+      "No differential privacy mechanism is applied."
+    ],
+    "missingRecordCount": 0,
+    "numericTolerances": {},
+    "numericViolationCount": 0,
+    "numericViolations": {},
+    "passed": true,
+    "protectedCategoricalMismatchCount": 0,
+    "regenerationAttemptCount": 1,
+    "rejectedRecordCount": 0,
+    "rowOrderMismatchCount": 0,
+    "sourceRecordCount": 272,
+    "status": "Passed",
+    "uniformPerturbationColumns": []
+  },
+  "regenerationAttemptCount": 1,
+  "regenerationAttempts": 2,
+  "rejectedRecordCount": 0,
+  "restoredValueCount": 0,
+  "rowOrderMismatchCount": 0,
+  "selectedSourceRecordCount": 272,
+  "sourceRecordCount": 272,
+  "sourceValueRestorations": {},
+  "status": "Passed",
+  "strict": true,
+  "uniformPerturbationColumns": [],
+  "validationFailures": [],
+  "validationWarnings": [
+    "Generated dataset contains 226 duplicate record(s); accepted because generation used constrained sampling/validation."
+  ]
+}

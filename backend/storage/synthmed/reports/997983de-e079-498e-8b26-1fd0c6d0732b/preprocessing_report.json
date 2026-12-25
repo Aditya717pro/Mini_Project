@@ -1,0 +1,207 @@
+{
+  "excludedConstantColumns": [],
+  "excludedIdentifierColumns": [],
+  "includedColumns": [
+    "age",
+    "menopause",
+    "tumor-size",
+    "inv-nodes",
+    "node-caps",
+    "deg-malig",
+    "breast",
+    "breast-quad",
+    "irradiat",
+    "class"
+  ],
+  "metadata": {
+    "METADATA_SPEC_VERSION": "V2",
+    "relationships": [],
+    "tables": {
+      "synthmed": {
+        "columns": {
+          "age": {
+            "sdtype": "numerical"
+          },
+          "breast": {
+            "high_cardinality": false,
+            "range_is_nullable": false,
+            "range_values": [
+              "right",
+              "left"
+            ],
+            "sdtype": "categorical"
+          },
+          "breast-quad": {
+            "high_cardinality": false,
+            "range_is_nullable": true,
+            "range_values": [
+              "left_up",
+              "central",
+              "left_low",
+              "right_up",
+              "right_low"
+            ],
+            "sdtype": "categorical"
+          },
+          "class": {
+            "high_cardinality": false,
+            "range_is_nullable": false,
+            "range_values": [
+              "recurrence-events",
+              "no-recurrence-events"
+            ],
+            "sdtype": "categorical"
+          },
+          "deg-malig": {
+            "high_cardinality": false,
+            "range_is_nullable": false,
+            "range_values": [
+              3,
+              1,
+              2
+            ],
+            "sdtype": "ordinal"
+          },
+          "inv-nodes": {
+            "sdtype": "numerical"
+          },
+          "irradiat": {
+            "sdtype": "boolean"
+          },
+          "menopause": {
+            "high_cardinality": false,
+            "range_is_nullable": false,
+            "range_values": [
+              "premeno",
+              "ge40",
+              "lt40"
+            ],
+            "sdtype": "categorical"
+          },
+          "node-caps": {
+            "high_cardinality": false,
+            "range_is_nullable": true,
+            "range_values": [
+              true,
+              false
+            ],
+            "sdtype": "categorical"
+          },
+          "tumor-size": {
+            "sdtype": "numerical"
+          }
+        }
+      }
+    }
+  },
+  "notes": [
+    "The original uploaded source file was read-only and was not modified.",
+    "Missing medical values are not filled with zero.",
+    "No clinical relationships or medical validity are inferred by preprocessing."
+  ],
+  "numericRangeConversions": {
+    "applied": true,
+    "columns": {
+      "age": {
+        "convertedValues": 272,
+        "decimalPlaces": 0,
+        "integerIntervals": true,
+        "intervalCount": 6,
+        "intervalCounts": {
+          "20-29": 1,
+          "30-39": 34,
+          "40-49": 87,
+          "50-59": 91,
+          "60-69": 53,
+          "70-79": 6
+        },
+        "missingValuesPreserved": 0,
+        "observedMaximum": 79.0,
+        "observedMinimum": 20.0,
+        "sourceColumn": "age"
+      },
+      "inv-nodes": {
+        "convertedValues": 272,
+        "decimalPlaces": 0,
+        "integerIntervals": true,
+        "intervalCount": 7,
+        "intervalCounts": {
+          "0-2": 200,
+          "12-14": 3,
+          "15-17": 6,
+          "24-26": 1,
+          "3-5": 36,
+          "6-8": 16,
+          "9-11": 10
+        },
+        "missingValuesPreserved": 0,
+        "observedMaximum": 26.0,
+        "observedMinimum": 0.0,
+        "sourceColumn": "inv-nodes"
+      },
+      "tumor-size": {
+        "convertedValues": 272,
+        "decimalPlaces": 0,
+        "integerIntervals": true,
+        "intervalCount": 11,
+        "intervalCounts": {
+          "0-4": 8,
+          "10-14": 26,
+          "15-19": 26,
+          "20-24": 47,
+          "25-29": 51,
+          "30-34": 60,
+          "35-39": 18,
+          "40-44": 21,
+          "45-49": 3,
+          "5-9": 4,
+          "50-54": 8
+        },
+        "missingValuesPreserved": 0,
+        "observedMaximum": 54.0,
+        "observedMinimum": 0.0,
+        "sourceColumn": "tumor-size"
+      }
+    },
+    "detectedColumns": [
+      "age",
+      "tumor-size",
+      "inv-nodes"
+    ],
+    "enabled": true,
+    "missingValuesPreserved": true,
+    "sampling": "Uniform within each observed numeric interval; bounds are retained."
+  },
+  "operations": [
+    {
+      "coercedNonNumericValues": 0,
+      "column": "age",
+      "operation": "numerical_coercion",
+      "reason": "User-configured numerical column."
+    },
+    {
+      "coercedNonNumericValues": 0,
+      "column": "tumor-size",
+      "operation": "numerical_coercion",
+      "reason": "User-configured numerical column."
+    },
+    {
+      "coercedNonNumericValues": 0,
+      "column": "inv-nodes",
+      "operation": "numerical_coercion",
+      "reason": "User-configured numerical column."
+    },
+    {
+      "columns": [
+        "node-caps",
+        "breast-quad"
+      ],
+      "operation": "missingness_preserved",
+      "reason": "Missing values are retained for SDV/RDT handling; no zero or medical-value imputation."
+    }
+  ],
+  "sourceColumns": 10,
+  "sourceRecords": 272,
+  "trainingColumns": 10,
+  "trainingRecords": 272
+}

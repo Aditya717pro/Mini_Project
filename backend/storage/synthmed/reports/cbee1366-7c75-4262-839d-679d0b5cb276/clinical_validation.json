@@ -1,0 +1,121 @@
+{
+  "clinicalValidation": {
+    "classificationCounts": {},
+    "generationProfile": "Standard",
+    "limitations": [
+      "Reference intervals are screening aids for research datasets, not clinical decision support.",
+      "A value outside a reference interval may be abnormal but clinically plausible; it is not automatically invalid.",
+      "Passing configured numerical ranges does not establish clinical validity, safety or fitness for patient care.",
+      "Relationship rules are applied only when the required measurements and context are present.",
+      "Operational plausible limits are configurable data-quality bounds, not medical reference limits."
+    ],
+    "method": "Not applied to the Standard generation profile",
+    "totalRecords": 272,
+    "warnings": []
+  },
+  "rejectionSampling": {
+    "acceptedRecords": 272,
+    "ageToleranceYears": 0,
+    "attemptDiagnostics": [
+      {
+        "actual": "clean",
+        "affectedRecords": 0,
+        "attempt": 0,
+        "column": "tumor-size, inv-nodes, deg-malig",
+        "expectedCondition": "source values usable before perturbation",
+        "failedValidationRule": "source_precheck",
+        "issueCategory": "source",
+        "rejectionRelevant": false,
+        "sampleValues": []
+      },
+      {
+        "actual": "no row-level violation detected",
+        "affectedRecords": 0,
+        "attempt": 1,
+        "column": "tumor-size, inv-nodes, deg-malig",
+        "expectedCondition": "all strict validation rules pass",
+        "failedValidationRule": "none",
+        "issueCategory": "validation",
+        "rejectionRelevant": false,
+        "sampleValues": []
+      }
+    ],
+    "attempts": 1,
+    "bmiConsistency": {
+      "checked": false,
+      "correctedRecords": 0,
+      "correction": "recalculated_from_height_weight_when_source_was_consistent",
+      "generatedChecked": false,
+      "generatedViolations": 0,
+      "sourceInconsistentRecordsPreserved": 0
+    },
+    "generationEngine": "MedicalNumericalPerturbation",
+    "generationStrategy": "StrictSourceAligned",
+    "maxAttempts": 4,
+    "method": "Medical Numerical Perturbation",
+    "numericRangeConstraints": {
+      "columns": {
+        "age": {
+          "clippedValues": 0,
+          "lower": 20.0,
+          "upper": 79.0
+        },
+        "inv-nodes": {
+          "clippedValues": 0,
+          "lower": 0.0,
+          "upper": 26.0
+        },
+        "tumor-size": {
+          "clippedValues": 0,
+          "lower": 0.0,
+          "upper": 54.0
+        }
+      },
+      "enabled": true,
+      "method": "Generated values are clipped to observed numeric-interval bounds."
+    },
+    "rejectedRecords": 0,
+    "rejectionCounts": {},
+    "sampledRecords": 272,
+    "sourcePreservingMode": true
+  },
+  "schemaValidation": {
+    "actualColumns": [
+      "age",
+      "menopause",
+      "tumor-size",
+      "inv-nodes",
+      "node-caps",
+      "deg-malig",
+      "breast",
+      "breast-quad",
+      "irradiat",
+      "class"
+    ],
+    "approvedColumns": [
+      "age",
+      "menopause",
+      "tumor-size",
+      "inv-nodes",
+      "node-caps",
+      "deg-malig",
+      "breast",
+      "breast-quad",
+      "irradiat",
+      "class"
+    ],
+    "columnCount": 10,
+    "contentHits": [],
+    "errors": [],
+    "missingApprovedColumns": [],
+    "nonMedicalColumns": [],
+    "notes": [
+      "Approved columns are the demographic, disease and clinical measurements selected for this job.",
+      "Generated output must contain only approved medical columns and no identifiers/PII.",
+      "Content scanning covers email, phone and long identifier-like tokens in the final output only."
+    ],
+    "passed": true,
+    "prohibitedColumns": [],
+    "unapprovedColumns": []
+  }
+}

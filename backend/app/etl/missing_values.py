@@ -9,7 +9,12 @@ from typing import Any
 
 import pandas as pd
 
-from app.etl.extract import ISO_DATE_PATTERN, YEAR_FIRST_DATE_PATTERN, infer_column_type
+from app.etl.extract import (
+    ISO_DATE_PATTERN,
+    YEAR_FIRST_DATE_PATTERN,
+    infer_column_type,
+    missing_labels,
+)
 
 # Keep the configurable default in sync with the markers recognised during extraction.
 # Otherwise transformation would standardise tokens that the missing-value analysis
@@ -306,17 +311,12 @@ def _missing_value(value: Any, tokens: set[str], *, empty: bool, whitespace: boo
 
 
 def missing_mask(series: pd.Series, config: MissingValueConfig, column: str) -> pd.Series:
-    tokens = {token.casefold() for token in config.tokens_for(column) if token}
-    native = series.isna()
-    is_string = series.map(lambda value: isinstance(value, str))
-    text = series.where(is_string, "").astype(str)
-    stripped = text.str.strip()
-    marker = stripped.str.casefold().isin(tokens - {""})
-    if config.treat_empty_as_missing:
-        marker |= stripped == ""
-    elif config.treat_whitespace_as_missing:
-        marker |= (stripped == "") & (text != "")
-    return (native | (is_string & marker)).astype(bool)
+    return missing_labels(
+        series,
+        {str(token) for token in config.tokens_for(column)},
+        treat_empty=config.treat_empty_as_missing,
+        treat_whitespace=config.treat_whitespace_as_missing,
+    )[0]
 
 
 def missing_predicate(config: MissingValueConfig, column: str) -> Callable[[Any], bool]:
@@ -381,35 +381,35 @@ def analyse_missing_values(frame: pd.DataFrame, config: MissingValueConfig) -> d
     rows_with_missing = pd.Series(False, index=frame.index)
     columns_with_missing = 0
 
+    from app.etl.extract import _present_values, infer_type_from_present
+
     for column in frame.columns:
         series = frame[column]
         name = str(column)
         mask = missing_mask(series, config, name)
         found: Counter[str] = Counter()
+        missing = int(mask.sum())
+        native_cells = 0
         empty_cells = 0
         whitespace_cells = 0
-        native_cells = 0
-        normalised_cells = 0
-        for value in series[mask]:
-            label = _missing_value(
-                value,
-                config.tokens_for(name),
-                empty=config.treat_empty_as_missing,
-                whitespace=config.treat_whitespace_as_missing,
-            )[1]
-            label = label or "(empty)"
-            found[label] += 1
-            if label == "(empty)":
-                empty_cells += 1
-                normalised_cells += 1
-            elif label == "(whitespace)":
-                whitespace_cells += 1
-                normalised_cells += 1
-            elif label == "(null)":
-                native_cells += 1
-            else:
-                normalised_cells += 1
-        missing = int(mask.sum())
+        if missing:
+            mask, codes, labels = missing_labels(
+                series,
+                {str(token) for token in config.tokens_for(name)},
+                treat_empty=config.treat_empty_as_missing,
+                treat_whitespace=config.treat_whitespace_as_missing,
+            )
+            counts = pd.Series(labels[codes]).value_counts()
+            for label, count in counts.items():
+                if label is None:
+                    continue
+                found[str(label)] = int(count)
+            empty_cells = int(counts.get("(empty)", 0))
+            whitespace_cells = int(counts.get("(whitespace)", 0))
+            native_cells = int(counts.get("(null)", 0))
+            normalised_cells = missing - native_cells
+        else:
+            normalised_cells = 0
         total_missing += missing
         total_empty += empty_cells
         total_whitespace += whitespace_cells
@@ -420,10 +420,12 @@ def analyse_missing_values(frame: pd.DataFrame, config: MissingValueConfig) -> d
             columns_with_missing += 1
         representations.update(found)
         marker_tokens = sorted(label for label in found if label not in _MISSING_LABELS)
+        present_values = _present_values(series.loc[~mask].dropna(), missing_fn=lambda _: False)
+        inferred_type, _, _ = infer_type_from_present(present_values)
         columns.append(
             {
                 "column": name,
-                "dataType": infer_column_type(series, missing_fn=missing_predicate(config, name)),
+                "dataType": inferred_type,
                 "totalRecords": total_rows,
                 "nonMissing": total_rows - missing,
                 "missing": missing,

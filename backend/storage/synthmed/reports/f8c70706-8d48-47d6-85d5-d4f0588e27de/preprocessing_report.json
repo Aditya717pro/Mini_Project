@@ -1,0 +1,126 @@
+{
+  "excludedConstantColumns": [],
+  "excludedIdentifierColumns": [],
+  "includedColumns": [
+    "age",
+    "menopause",
+    "tumor-size",
+    "inv-nodes",
+    "node-caps",
+    "deg-malig",
+    "breast",
+    "breast-quad",
+    "irradiat",
+    "class"
+  ],
+  "metadata": {
+    "METADATA_SPEC_VERSION": "V2",
+    "relationships": [],
+    "tables": {
+      "synthmed": {
+        "columns": {
+          "age": {
+            "sdtype": "categorical"
+          },
+          "breast": {
+            "sdtype": "categorical"
+          },
+          "breast-quad": {
+            "sdtype": "categorical"
+          },
+          "class": {
+            "sdtype": "categorical"
+          },
+          "deg-malig": {
+            "sdtype": "numerical"
+          },
+          "inv-nodes": {
+            "sdtype": "categorical"
+          },
+          "irradiat": {
+            "sdtype": "categorical"
+          },
+          "menopause": {
+            "sdtype": "categorical"
+          },
+          "node-caps": {
+            "sdtype": "categorical"
+          },
+          "tumor-size": {
+            "sdtype": "categorical"
+          }
+        }
+      }
+    }
+  },
+  "notes": [
+    "The original uploaded source file was read-only and was not modified.",
+    "Missing medical values are not filled with zero.",
+    "No clinical relationships or medical validity are inferred by preprocessing."
+  ],
+  "operations": [
+    {
+      "coercedNonNumericValues": 0,
+      "column": "deg-malig",
+      "operation": "numerical_coercion",
+      "reason": "User-configured numerical column."
+    },
+    {
+      "column": "age",
+      "operation": "categorical_typing",
+      "reason": "User-configured categorical column."
+    },
+    {
+      "column": "menopause",
+      "operation": "categorical_typing",
+      "reason": "User-configured categorical column."
+    },
+    {
+      "column": "tumor-size",
+      "operation": "categorical_typing",
+      "reason": "User-configured categorical column."
+    },
+    {
+      "column": "inv-nodes",
+      "operation": "categorical_typing",
+      "reason": "User-configured categorical column."
+    },
+    {
+      "column": "node-caps",
+      "operation": "categorical_typing",
+      "reason": "User-configured categorical column."
+    },
+    {
+      "column": "breast",
+      "operation": "categorical_typing",
+      "reason": "User-configured categorical column."
+    },
+    {
+      "column": "breast-quad",
+      "operation": "categorical_typing",
+      "reason": "User-configured categorical column."
+    },
+    {
+      "column": "irradiat",
+      "operation": "categorical_typing",
+      "reason": "User-configured categorical column."
+    },
+    {
+      "column": "class",
+      "operation": "categorical_typing",
+      "reason": "User-configured categorical column."
+    },
+    {
+      "columns": [
+        "node-caps",
+        "breast-quad"
+      ],
+      "operation": "missingness_preserved",
+      "reason": "Missing values are retained for SDV/RDT handling; no zero or medical-value imputation."
+    }
+  ],
+  "sourceColumns": 10,
+  "sourceRecords": 272,
+  "trainingColumns": 10,
+  "trainingRecords": 272
+}

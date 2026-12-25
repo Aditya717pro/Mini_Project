@@ -45,6 +45,15 @@ class EtlProcessJobListItem(BaseModel):
     repositoryDatasetId: str | None = None
     availableFormats: list[str] = Field(default_factory=list)
     stages: list[EtlProcessStageResponse] = Field(default_factory=list)
+    progressStageKey: str | None = None
+    progressStageLabel: str | None = None
+    progressStageStatus: str | None = None
+    progressStageStartedAt: str | None = None
+    progressLastUpdatedAt: str | None = None
+    progressDetails: dict = Field(default_factory=dict)
+    activityState: str = "active"
+    activityMessage: str | None = None
+    workerAlive: bool | None = None
 
 
 class EtlProcessJobResponse(EtlProcessJobListItem):

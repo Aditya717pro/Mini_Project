@@ -1,0 +1,427 @@
+{
+  "artifactVerification": {
+    "checked": true,
+    "downloadFormats": [
+      "CSV",
+      "JSON",
+      "XLSX"
+    ],
+    "firstRowVerified": {
+      "checked": false,
+      "expectedAgeRange": null,
+      "generatedAge": null,
+      "generatedGender": null,
+      "passed": false,
+      "sourceAge": null,
+      "sourceGender": null
+    },
+    "formats": {
+      "CSV": {
+        "failures": [],
+        "firstRowVerified": {
+          "checked": false,
+          "expectedAgeRange": null,
+          "generatedAge": null,
+          "generatedGender": null,
+          "passed": false,
+          "sourceAge": null,
+          "sourceGender": null
+        },
+        "passed": true,
+        "recordCount": 272,
+        "status": "Passed",
+        "storedPath": "generated/5e95b9a1-dd11-473e-812e-bd6aa634224b/synthetic_data.csv"
+      },
+      "JSON": {
+        "failures": [],
+        "firstRowVerified": {
+          "checked": false,
+          "expectedAgeRange": null,
+          "generatedAge": null,
+          "generatedGender": null,
+          "passed": false,
+          "sourceAge": null,
+          "sourceGender": null
+        },
+        "passed": true,
+        "recordCount": 272,
+        "status": "Passed",
+        "storedPath": "generated/5e95b9a1-dd11-473e-812e-bd6aa634224b/synthetic_data.json"
+      },
+      "XLSX": {
+        "failures": [],
+        "firstRowVerified": {
+          "checked": false,
+          "expectedAgeRange": null,
+          "generatedAge": null,
+          "generatedGender": null,
+          "passed": false,
+          "sourceAge": null,
+          "sourceGender": null
+        },
+        "passed": true,
+        "recordCount": 272,
+        "status": "Passed",
+        "storedPath": "generated/5e95b9a1-dd11-473e-812e-bd6aa634224b/synthetic_data.xlsx"
+      }
+    },
+    "previewUsesSameRecordCount": true,
+    "sourceIdentity": {
+      "checksumSha256": "9412c5fc2578b17413f72c15724132895a928f64e502343c6e90bbe72bbf6c3d",
+      "columnCount": 10,
+      "columns": [
+        "age",
+        "menopause",
+        "tumor-size",
+        "inv-nodes",
+        "node-caps",
+        "deg-malig",
+        "breast",
+        "breast-quad",
+        "irradiat",
+        "class"
+      ],
+      "firstRow": {
+        "age": {
+          "column": "age",
+          "value": "40-49"
+        }
+      },
+      "generationStrategy": "StrictSourceAligned",
+      "generationStrategyLabel": "Source-Aligned Generation (Medical Numerical Perturbation)",
+      "originalFilename": "breast-cancer.csv",
+      "recordCount": 272,
+      "recordedChecksumMatches": true,
+      "sourceDatasetId": "e56fc93b-808e-47e0-9dc6-db90a78f66e8",
+      "sourceVersionId": "4d55547d-a3ef-4a6e-8c90-7cec35036574",
+      "sourceVersionLabel": "v1.0",
+      "sourceVersionNumber": 1,
+      "storedPath": "sources/e56fc93b-808e-47e0-9dc6-db90a78f66e8/breast-cancer.csv",
+      "verified": true
+    },
+    "sourceOfTruth": "Persisted generated CSV read back from storage",
+    "status": "Passed",
+    "storedPath": "generated/5e95b9a1-dd11-473e-812e-bd6aa634224b/synthetic_data.csv"
+  },
+  "batchSize": null,
+  "clinicalReportPath": "reports/81c4ad4c-0608-4d7b-bd3d-18f1363d1d6e/clinical_validation.json",
+  "clinicalValidation": {
+    "classificationCounts": {},
+    "generationProfile": "Standard",
+    "limitations": [
+      "Reference intervals are screening aids for research datasets, not clinical decision support.",
+      "A value outside a reference interval may be abnormal but clinically plausible; it is not automatically invalid.",
+      "Passing configured numerical ranges does not establish clinical validity, safety or fitness for patient care.",
+      "Relationship rules are applied only when the required measurements and context are present.",
+      "Operational plausible limits are configurable data-quality bounds, not medical reference limits."
+    ],
+    "method": "Not applied to the Standard generation profile",
+    "totalRecords": 272,
+    "warnings": []
+  },
+  "columns": [
+    "age",
+    "tumor-size"
+  ],
+  "conditionSatisfaction": {
+    "allConditionsSatisfied": true,
+    "cohorts": [],
+    "combined": {
+      "satisfactionPercentage": 100.0,
+      "totalGeneratedRecords": 272
+    },
+    "conditional": false,
+    "conditions": [],
+    "expectedRecordCount": 272,
+    "generatedRecordCount": 272,
+    "limitations": [
+      "Conditions selected source rows; numRows is not a strict-mode sampling target.",
+      "Condition satisfaction does not establish statistical similarity, clinical validity or privacy."
+    ],
+    "method": "Medical Numerical Perturbation source-row matching",
+    "passed": true,
+    "recordCountMatches": true,
+    "requestedConditions": []
+  },
+  "conditions": [],
+  "conditionsReportPath": "",
+  "epochs": null,
+  "executionPath": "medical_numerical_perturbation_service.generate",
+  "generatedDatasetId": "5e95b9a1-dd11-473e-812e-bd6aa634224b",
+  "generatedPaths": {
+    "CSV": "generated/5e95b9a1-dd11-473e-812e-bd6aa634224b/synthetic_data.csv",
+    "JSON": "generated/5e95b9a1-dd11-473e-812e-bd6aa634224b/synthetic_data.json",
+    "XLSX": "generated/5e95b9a1-dd11-473e-812e-bd6aa634224b/synthetic_data.xlsx"
+  },
+  "generatedRecordCount": 272,
+  "generationMode": "Unconditional",
+  "generationProfile": "Standard",
+  "generationStrategy": "StrictSourceAligned",
+  "jobId": "81c4ad4c-0608-4d7b-bd3d-18f1363d1d6e",
+  "metadataPath": "reports/81c4ad4c-0608-4d7b-bd3d-18f1363d1d6e/metadata.json",
+  "model": "Source-Aligned Generation (Medical Numerical Perturbation)",
+  "modelPath": "",
+  "modelSelection": {
+    "attempts": [],
+    "candidateOrder": [
+      "MedicalNumericalPerturbation"
+    ],
+    "compatibility": {},
+    "fallbackUsed": false,
+    "mode": "Deterministic",
+    "reason": "Source-aligned generation always executes Medical Numerical Perturbation row by row; any synthesis model request is ignored and no SDV fallback is used.",
+    "requestedModel": "MedicalNumericalPerturbation",
+    "samplerUsed": null,
+    "selectedModel": "MedicalNumericalPerturbation",
+    "signals": {},
+    "thresholds": {
+      "dominantCategoryShare": 0.85,
+      "highMissingPercentage": 25.0,
+      "minimumCategoricalVariety": 2,
+      "minimumColumnsForDeepLearning": 3,
+      "minimumRowsForDeepLearning": 20,
+      "rareCategoryShare": 0.34
+    }
+  },
+  "notes": [
+    "Each output row corresponds to exactly one source row in original source order.",
+    "Protected categorical values were copied directly from the source row.",
+    "No CTGAN, TVAE or Gaussian Copula sampling was used for strict output records.",
+    "Original source files were not modified.",
+    "Strict output retains source information and is not anonymous or differentially private."
+  ],
+  "privacyReportPath": "reports/81c4ad4c-0608-4d7b-bd3d-18f1363d1d6e/privacy_report.json",
+  "qualityReportPath": "reports/81c4ad4c-0608-4d7b-bd3d-18f1363d1d6e/quality_report.json",
+  "rejectionSampling": {
+    "acceptedRecords": 272,
+    "ageToleranceYears": 0,
+    "attempts": 1,
+    "bmiConsistency": {
+      "checked": false,
+      "correctedRecords": 0,
+      "correction": "recalculated_from_height_weight_when_source_was_consistent",
+      "generatedChecked": false,
+      "generatedViolations": 0,
+      "sourceInconsistentRecordsPreserved": 0
+    },
+    "generationEngine": "MedicalNumericalPerturbation",
+    "generationStrategy": "StrictSourceAligned",
+    "maxAttempts": 4,
+    "method": "Medical Numerical Perturbation",
+    "rejectedRecords": 0,
+    "rejectionCounts": {},
+    "sampledRecords": 272,
+    "sourcePreservingMode": true
+  },
+  "requestedRecordCount": 272,
+  "samplerUsed": null,
+  "samplingApi": "Not applicable",
+  "samplingPlan": [],
+  "samplingStrategy": "One-to-one source row alignment with controlled numeric variation",
+  "schemaValidation": {
+    "actualColumns": [
+      "age",
+      "tumor-size"
+    ],
+    "approvedColumns": [
+      "age",
+      "tumor-size"
+    ],
+    "columnCount": 2,
+    "contentHits": [],
+    "errors": [],
+    "missingApprovedColumns": [],
+    "nonMedicalColumns": [],
+    "notes": [
+      "Approved columns are the demographic, disease and clinical measurements selected for this job.",
+      "Generated output must contain only approved medical columns and no identifiers/PII.",
+      "Content scanning covers email, phone and long identifier-like tokens in the final output only."
+    ],
+    "passed": true,
+    "prohibitedColumns": [],
+    "unapprovedColumns": []
+  },
+  "sdvVersion": "Not applicable",
+  "seed": null,
+  "selectedModel": "MedicalNumericalPerturbation",
+  "sourceIdentity": {
+    "checksumSha256": "9412c5fc2578b17413f72c15724132895a928f64e502343c6e90bbe72bbf6c3d",
+    "columnCount": 10,
+    "columns": [
+      "age",
+      "menopause",
+      "tumor-size",
+      "inv-nodes",
+      "node-caps",
+      "deg-malig",
+      "breast",
+      "breast-quad",
+      "irradiat",
+      "class"
+    ],
+    "firstRow": {
+      "age": {
+        "column": "age",
+        "value": "40-49"
+      }
+    },
+    "generationStrategy": "StrictSourceAligned",
+    "generationStrategyLabel": "Source-Aligned Generation (Medical Numerical Perturbation)",
+    "originalFilename": "breast-cancer.csv",
+    "recordCount": 272,
+    "recordedChecksumMatches": true,
+    "sourceDatasetId": "e56fc93b-808e-47e0-9dc6-db90a78f66e8",
+    "sourceVersionId": "4d55547d-a3ef-4a6e-8c90-7cec35036574",
+    "sourceVersionLabel": "v1.0",
+    "sourceVersionNumber": 1,
+    "storedPath": "sources/e56fc93b-808e-47e0-9dc6-db90a78f66e8/breast-cancer.csv",
+    "verified": true
+  },
+  "sourcePreservation": {
+    "acceptedBatchCount": 272,
+    "ageBounds": {
+      "max": 0,
+      "min": 0
+    },
+    "ageColumn": "age",
+    "ageDeviation": {
+      "count": 0,
+      "max": null,
+      "mean": null,
+      "median": null,
+      "min": null
+    },
+    "ageToleranceYears": 0,
+    "ageViolationCount": 0,
+    "ageWithinTolerance": {
+      "count": 0,
+      "percentage": 100.0,
+      "toleranceYears": 0,
+      "total": 0
+    },
+    "bmiConsistency": {
+      "checked": false,
+      "correctedRecords": 0,
+      "correction": "recalculated_from_height_weight_when_source_was_consistent",
+      "generatedChecked": false,
+      "generatedViolations": 0,
+      "sourceInconsistentRecordsPreserved": 0
+    },
+    "diseaseLevelMismatchCount": 0,
+    "diseaseLevelPreservation": {
+      "available": false,
+      "column": null
+    },
+    "diseaseMismatchCount": 0,
+    "diseasePreservation": {
+      "available": false,
+      "column": null
+    },
+    "duplicateRecords": 226,
+    "duplicateSourceCorrespondenceCount": 0,
+    "enabled": true,
+    "extraRecordCount": 0,
+    "finalValidationStatus": "Passed",
+    "genderMismatchCount": 0,
+    "genderPreservation": {
+      "available": false,
+      "column": null
+    },
+    "generatedAgeDistribution": {
+      "count": 0
+    },
+    "generatedRecordCount": 272,
+    "generationStrategy": "StrictSourceAligned",
+    "heightWeightBmiConsistency": {
+      "checked": false,
+      "correctedRecords": 0,
+      "formula": null,
+      "inconsistentRecords": 0,
+      "missingBmiFilled": 0,
+      "sourceInconsistentRecordsPreserved": 0,
+      "tolerance": null
+    },
+    "medicalMeasurementDistributionDifferences": [],
+    "method": "Source-Aligned Generation (Medical Numerical Perturbation)",
+    "missingRecordCount": 0,
+    "missingValues": {
+      "generated": {},
+      "source": {}
+    },
+    "mode": "Source-Aligned Generation (Medical Numerical Perturbation)",
+    "notes": [
+      "Record-level constraint satisfaction and population-level distribution similarity are reported separately.",
+      "Clinical plausibility is assessed by clinical/schema validation, not by distribution similarity alone.",
+      "Source anchors and source row identifiers are internal only and are never exported."
+    ],
+    "numericTolerances": {},
+    "numericViolationCount": 0,
+    "numericViolations": {},
+    "originalAgeDistribution": {
+      "count": 0
+    },
+    "privacyEvaluationWarning": "Strict source-aligned generation retains substantial source information and is not anonymous; no differential privacy mechanism is applied. Review the actual privacy evaluation before release.",
+    "protectedCategoricalMismatchCount": 0,
+    "recordLevelValidation": {
+      "ageDeviations": [],
+      "ageToleranceViolations": 0,
+      "ageViolationCount": 0,
+      "ageWithinTolerance": {
+        "count": 0,
+        "percentage": 100.0,
+        "toleranceYears": 0,
+        "total": 0
+      },
+      "bmiConsistency": {
+        "checked": false,
+        "correctedRecords": 0,
+        "correction": "recalculated_from_height_weight_when_source_was_consistent",
+        "generatedChecked": false,
+        "generatedViolations": 0,
+        "sourceInconsistentRecordsPreserved": 0
+      },
+      "diseaseLevelMismatchCount": 0,
+      "diseaseMismatchCount": 0,
+      "duplicateSourceCorrespondenceCount": 0,
+      "extraRecordCount": 0,
+      "failures": [],
+      "finalValidationStatus": "Passed",
+      "genderMismatchCount": 0,
+      "generatedRecordCount": 272,
+      "limitations": [
+        "Strict source-aligned generation retains substantial source information and is not anonymous.",
+        "No differential privacy mechanism is applied."
+      ],
+      "missingRecordCount": 0,
+      "numericTolerances": {},
+      "numericViolationCount": 0,
+      "numericViolations": {},
+      "passed": true,
+      "protectedCategoricalMismatchCount": 0,
+      "regenerationAttemptCount": 1,
+      "rejectedRecordCount": 0,
+      "rowOrderMismatchCount": 0,
+      "sourceRecordCount": 272,
+      "status": "Passed",
+      "uniformPerturbationColumns": []
+    },
+    "regenerationAttemptCount": 1,
+    "regenerationAttempts": 2,
+    "rejectedRecordCount": 0,
+    "restoredValueCount": 0,
+    "rowOrderMismatchCount": 0,
+    "selectedSourceRecordCount": 272,
+    "sourceRecordCount": 272,
+    "sourceValueRestorations": {},
+    "status": "Passed",
+    "strict": true,
+    "uniformPerturbationColumns": [],
+    "validationFailures": [],
+    "validationWarnings": [
+      "Generated dataset contains 226 duplicate record(s); accepted because generation used constrained sampling/validation."
+    ]
+  },
+  "sourcePreservationReportPath": "reports/81c4ad4c-0608-4d7b-bd3d-18f1363d1d6e/source_preservation_report.json",
+  "strategyLabel": "Source-Aligned Generation (Medical Numerical Perturbation)",
+  "trainingDurationSeconds": 0.0
+}

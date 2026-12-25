@@ -1,0 +1,3054 @@
+{
+  "dataset_id": "74567531-d586-4684-9d27-97a0c859efc2",
+  "version_id": "a97bec71-8a6d-4e0f-a342-99acb5119fc1",
+  "timestamp": "2026-12-21T17:30:50.606908+00:00",
+  "rows_in": 272,
+  "rows_out": 272,
+  "columns_in": 2,
+  "columns_out": 2,
+  "etl_options": {
+    "medicalOnly": false,
+    "removeDuplicates": false,
+    "deduplicateColumns": [],
+    "dropEmptyColumns": false,
+    "columnSelection": "preserve_all_columns",
+    "policy": "All original columns and rows are preserved by default. Medical-only column selection and exact duplicate-row removal are opt-in."
+  },
+  "approved_mapping": {
+    "age": "age_years",
+    "tumor-size": null
+  },
+  "medical_filter": {
+    "columnsIn": 2,
+    "columnsRetained": 2,
+    "columnsExcluded": 0,
+    "retainedColumns": [
+      "age",
+      "tumor-size"
+    ],
+    "excludedColumnNames": [],
+    "medicalOnly": false,
+    "policy": "All original columns are preserved in their original order."
+  },
+  "column_selection": {
+    "columnsIn": 2,
+    "columnsRetained": 2,
+    "columnsExcluded": 0,
+    "retainedColumns": [
+      "age",
+      "tumor-size"
+    ],
+    "excludedColumnNames": [],
+    "medicalOnly": false,
+    "policy": "All original columns are preserved in their original order."
+  },
+  "preservation": {
+    "columnsPreserved": true,
+    "rowsPreserved": true,
+    "columnsBefore": 2,
+    "columnsAfter": 2,
+    "rowsBefore": 272,
+    "rowsAfter": 272,
+    "columnsDropped": 0,
+    "rowsDropped": 0,
+    "medicalOnly": false,
+    "deduplicationEnabled": false,
+    "duplicatesDetected": 226,
+    "duplicatesRemoved": 0,
+    "sourceColumns": [
+      "age",
+      "tumor-size"
+    ],
+    "outputColumns": [
+      "age",
+      "tumor-size"
+    ]
+  },
+  "source_metadata": {
+    "datasetId": "74567531-d586-4684-9d27-97a0c859efc2",
+    "versionId": "a97bec71-8a6d-4e0f-a342-99acb5119fc1",
+    "originalFilename": "v1.0-74567531-synthetic_data.csv",
+    "fileFormat": "CSV",
+    "checksumSha256": "b143744ce39602cf9340c3a2bd30452d86a923b277d5692717910ffbdb2ffe42",
+    "sheets": [
+      {
+        "name": "CSV data",
+        "rows": 272,
+        "columns": 2
+      }
+    ],
+    "extractedColumns": [
+      "age",
+      "tumor-size"
+    ]
+  },
+  "lineage": [
+    {
+      "stage": "extract",
+      "source": "v1.0-74567531-synthetic_data.csv",
+      "format": "CSV",
+      "sheets": [
+        "CSV data"
+      ],
+      "rows": 272,
+      "columns": 2
+    },
+    {
+      "stage": "preserve_columns",
+      "rows": 272,
+      "columns": 2,
+      "policy": "All original columns are preserved in their original order."
+    },
+    {
+      "stage": "normalise_and_validate",
+      "mappings": {
+        "age": "age_years",
+        "tumor-size": null
+      },
+      "normalisations": [
+        {
+          "sourceColumn": "age",
+          "targetColumn": "age_years",
+          "notes": [
+            {
+              "action": "unit_not_stated",
+              "level": "WARN",
+              "detail": "No unit was stated in the source column name; no unit conversion was applied"
+            },
+            {
+              "action": "unpublished_target",
+              "level": "WARN",
+              "detail": "No published validation rule exists for target 'age_years'; values were only trimmed."
+            }
+          ],
+          "valuesChanged": 0
+        }
+      ]
+    },
+    {
+      "stage": "duplicate_detection",
+      "rowsBefore": 272,
+      "rowsAfter": 272,
+      "duplicatesDetected": 226,
+      "duplicatesRemoved": 0
+    },
+    {
+      "stage": "load",
+      "outputRows": 272,
+      "outputColumns": [
+        "age",
+        "tumor-size"
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "stage": "transform",
+      "action": "preserve_originals",
+      "field": "",
+      "detail": "Preserved 2 source column(s) and their original order.",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "medical_filter",
+      "field": "",
+      "detail": "Retained 2 medical column(s); excluded 0 non-medical or identifying column(s).",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "unit_not_stated",
+      "field": "age",
+      "detail": "No unit was stated in the source column name; no unit conversion was applied",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "unpublished_target",
+      "field": "age",
+      "detail": "No published validation rule exists for target 'age_years'; values were only trimmed.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "common_schema_mapping",
+      "field": "age",
+      "detail": "Validated as 'age_years' with 0 missing value(s); 272 error(s) and 0 warning(s). The original column name and approved values were preserved.",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "mapping_skipped",
+      "field": "tumor-size",
+      "detail": "No approved mapping; the source value was preserved only.",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "derived_measurement_check",
+      "field": "",
+      "detail": "bmi_consistency: not_assessable (0 mismatch(es)).",
+      "level": "WARN"
+    },
+    {
+      "stage": "transform",
+      "action": "duplicate_detection",
+      "field": "",
+      "detail": "Compared 2 column(s) after type normalisation and validation; found 226 exact duplicate record(s).",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "duplicate_preservation",
+      "field": "",
+      "detail": "Preserved all 272 row(s); 226 exact duplicate record(s) were reported but not removed because duplicate removal is opt-in.",
+      "level": "INFO"
+    },
+    {
+      "stage": "transform",
+      "action": "validation_summary",
+      "field": "",
+      "detail": "Recorded 272 row-level finding(s) after duplicate handling. No invalid value was changed, imputed or discarded, and no source column was silently dropped.",
+      "level": "INFO"
+    }
+  ],
+  "missing_counts": {
+    "age": 0,
+    "tumor-size": 0
+  },
+  "missing_counts_by_target": {
+    "age_years": 0
+  },
+  "missing_tokens": [
+    "",
+    "<na>",
+    "?",
+    "n/a",
+    "na",
+    "nan",
+    "none",
+    "null"
+  ],
+  "duplicate_count": 226,
+  "duplicates_removed": 0,
+  "deduplication_report": {
+    "columnsCompared": [
+      "age",
+      "tumor-size"
+    ],
+    "columnCount": 2,
+    "duplicateCount": 226,
+    "duplicatesDetected": 226,
+    "duplicatesRemoved": 0,
+    "removalPerformed": false,
+    "rowsBeforeDedup": 272,
+    "rowsAfterDedup": 272,
+    "duplicateSourceRows": [
+      11,
+      14,
+      18,
+      20,
+      22,
+      23,
+      25,
+      26,
+      28,
+      29,
+      31,
+      32,
+      33,
+      34,
+      35,
+      38,
+      40,
+      41,
+      42,
+      43,
+      45,
+      47,
+      49,
+      50,
+      52,
+      53,
+      54,
+      55,
+      56,
+      58,
+      59,
+      60,
+      61,
+      62,
+      64,
+      65,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79,
+      80,
+      81,
+      82,
+      83,
+      84,
+      85,
+      86,
+      89,
+      90,
+      91,
+      94,
+      95,
+      96,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      112,
+      113,
+      114,
+      115,
+      116,
+      117,
+      118,
+      119,
+      120,
+      121,
+      122,
+      123,
+      124,
+      125,
+      126,
+      128,
+      129,
+      130,
+      131,
+      133,
+      135,
+      136,
+      137,
+      138,
+      139,
+      140,
+      141,
+      142,
+      143,
+      144,
+      145,
+      147,
+      148,
+      149,
+      150,
+      151,
+      152,
+      153,
+      154,
+      155,
+      156,
+      157,
+      158,
+      159,
+      160,
+      161,
+      162,
+      163,
+      164,
+      165,
+      166,
+      167,
+      168,
+      169,
+      170,
+      171,
+      172,
+      173,
+      174,
+      175,
+      176,
+      177,
+      178,
+      180,
+      181,
+      182,
+      184,
+      185,
+      187,
+      188,
+      189,
+      190,
+      191,
+      192,
+      193,
+      195,
+      196,
+      197,
+      198,
+      199,
+      200,
+      201,
+      202,
+      203,
+      204,
+      205,
+      206,
+      207,
+      208,
+      209,
+      210,
+      211,
+      212,
+      213,
+      214,
+      215,
+      216,
+      217,
+      218,
+      219,
+      220,
+      221,
+      222,
+      223,
+      224,
+      225,
+      226,
+      227,
+      228,
+      229,
+      230,
+      232,
+      233,
+      234,
+      235,
+      236,
+      237,
+      238,
+      239,
+      240,
+      241,
+      243,
+      244,
+      245,
+      246,
+      247,
+      248,
+      250,
+      251,
+      252,
+      253,
+      254,
+      255,
+      256,
+      257,
+      258,
+      259,
+      260,
+      261,
+      262,
+      263,
+      264,
+      265,
+      266,
+      267,
+      268,
+      269,
+      270,
+      271,
+      272
+    ],
+    "keptSourceRows": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      12,
+      13,
+      15,
+      16,
+      17,
+      19,
+      21,
+      24,
+      27,
+      30,
+      36,
+      37,
+      39,
+      44,
+      46,
+      48,
+      51,
+      57,
+      63,
+      66,
+      87,
+      88,
+      92,
+      93,
+      111,
+      127,
+      132,
+      134,
+      146,
+      179,
+      183,
+      186,
+      194,
+      231,
+      242,
+      249
+    ],
+    "policy": "Duplicates are reported only. All rows are preserved because removal is opt-in.",
+    "normalization": "Values were type-normalised and safe category representations canonicalised before comparison. Missing tokens, numeric formatting, boolean tokens, dates and whitespace were compared consistently."
+  },
+  "validation_summary": {
+    "rowsWithFindings": 272,
+    "errorFindings": 272,
+    "warningFindings": 0,
+    "errorsByColumn": {
+      "age_years": 272
+    },
+    "warningsByColumn": {
+      "age_years": 0
+    },
+    "missingByColumn": {
+      "age": 0,
+      "tumor-size": 0
+    },
+    "derivedChecks": [
+      {
+        "check": "bmi_consistency",
+        "status": "not_assessable",
+        "reason": "A recorded BMI column and mapped weight/height columns are required.",
+        "mismatches": 0
+      }
+    ],
+    "preservedValues": true,
+    "duplicatesDetected": 226,
+    "duplicatesRemoved": 0,
+    "deduplicationEnabled": false,
+    "rowsPreserved": true
+  },
+  "normalization_summary": [
+    {
+      "sourceColumn": "age",
+      "targetColumn": "age_years",
+      "notes": [
+        {
+          "action": "unit_not_stated",
+          "level": "WARN",
+          "detail": "No unit was stated in the source column name; no unit conversion was applied"
+        },
+        {
+          "action": "unpublished_target",
+          "level": "WARN",
+          "detail": "No published validation rule exists for target 'age_years'; values were only trimmed."
+        }
+      ],
+      "valuesChanged": 0
+    }
+  ],
+  "derived_measurement_checks": [
+    {
+      "check": "bmi_consistency",
+      "status": "not_assessable",
+      "reason": "A recorded BMI column and mapped weight/height columns are required.",
+      "mismatches": 0
+    }
+  ],
+  "invalid_counts": {
+    "age_years": 272
+  },
+  "error_counts": {
+    "age_years": 272
+  },
+  "warning_counts": {
+    "age_years": 0
+  },
+  "row_issues": [
+    {
+      "originalRow": 1,
+      "row": 1,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 2,
+      "row": 2,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 3,
+      "row": 3,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 4,
+      "row": 4,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 5,
+      "row": 5,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 6,
+      "row": 6,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 7,
+      "row": 7,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 8,
+      "row": 8,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 9,
+      "row": 9,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 10,
+      "row": 10,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 11,
+      "row": 11,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 12,
+      "row": 12,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 13,
+      "row": 13,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 14,
+      "row": 14,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 15,
+      "row": 15,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 16,
+      "row": 16,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 17,
+      "row": 17,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 18,
+      "row": 18,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 19,
+      "row": 19,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 20,
+      "row": 20,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 21,
+      "row": 21,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 22,
+      "row": 22,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 23,
+      "row": 23,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 24,
+      "row": 24,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 25,
+      "row": 25,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 26,
+      "row": 26,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 27,
+      "row": 27,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 28,
+      "row": 28,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 29,
+      "row": 29,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 30,
+      "row": 30,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 31,
+      "row": 31,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 32,
+      "row": 32,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 33,
+      "row": 33,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 34,
+      "row": 34,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 35,
+      "row": 35,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 36,
+      "row": 36,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 37,
+      "row": 37,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 38,
+      "row": 38,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 39,
+      "row": 39,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 40,
+      "row": 40,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 41,
+      "row": 41,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 42,
+      "row": 42,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 43,
+      "row": 43,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 44,
+      "row": 44,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 45,
+      "row": 45,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 46,
+      "row": 46,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 47,
+      "row": 47,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 48,
+      "row": 48,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 49,
+      "row": 49,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 50,
+      "row": 50,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 51,
+      "row": 51,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 52,
+      "row": 52,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 53,
+      "row": 53,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 54,
+      "row": 54,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 55,
+      "row": 55,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 56,
+      "row": 56,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 57,
+      "row": 57,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 58,
+      "row": 58,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 59,
+      "row": 59,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 60,
+      "row": 60,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 61,
+      "row": 61,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 62,
+      "row": 62,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 63,
+      "row": 63,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 64,
+      "row": 64,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 65,
+      "row": 65,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 66,
+      "row": 66,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 67,
+      "row": 67,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 68,
+      "row": 68,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 69,
+      "row": 69,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 70,
+      "row": 70,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 71,
+      "row": 71,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 72,
+      "row": 72,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 73,
+      "row": 73,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 74,
+      "row": 74,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 75,
+      "row": 75,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 76,
+      "row": 76,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 77,
+      "row": 77,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 78,
+      "row": 78,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 79,
+      "row": 79,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 80,
+      "row": 80,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 81,
+      "row": 81,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 82,
+      "row": 82,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 83,
+      "row": 83,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 84,
+      "row": 84,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 85,
+      "row": 85,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 86,
+      "row": 86,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 87,
+      "row": 87,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 88,
+      "row": 88,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 89,
+      "row": 89,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 90,
+      "row": 90,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 91,
+      "row": 91,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 92,
+      "row": 92,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 93,
+      "row": 93,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 94,
+      "row": 94,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 95,
+      "row": 95,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 96,
+      "row": 96,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 97,
+      "row": 97,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 98,
+      "row": 98,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 99,
+      "row": 99,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 100,
+      "row": 100,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 101,
+      "row": 101,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 102,
+      "row": 102,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 103,
+      "row": 103,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 104,
+      "row": 104,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 105,
+      "row": 105,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 106,
+      "row": 106,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 107,
+      "row": 107,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 108,
+      "row": 108,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 109,
+      "row": 109,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 110,
+      "row": 110,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 111,
+      "row": 111,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 112,
+      "row": 112,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 113,
+      "row": 113,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 114,
+      "row": 114,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 115,
+      "row": 115,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 116,
+      "row": 116,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 117,
+      "row": 117,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 118,
+      "row": 118,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 119,
+      "row": 119,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 120,
+      "row": 120,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 121,
+      "row": 121,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 122,
+      "row": 122,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 123,
+      "row": 123,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 124,
+      "row": 124,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 125,
+      "row": 125,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 126,
+      "row": 126,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 127,
+      "row": 127,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 128,
+      "row": 128,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 129,
+      "row": 129,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 130,
+      "row": 130,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 131,
+      "row": 131,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 132,
+      "row": 132,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 133,
+      "row": 133,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 134,
+      "row": 134,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 135,
+      "row": 135,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 136,
+      "row": 136,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 137,
+      "row": 137,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 138,
+      "row": 138,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 139,
+      "row": 139,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 140,
+      "row": 140,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 141,
+      "row": 141,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 142,
+      "row": 142,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 143,
+      "row": 143,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 144,
+      "row": 144,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 145,
+      "row": 145,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 146,
+      "row": 146,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 147,
+      "row": 147,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 148,
+      "row": 148,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 149,
+      "row": 149,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 150,
+      "row": 150,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 151,
+      "row": 151,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 152,
+      "row": 152,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 153,
+      "row": 153,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 154,
+      "row": 154,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 155,
+      "row": 155,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 156,
+      "row": 156,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 157,
+      "row": 157,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 158,
+      "row": 158,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 159,
+      "row": 159,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 160,
+      "row": 160,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 161,
+      "row": 161,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 162,
+      "row": 162,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 163,
+      "row": 163,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 164,
+      "row": 164,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 165,
+      "row": 165,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 166,
+      "row": 166,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 167,
+      "row": 167,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 168,
+      "row": 168,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 169,
+      "row": 169,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 170,
+      "row": 170,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 171,
+      "row": 171,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 172,
+      "row": 172,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 173,
+      "row": 173,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 174,
+      "row": 174,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 175,
+      "row": 175,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 176,
+      "row": 176,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 177,
+      "row": 177,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 178,
+      "row": 178,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 179,
+      "row": 179,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 180,
+      "row": 180,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 181,
+      "row": 181,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 182,
+      "row": 182,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 183,
+      "row": 183,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 184,
+      "row": 184,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 185,
+      "row": 185,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 186,
+      "row": 186,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 187,
+      "row": 187,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 188,
+      "row": 188,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 189,
+      "row": 189,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 190,
+      "row": 190,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 191,
+      "row": 191,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 192,
+      "row": 192,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 193,
+      "row": 193,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 194,
+      "row": 194,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 195,
+      "row": 195,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 196,
+      "row": 196,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 197,
+      "row": 197,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 198,
+      "row": 198,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 199,
+      "row": 199,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 200,
+      "row": 200,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 201,
+      "row": 201,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 202,
+      "row": 202,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 203,
+      "row": 203,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 204,
+      "row": 204,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 205,
+      "row": 205,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 206,
+      "row": 206,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 207,
+      "row": 207,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 208,
+      "row": 208,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 209,
+      "row": 209,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 210,
+      "row": 210,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 211,
+      "row": 211,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 212,
+      "row": 212,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 213,
+      "row": 213,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 214,
+      "row": 214,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 215,
+      "row": 215,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 216,
+      "row": 216,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 217,
+      "row": 217,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 218,
+      "row": 218,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 219,
+      "row": 219,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 220,
+      "row": 220,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 221,
+      "row": 221,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 222,
+      "row": 222,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 223,
+      "row": 223,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 224,
+      "row": 224,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 225,
+      "row": 225,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 226,
+      "row": 226,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 227,
+      "row": 227,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 228,
+      "row": 228,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 229,
+      "row": 229,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 230,
+      "row": 230,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 231,
+      "row": 231,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 232,
+      "row": 232,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 233,
+      "row": 233,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 234,
+      "row": 234,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 235,
+      "row": 235,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 236,
+      "row": 236,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 237,
+      "row": 237,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 238,
+      "row": 238,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 239,
+      "row": 239,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 240,
+      "row": 240,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 241,
+      "row": 241,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 242,
+      "row": 242,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 243,
+      "row": 243,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 244,
+      "row": 244,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 245,
+      "row": 245,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 246,
+      "row": 246,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 247,
+      "row": 247,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 248,
+      "row": 248,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 249,
+      "row": 249,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 250,
+      "row": 250,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 251,
+      "row": 251,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 252,
+      "row": 252,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 253,
+      "row": 253,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 254,
+      "row": 254,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 255,
+      "row": 255,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 256,
+      "row": 256,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 257,
+      "row": 257,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 258,
+      "row": 258,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 259,
+      "row": 259,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 260,
+      "row": 260,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 261,
+      "row": 261,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 262,
+      "row": 262,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 263,
+      "row": 263,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 264,
+      "row": 264,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 265,
+      "row": 265,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 266,
+      "row": 266,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 267,
+      "row": 267,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 268,
+      "row": 268,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 269,
+      "row": 269,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 270,
+      "row": 270,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 271,
+      "row": 271,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    },
+    {
+      "originalRow": 272,
+      "row": 272,
+      "source": "age",
+      "target": "age_years",
+      "severity": "error",
+      "code": "invalid_value",
+      "message": "Invalid value for age_years; the approved medical value was preserved and flagged."
+    }
+  ],
+  "review_count": 272,
+  "profile_issues": [],
+  "ambiguous_date_columns": [],
+  "unit_conversions": [
+    {
+      "action": "unit_not_stated",
+      "sourceColumn": "age",
+      "targetColumn": "age_years",
+      "note": "No unit was stated in the source column name; no unit conversion was applied",
+      "level": "WARN"
+    }
+  ],
+  "preservation_policy": "Original uploaded file retained unchanged; every source column and row is preserved unless medical-only column selection or duplicate-row removal is explicitly enabled.",
+  "privacy_policy": "Source values are written only to the governed processed dataset; reports and logs exclude raw rows."
+}

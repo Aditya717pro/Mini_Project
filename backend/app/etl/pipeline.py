@@ -28,6 +28,7 @@ from app.etl.missing_values import (
     standardised_missing,
 )
 from app.etl.options import EtlOptions, preservation_summary
+from app.etl.progress import EtlProgressReporter
 from app.etl.quality import assess_quality
 from app.etl.transform import TransformResult, transform_dataset
 from app.models.enums import FileFormat
@@ -246,6 +247,7 @@ def run_pipeline(
     source_checksum: str,
     options: EtlOptions | None = None,
     progress_callback: Callable[[str, int, str], None] | None = None,
+    reporter: EtlProgressReporter | None = None,
 ) -> PipelineResult:
     def report(stage: str, progress: int, message: str) -> None:
         if progress_callback is not None:
@@ -254,7 +256,10 @@ def run_pipeline(
     pipeline_started = time.perf_counter()
     options = options or EtlOptions()
     raw_profile = extract_dataset(
-        raw_path, file_format, drop_empty_columns=options.drop_empty_columns
+        raw_path,
+        file_format,
+        drop_empty_columns=options.drop_empty_columns,
+        reporter=reporter,
     )
     extracted = raw_profile
     raw_extraction_profile = extracted.profile
@@ -273,7 +278,10 @@ def run_pipeline(
     missing_result: MissingValueResult | None = None
     if options.majority_cleanup and not options.missing_values.approval_required:
         processed_frame, missing_result = apply_majority_cleanup(
-            extracted.dataframe, options.missing_values, progress_callback=report
+            extracted.dataframe,
+            options.missing_values,
+            progress_callback=report,
+            reporter=reporter,
         )
         majority_report = missing_result.majority_cleanup
         retained_columns = [str(column) for column in processed_frame.columns]
@@ -338,6 +346,16 @@ def run_pipeline(
         if medical is not None
         else {}
     )
+    if reporter is not None:
+        reporter.start_stage(
+            "validating_processed",
+            message=(
+                f"Normalising and validating {len(processed_frame):,} rows across "
+                f"{len(processed_frame.columns)} columns."
+            ),
+            total=max(len(effective_mapping) * len(processed_frame), 1),
+            indeterminate=not effective_mapping,
+        )
     transformed = transform_dataset(
         processed_frame,
         effective_mapping,
@@ -346,8 +364,17 @@ def run_pipeline(
         remove_duplicates=options.remove_duplicates,
         deduplicate_columns=options.deduplicate_columns,
         missing_fn=standardised_missing,
+        reporter=reporter,
     )
     transformed.transformation_history.extend(_missing_value_history(missing_result))
+    if reporter is not None:
+        reporter.complete_stage(
+            "validating_processed",
+            message=(
+                f"Normalised and validated {len(transformed.dataframe):,} rows and "
+                f"{len(transformed.dataframe.columns)} column(s); checking row and value preservation."
+            ),
+        )
     report("transform", 64, "Mappings applied; checking row and value preservation.")
     _add_approval_metadata(
         transformed.transformation_history, approved_mapping, options.missing_values
@@ -562,6 +589,13 @@ def run_pipeline(
         ),
     }
 
+    if reporter is not None:
+        reporter.start_stage(
+            "saving_artifact",
+            message=f"Writing {len(output_frame):,} processed rows and {len(output_columns)} columns to storage.",
+            total=max(raw_path.stat().st_size, 1),
+            indeterminate=False,
+        )
     processed_path, log_path = publish_processed_output(
         dataframe=output_frame,
         transformation_log=transformation_log,
@@ -569,6 +603,12 @@ def run_pipeline(
         dataset_id=dataset_id,
         version_id=version_id,
     )
+    if reporter is not None:
+        reporter.complete_stage(
+            "saving_artifact",
+            completed=processed_path.stat().st_size,
+            message=f"Saved processed artifact ({processed_path.stat().st_size:,} bytes).",
+        )
     report("load", 72, "Processed output written; verifying persisted rows and values.")
 
     try:
@@ -638,6 +678,12 @@ def run_pipeline(
     }
     transformation_log["load_verification"] = verification
     report("verify", 88, "Persisted output verified; compiling quality reports.")
+    if reporter is not None:
+        reporter.start_stage(
+            "generating_report",
+            message="Verifying persisted output and compiling ETL quality report.",
+            indeterminate=True,
+        )
 
     data_quality = assess_quality(
         frame=output_frame,
@@ -791,6 +837,11 @@ def run_pipeline(
         dataset_id=dataset_id,
         version_id=version_id,
     )
+    if reporter is not None:
+        reporter.complete_stage(
+            "generating_report",
+            message="ETL transformation log and quality report generated.",
+        )
 
     return PipelineResult(
         extracted=extracted,

@@ -1,0 +1,16 @@
+{
+  "METADATA_SPEC_VERSION": "V2",
+  "relationships": [],
+  "tables": {
+    "synthmed": {
+      "columns": {
+        "age": {
+          "sdtype": "categorical"
+        },
+        "tumor-size": {
+          "sdtype": "categorical"
+        }
+      }
+    }
+  }
+}

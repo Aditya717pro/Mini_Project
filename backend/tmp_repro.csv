@@ -1,0 +1,5 @@
+patient_id,age,cholesterol,diagnosis,visit_date,smoker
+P0001,34,180.5,stable,2025-01-01,true
+P0002,41,195.0,review,2025-01-02,false
+P0003,27,164.2,stable,2025-01-03,true
+P0004,53,221.8,acute,2025-01-04,false

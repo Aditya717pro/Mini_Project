@@ -1,0 +1,40 @@
+{
+  "METADATA_SPEC_VERSION": "V2",
+  "relationships": [],
+  "tables": {
+    "synthmed": {
+      "columns": {
+        "age": {
+          "sdtype": "numerical"
+        },
+        "breast": {
+          "sdtype": "categorical"
+        },
+        "breast-quad": {
+          "sdtype": "categorical"
+        },
+        "class": {
+          "sdtype": "categorical"
+        },
+        "deg-malig": {
+          "sdtype": "numerical"
+        },
+        "inv-nodes": {
+          "sdtype": "numerical"
+        },
+        "irradiat": {
+          "sdtype": "categorical"
+        },
+        "menopause": {
+          "sdtype": "categorical"
+        },
+        "node-caps": {
+          "sdtype": "categorical"
+        },
+        "tumor-size": {
+          "sdtype": "numerical"
+        }
+      }
+    }
+  }
+}

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -17,6 +20,12 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.db.session import SessionLocal
 from app.etl.missing_values import MissingValueConfig
+from app.etl.progress import (
+    HEARTBEAT_INTERVAL_SECONDS,
+    STAGE_DEFINITIONS,
+    STAGE_LABELS as PROGRESS_STAGE_LABELS,
+    EtlProgressReporter,
+)
 from app.etl.options import EtlOptions
 from app.etl.pipeline import run_pipeline
 from app.models.dataset import DatasetVersion
@@ -58,6 +67,18 @@ STAGE_DETAILS = {
 
 _executor: ThreadPoolExecutor | None = None
 _executor_lock = threading.Lock()
+_active_lock = threading.Lock()
+
+
+@dataclass
+class ActiveJob:
+    reporter: EtlProgressReporter
+    stop_event: threading.Event
+    thread: threading.Thread
+    worker_pid: int
+
+
+_active_jobs: dict[str, ActiveJob] = {}
 
 
 def _get_executor() -> ThreadPoolExecutor:
@@ -86,6 +107,82 @@ def _checksum(content: bytes) -> str:
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def _parse_iso(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def _pid_alive(pid: int | None) -> bool | None:
+    if not pid:
+        return None
+    try:
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _activity(job: EtlProcessJob) -> tuple[str, str | None, bool | None]:
+    if job.status == "Completed":
+        return "completed", "ETL Process completed.", None
+    if job.status == "Failed":
+        return "failed", job.error_message or "ETL Process failed.", _pid_alive(job.worker_pid)
+    with _active_lock:
+        active = _active_jobs.get(job.id)
+    if active is not None:
+        if active.thread.is_alive() and active.worker_pid == os.getpid():
+            snapshot = dict(job.progress_details_json or {})
+            return "active", snapshot.get("message") or "Processing dataset.", True
+        return "stalled", "The ETL worker stopped responding.", False
+    pid_alive = _pid_alive(job.worker_pid)
+    if pid_alive is False:
+        return "stalled", "The ETL worker is no longer running.", False
+    updated = _parse_iso(job.progress_last_updated_at) or job.started_at or job.created_at
+    age = max(0.0, (_now() - updated).total_seconds()) if updated else 0.0
+    if age < 15:
+        return "active", "Processing dataset.", pid_alive
+    if age < 60:
+        return "waiting_for_persistence", "Waiting for ETL progress update.", pid_alive
+    return (
+        "stalled",
+        f"No ETL progress update for {int(age)} seconds; waiting for the worker to respond.",
+        pid_alive,
+    )
+
+
+def _persist_progress(
+    db: Session,
+    job: EtlProcessJob,
+    snapshot: dict[str, Any],
+    *,
+    persist: bool = True,
+) -> None:
+    previous_stage = job.current_stage
+    if persist:
+        job.current_stage = str(snapshot.get("stageKey") or job.current_stage)
+        job.progress = max(0, min(99, int(round(float(snapshot.get("overallProgress") or 0)))))
+        job.progress_stage_key = str(snapshot.get("stageKey") or "")
+        job.progress_stage_label = str(snapshot.get("stageLabel") or "")
+        job.progress_stage_status = str(snapshot.get("stageStatus") or "Running")
+        job.progress_stage_started_at = _parse_iso(snapshot.get("startedAt"))
+        job.progress_details_json = snapshot
+        if previous_stage != job.current_stage and snapshot.get("message"):
+            _append_log(job, job.current_stage, str(snapshot["message"]))
+    job.progress_last_updated_at = _now()
+    job.worker_pid = os.getpid()
+    db.commit()
+
+
+def _stage_snapshot(job: EtlProcessJob) -> dict[str, Any]:
+    details = job.progress_details_json
+    return details if isinstance(details, dict) else {}
 
 
 def _options_as_dict(options: EtlProcessOptionsInput) -> dict[str, Any]:
@@ -160,6 +257,28 @@ def _fail_job(db: Session, job: EtlProcessJob, message: str) -> None:
 
 
 def _stages(job: EtlProcessJob) -> list[EtlProcessStageResponse]:
+    snapshot = _stage_snapshot(job)
+    recorded = snapshot.get("stages")
+    if isinstance(recorded, list) and recorded:
+        fallback = {key: label for key, label, _ in STAGE_DEFINITIONS}
+        stages: list[EtlProcessStageResponse] = []
+        for item in recorded:
+            if not isinstance(item, dict):
+                continue
+            key = str(item.get("key") or "")
+            status = str(item.get("status") or "Queued")
+            if job.status == "Completed":
+                status = "Completed"
+            stages.append(
+                EtlProcessStageResponse(
+                    key=key,
+                    label=str(item.get("label") or fallback.get(key) or key),
+                    state=status,
+                    detail=str(item.get("message") or ""),
+                )
+            )
+        if stages:
+            return stages
     if job.status == "Completed":
         states = ("Completed", "Completed", "Completed", "Completed")
     elif job.status == "Failed":
@@ -186,6 +305,8 @@ def _stages(job: EtlProcessJob) -> list[EtlProcessStageResponse]:
 
 
 def _to_list_item(job: EtlProcessJob) -> EtlProcessJobListItem:
+    snapshot = _stage_snapshot(job)
+    activity_state, activity_message, worker_alive = _activity(job)
     return EtlProcessJobListItem(
         id=job.id,
         title=job.title,
@@ -205,6 +326,15 @@ def _to_list_item(job: EtlProcessJob) -> EtlProcessJobListItem:
         repositoryDatasetId=job.repository_dataset_id,
         availableFormats=list(AVAILABLE_DOWNLOAD_FORMATS) if job.status == "Completed" else [],
         stages=_stages(job),
+        progressStageKey=job.progress_stage_key or snapshot.get("stageKey"),
+        progressStageLabel=job.progress_stage_label or snapshot.get("stageLabel"),
+        progressStageStatus=job.progress_stage_status or snapshot.get("stageStatus"),
+        progressStageStartedAt=_iso(job.progress_stage_started_at),
+        progressLastUpdatedAt=_iso(job.progress_last_updated_at),
+        progressDetails=snapshot,
+        activityState=activity_state,
+        activityMessage=activity_message,
+        workerAlive=worker_alive,
     )
 
 
@@ -242,6 +372,38 @@ def _accessible_job(db: Session, job_id: str, user: User) -> EtlProcessJob:
     return job
 
 
+def _heartbeat_loop(
+    job_id: str,
+    reporter: EtlProgressReporter,
+    stop_event: threading.Event,
+) -> None:
+    while not stop_event.wait(HEARTBEAT_INTERVAL_SECONDS):
+        try:
+            reporter.heartbeat()
+        except Exception:
+            break
+
+
+def _make_progress_callback(
+    job_id: str,
+    session_factory: Callable[[], Session],
+    shared_db: Session | None = None,
+) -> Callable[[dict[str, Any], bool], None]:
+    def on_update(snapshot: dict[str, Any], persist: bool) -> None:
+        local_db = shared_db if shared_db is not None else session_factory()
+        try:
+            job = local_db.get(EtlProcessJob, job_id)
+            if job is not None and job.status == "Processing":
+                _persist_progress(local_db, job, snapshot, persist=persist)
+        except Exception:
+            local_db.rollback()
+        finally:
+            if shared_db is None:
+                local_db.close()
+
+    return on_update
+
+
 def _execute_job(
     job_id: str,
     settings: Settings,
@@ -250,23 +412,38 @@ def _execute_job(
     close_session: bool = True,
 ) -> None:
     db = session_factory()
+    stop_event = threading.Event()
+    active: ActiveJob | None = None
+    reporter: EtlProgressReporter | None = None
     try:
         job = db.get(EtlProcessJob, job_id)
         if job is None or job.status != "Processing":
             return
         storage = StorageService(settings)
+        reporter = EtlProgressReporter(
+            job.file_size_bytes or 0,
+            on_update=_make_progress_callback(job_id, session_factory, db if settings.etl_process_inline else None),
+        )
+        job.worker_pid = os.getpid()
+        job.progress_last_updated_at = _now()
+        job.progress_stage_key = "uploading"
+        job.progress_stage_label = PROGRESS_STAGE_LABELS["uploading"]
+        job.progress_stage_status = "Completed"
+        job.progress_details_json = reporter.snapshot()
+        db.commit()
+        if not settings.etl_process_inline:
+            heartbeat = threading.Thread(
+                target=_heartbeat_loop,
+                args=(job_id, reporter, stop_event),
+                name=f"etl-process-heartbeat-{job_id[:8]}",
+                daemon=True,
+            )
+            active = ActiveJob(reporter, stop_event, heartbeat, os.getpid())
+            with _active_lock:
+                _active_jobs[job_id] = active
+            heartbeat.start()
         try:
             raw_path = storage.resolve(job.raw_file_path, kind="raw")
-            _set_progress(
-                db,
-                job,
-                "transform",
-                35,
-                "Source file extracted and checked; starting clean, validate and preserve pipeline.",
-            )
-            def report_pipeline_progress(stage: str, progress: int, message: str) -> None:
-                _set_progress(db, job, stage, min(progress, 70), message)
-
             options = _etl_options(dict(job.options_json or {}))
             pipeline = run_pipeline(
                 raw_path=raw_path,
@@ -277,34 +454,21 @@ def _execute_job(
                 version_id=str(uuid4()),
                 source_checksum=job.checksum_sha256,
                 options=options,
-                progress_callback=report_pipeline_progress,
+                reporter=reporter,
+            )
+            reporter.start_stage(
+                "updating_database",
+                message="Recording processed dataset, checksum and ETL report.",
+                indeterminate=True,
             )
             processed_content = pipeline.processed_path.read_bytes()
             processed_checksum = _checksum(processed_content)
-            _set_progress(
-                db,
-                job,
-                "load",
-                75,
-                "Processed copy published atomically; original source file retained unchanged.",
-            )
             summary = dict(pipeline.transformation_log)
             quality = dict(summary.get("etl_quality_report") or {})
             verification = dict(summary.get("load_verification") or {})
             quality["verificationPassed"] = bool(verification.get("passed"))
             quality["processedChecksumSha256"] = processed_checksum
             summary["etl_quality_report"] = quality
-            _set_progress(
-                db,
-                job,
-                "verify",
-                92,
-                "Post-load verification passed; confirming persisted artifact checksum.",
-                details={"passed": bool(verification.get("passed"))},
-            )
-            job.status = "Completed"
-            job.current_stage = "complete"
-            job.progress = 100
             job.processed_file_path = storage.relative_path(pipeline.processed_path, kind="processed")
             job.processed_checksum_sha256 = processed_checksum
             job.report_file_path = storage.relative_path(pipeline.log_path, kind="processed")
@@ -313,8 +477,16 @@ def _execute_job(
             job.columns_in = int(summary.get("columns_in") or 0)
             job.columns_out = int(summary.get("columns_out") or 0)
             job.summary_json = summary
-            job.completed_at = _now()
             job.error_message = None
+            reporter.complete_stage(
+                "updating_database",
+                message="Database records updated; original source file retained unchanged.",
+            )
+            reporter.start_stage(
+                "completing",
+                message="Finalising ETL Process job.",
+                indeterminate=True,
+            )
             _append_log(
                 job,
                 "complete",
@@ -339,12 +511,30 @@ def _execute_job(
                 },
             )
             db.commit()
+            final_snapshot = reporter.finish()
+            final_snapshot["overallProgress"] = 100.0
+            job.status = "Completed"
+            job.current_stage = "complete"
+            job.progress = 100
+            job.progress_stage_key = "completing"
+            job.progress_stage_label = PROGRESS_STAGE_LABELS["completing"]
+            job.progress_stage_status = "Completed"
+            job.progress_details_json = final_snapshot
+            job.completed_at = _now()
+            job.error_message = None
+            db.commit()
         except Exception as error:
+            message = str(error) or "ETL Process failed"
+            if reporter is not None:
+                reporter.fail_stage(reporter.current_stage_key(), message)
             db.rollback()
             refreshed = db.get(EtlProcessJob, job_id)
             if refreshed is not None and refreshed.status == "Processing":
-                _fail_job(db, refreshed, str(error) or "ETL Process failed")
+                _fail_job(db, refreshed, message)
     finally:
+        stop_event.set()
+        with _active_lock:
+            _active_jobs.pop(job_id, None)
         if close_session:
             db.close()
 
@@ -409,8 +599,14 @@ def create_job(
         file_size_bytes=len(content),
         raw_file_path=raw_relative_path,
         status="Processing",
-        current_stage="extract",
-        progress=10,
+        current_stage="uploading",
+        progress=0,
+        progress_stage_key="uploading",
+        progress_stage_label=PROGRESS_STAGE_LABELS["uploading"],
+        progress_stage_status="Completed",
+        progress_stage_started_at=_now(),
+        progress_last_updated_at=_now(),
+        worker_pid=os.getpid(),
         options_json=options_dict,
         started_at=_now(),
     )
@@ -492,6 +688,16 @@ def list_jobs(
 
 def get_job_detail(db: Session, job_id: str, user: User) -> EtlProcessJobResponse:
     return _to_response(_accessible_job(db, job_id, user))
+
+
+def get_latest_job(db: Session, user: User) -> EtlProcessJobResponse | None:
+    job = db.scalar(
+        select(EtlProcessJob)
+        .where(EtlProcessJob.owner_id == user.id)
+        .order_by(EtlProcessJob.created_at.desc(), EtlProcessJob.id.desc())
+        .limit(1)
+    )
+    return _to_response(job) if job is not None else None
 
 
 def get_report(db: Session, job_id: str, user: User) -> EtlProcessReportResponse:

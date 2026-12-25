@@ -200,3 +200,47 @@ def test_pipeline_reports_real_progress_and_verifies_persisted_rows(tmp_path) ->
     assert result.transformation_log["load_verification"]["passed"] is True
     assert result.transformation_log["rows_out"] == 600
 
+
+def test_etl_process_reports_progress_details_and_latest_job(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    from app.etl.progress import STAGE_KEYS
+
+    _create_contributor(db_session, "etl.progress@example.org")
+    _create_contributor(db_session, "etl.progress.other@example.org")
+    headers = login(client, "etl.progress@example.org")
+    other_headers = login(client, "etl.progress.other@example.org")
+
+    empty = client.get("/api/v1/etl-process/jobs/latest", headers=headers)
+    assert empty.status_code == 200
+    assert empty.json() is None
+
+    created = client.post(
+        "/api/v1/etl-process/jobs",
+        headers=headers,
+        files={"file": ("cohort.csv", b"participant_id,age_years,outcome\nP1,34,0\nP2,41,1\n", "text/csv")},
+        data={"title": "Progress cohort"},
+    )
+    assert created.status_code == 201, created.text
+    job = created.json()
+    details = job["progressDetails"]
+
+    assert job["status"] == "Completed"
+    assert job["progress"] == 100
+    assert job["progressStageKey"] == "completing"
+    assert job["progressStageLabel"] == "Completing the ETL job"
+    assert job["progressStageStatus"] == "Completed"
+    assert job["progressLastUpdatedAt"]
+    assert job["activityState"] == "completed"
+    assert job["workerAlive"] is None
+    assert details["overallProgress"] == 100
+    assert details["elapsedSeconds"] >= 0
+    assert [stage["key"] for stage in details["stages"]] == list(STAGE_KEYS)
+    assert all(stage["status"] == "Completed" for stage in details["stages"])
+
+    latest = client.get("/api/v1/etl-process/jobs/latest", headers=headers)
+    assert latest.status_code == 200
+    assert latest.json()["id"] == job["id"]
+    assert client.get("/api/v1/etl-process/jobs/latest", headers=other_headers).json() is None
+

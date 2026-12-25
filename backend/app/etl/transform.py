@@ -4,9 +4,13 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pandas as pd
+
+if TYPE_CHECKING:
+    from app.etl.progress import EtlProgressReporter
 
 from app.etl.duplicate_service import detect_exact_duplicates
 from app.etl.extract import AMBIGUOUS_DATE_PATTERN, is_missing
@@ -322,41 +326,41 @@ def _normalize_series(
 
 
 def _representation_warnings(series: pd.Series, missing_fn=is_missing) -> pd.Series:
+    if series.empty:
+        return pd.Series(False, index=series.index, dtype=bool)
+    codes, uniques = pd.factorize(series, use_na_sentinel=False, sort=False)
+    missing_unique = [bool(missing_fn(value)) for value in uniques]
     groups: dict[str, set[str]] = {}
-    keys: list[tuple[int, str]] = []
-    for position, value in enumerate(series):
-        if missing_fn(value):
+    for value, missing in zip(uniques, missing_unique, strict=True):
+        if missing:
             continue
-        key = " ".join(str(value).split()).casefold()
-        keys.append((position, key))
-        groups.setdefault(key, set()).add(str(value).strip())
-    flags = [False] * len(series)
-    for position, key in keys:
-        flags[position] = len(groups[key]) > 1
-    return pd.Series(flags, index=series.index, dtype=bool)
+        text = str(value)
+        key = " ".join(text.split()).casefold()
+        groups.setdefault(key, set()).add(text.strip())
+    flags = np.array(
+        [
+            (not missing) and len(groups[" ".join(str(value).split()).casefold()]) > 1
+            for value, missing in zip(uniques, missing_unique, strict=True)
+        ],
+        dtype=bool,
+    )
+    return pd.Series(flags[codes], index=series.index, dtype=bool)
+
+
+def _vector_missing_mask(series: pd.Series, *, strict: bool = True) -> pd.Series:
+    from app.etl.extract import MISSING_TOKENS, missing_labels
+
+    if not strict:
+        return series.isna().astype(bool)
+    return missing_labels(series, MISSING_TOKENS)[0]
 
 
 def _normalize_missing_markers(series: pd.Series) -> tuple[pd.Series, int]:
     """Convert recognized missing markers to proper missing values (None) without imputing."""
-    values: list[Any] = []
-    converted = 0
-    for value in series:
-        if is_missing(value):
-            if value is None:
-                values.append(None)
-            else:
-                # Preserve actual None/NaN; convert string markers like '?', 'NA', 'Unknown' to None.
-                try:
-                    if pd.isna(value):
-                        values.append(None)
-                        continue
-                except (TypeError, ValueError):
-                    pass
-                values.append(None)
-                converted += 1
-        else:
-            values.append(value)
-    return pd.Series(values, index=series.index, dtype=object), converted
+    mask = _vector_missing_mask(series, strict=True)
+    converted = int((mask & series.notna()).sum())
+    result = series.astype(object).where(~mask, None)
+    return result, converted
 
 
 # A range label is data, not a value to convert. The first alternative covers bare
@@ -384,32 +388,20 @@ def _validate_values(series: pd.Series, target: str, missing_fn=is_missing) -> t
     warnings = pd.Series(False, index=series.index)
 
     if dtype == "numeric":
-        numbers: dict[Any, float | None] = {}
-        non_numeric_preserved = 0
-        for index, value in series.items():
-            numbers[index] = None if missing_fn(value) else _safe_number(value, missing_fn)
-        for index, value in series.items():
-            if missing_fn(value) or numbers[index] is not None:
-                continue
-            # Preserve categorical/range values (e.g. "[75-100)") without treating as invalid numeric data.
-            if _looks_like_range_category(value, missing_fn):
-                warnings.at[index] = True
-                non_numeric_preserved += 1
-            else:
-                errors.at[index] = True
+        missing = _vector_missing_mask(series, strict=getattr(missing_fn, "__name__", "") == "is_missing")
+        text = series.where(~missing, "").astype(str).str.strip().str.replace(",", "", regex=False)
+        numbers = pd.to_numeric(text.where(~missing, ""), errors="coerce")
+        finite = numbers.notna() & np.isfinite(numbers.to_numpy(dtype=float, na_value=np.nan))
+        non_numeric = (~missing) & (~finite)
+        range_preserved = non_numeric & text.str.match(_RANGE_CATEGORY_PATTERN).fillna(False)
+        warnings = warnings | range_preserved
+        errors = errors | (non_numeric & ~range_preserved)
         if target in REVIEW_RANGES:
             lower, upper = REVIEW_RANGES[target]
             hard_lower, hard_upper = INVALID_RANGES.get(target, (lower, upper))
-            for index, number in numbers.items():
-                if number is None:
-                    continue
-                if number <= hard_lower or number >= hard_upper:
-                    errors.at[index] = True
-                elif number < lower or number > upper:
-                    warnings.at[index] = True
-        if non_numeric_preserved:
-            # column-level context is recorded by caller via warnings/errors counts/logs
-            pass
+            valid_numbers = numbers.where(finite)
+            errors = errors | (valid_numbers <= hard_lower) | (valid_numbers >= hard_upper)
+            warnings = warnings | (valid_numbers < lower) | (valid_numbers > upper)
     elif dtype == "date":
         for index, value in series.items():
             if missing_fn(value):
@@ -517,6 +509,7 @@ def transform_dataset(
     remove_duplicates: bool = False,
     deduplicate_columns: list[str] | None = None,
     missing_fn=is_missing,
+    reporter: EtlProgressReporter | None = None,
 ) -> TransformResult:
     result = TransformResult(dataframe=dataframe.copy().reset_index(drop=True))
     notes = mapping_notes or {}
@@ -529,6 +522,8 @@ def transform_dataset(
     mapped_sources: set[str] = set()
     transformation_history: list[dict[str, Any]] = []
     timestamp = datetime.now(UTC).isoformat()
+    mapped_total = len(approved_mapping)
+    mapped_done = 0
 
     def record_history(
         *,
@@ -635,7 +630,9 @@ def transform_dataset(
         mapped_sources.add(source_name)
 
         series = frame[source_name].copy()
-        result.missing_counts[schema_target] = int(series.map(missing_fn).sum())
+        result.missing_counts[schema_target] = int(
+            _vector_missing_mask(series, strict=missing_fn is is_missing).sum()
+        )
         converted, normalization_notes = _normalize_series(
             series, source_name, schema_target, missing_fn
         )
@@ -671,7 +668,12 @@ def transform_dataset(
         result.error_counts[source_name] = int(errors.sum())
         result.invalid_counts[source_name] = int(errors.sum())
         result.warning_counts[source_name] = int(warnings.sum())
-        range_categories = sum(1 for value in converted if _looks_like_range_category(value, missing_fn))
+        range_categories = int(
+            (
+                (~_vector_missing_mask(converted, strict=missing_fn is is_missing))
+                & converted.astype(str).str.strip().str.match(_RANGE_CATEGORY_PATTERN).fillna(False)
+            ).sum()
+        )
         if range_categories:
             record_history(
                 column=source_name,
@@ -721,6 +723,14 @@ def transform_dataset(
                         }
                     )
         result.mapped_columns.append(source_name)
+        mapped_done += 1
+        if reporter is not None:
+            reporter.update_work(
+                "validating_processed",
+                mapped_done * max(len(frame), 1),
+                total=max(mapped_total * max(len(frame), 1), 1),
+                message=f"Validated {mapped_done} of {mapped_total} mapped column(s) as common schema targets.",
+            )
         _log(
             result,
             "common_schema_mapping",

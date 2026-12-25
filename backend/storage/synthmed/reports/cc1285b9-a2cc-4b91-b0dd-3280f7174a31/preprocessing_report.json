@@ -1,0 +1,55 @@
+{
+  "excludedConstantColumns": [],
+  "excludedIdentifierColumns": [],
+  "includedColumns": [
+    "age",
+    "tumor-size"
+  ],
+  "metadata": {
+    "METADATA_SPEC_VERSION": "V2",
+    "relationships": [],
+    "tables": {
+      "synthmed": {
+        "columns": {
+          "age": {
+            "sdtype": "categorical"
+          },
+          "tumor-size": {
+            "sdtype": "categorical"
+          }
+        }
+      }
+    }
+  },
+  "notes": [
+    "The original uploaded source file was read-only and was not modified.",
+    "Missing medical values are not filled with zero.",
+    "No clinical relationships or medical validity are inferred by preprocessing."
+  ],
+  "operations": [
+    {
+      "column": "age",
+      "operation": "categorical_typing",
+      "reason": "User-configured categorical column."
+    },
+    {
+      "column": "tumor-size",
+      "operation": "categorical_typing",
+      "reason": "User-configured categorical column."
+    },
+    {
+      "operation": "duplicate_rows_removed",
+      "reason": "Exact duplicate training rows were removed; original source file was unchanged.",
+      "rows": 226
+    },
+    {
+      "columns": [],
+      "operation": "missingness_preserved",
+      "reason": "Missing values are retained for SDV/RDT handling; no zero or medical-value imputation."
+    }
+  ],
+  "sourceColumns": 2,
+  "sourceRecords": 272,
+  "trainingColumns": 2,
+  "trainingRecords": 46
+}

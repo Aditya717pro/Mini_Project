@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from app.etl.extract import is_missing
@@ -109,11 +110,19 @@ def _normalize_value_cached(value: Any, *, native_only: bool = False) -> str:
 
 
 def _normalized_column(series: pd.Series, *, missing_fn=is_missing) -> pd.Series:
-    if missing_fn is standardised_missing:
-        return series.map(lambda value: _normalize_value_cached(value, native_only=True))
-    if missing_fn is not is_missing:
+    native_only = missing_fn is standardised_missing
+    if missing_fn is not is_missing and not native_only:
         return series.map(lambda value: _SEPARATOR.join(map(str, normalize_duplicate_value(value, missing_fn))))
-    return series.map(_normalize_value_cached)
+    codes, uniques = pd.factorize(series, sort=False)
+    lookup = np.array(
+        [_normalize_value_cached(value, native_only=native_only) for value in uniques],
+        dtype=object,
+    )
+    result = np.empty(len(codes), dtype=object)
+    valid = codes >= 0
+    result[valid] = lookup[codes[valid]]
+    result[~valid] = _MISSING_KEY
+    return pd.Series(result, index=series.index)
 
 
 def detect_exact_duplicates(
@@ -133,8 +142,10 @@ def detect_exact_duplicates(
         index=dataframe.index,
     )
     duplicate_mask = normalized.duplicated(keep="first")
-    duplicate_rows = [position + 1 for position, duplicate in enumerate(duplicate_mask) if duplicate]
-    kept_rows = [position + 1 for position, duplicate in enumerate(duplicate_mask) if not duplicate]
+    positions = np.arange(1, len(duplicate_mask) + 1)
+    flags = duplicate_mask.to_numpy(dtype=bool)
+    duplicate_rows = positions[flags].tolist()
+    kept_rows = positions[~flags].tolist()
     return {
         "duplicateMask": duplicate_mask,
         "duplicateCount": int(duplicate_mask.sum()),

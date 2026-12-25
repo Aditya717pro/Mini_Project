@@ -663,6 +663,9 @@ export const api = {
   getEtlProcessJob: async (jobId: string): Promise<EtlProcessJob> =>
     request<EtlProcessJob>(`/etl-process/jobs/${encodeURIComponent(jobId)}`),
 
+  getLatestEtlProcessJob: async (): Promise<EtlProcessJob | null> =>
+    request<EtlProcessJob | null>('/etl-process/jobs/latest'),
+
   getEtlProcessPreview: async (jobId: string, limit = 10): Promise<EtlProcessPreview> =>
     request<EtlProcessPreview>(
       `/etl-process/jobs/${encodeURIComponent(jobId)}/preview?limit=${encodeURIComponent(String(limit))}`,

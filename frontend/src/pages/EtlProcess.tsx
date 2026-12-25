@@ -39,7 +39,7 @@ import { api, type UploadTransferStats } from '../lib/api';
 import { domains } from '../data/mockData';
 import { extractFile, MAX_FILE_BYTES, UploadValidationError } from '../lib/extract';
 import { formatBytes, formatDateTime, formatNumber } from '../lib/format';
-import { estimateStageEta, formatEta, formatThroughput, type StageEtaSample } from '../lib/progressEta';
+import { formatEta, formatElapsed, formatRowsPerSecond, formatThroughput } from '../lib/progressEta';
 import { useDemo } from '../store/DemoStore';
 import type {
   AccessLevel,
@@ -50,15 +50,17 @@ import type {
   EtlProcessReport,
   EtlProcessStage,
   EtlProcessStatus,
+  EtlProgressDetails,
   ExtractPreview,
   FileFormat,
 } from '../types';
 
-const STAGE_LABELS: Record<string, string> = {
-  extract: 'Extract',
-  transform: 'Transform',
-  load: 'Load',
-  verify: 'Verify',
+const ACTIVITY_MESSAGES: Record<string, string> = {
+  active: '',
+  waiting_for_persistence: 'Waiting for progress to be saved to the database…',
+  stalled: 'Processing appears unresponsive. Your original file is intact; you can keep waiting or retry safely.',
+  completed: 'Completed and verified.',
+  failed: 'Processing failed. Your original file is intact.',
 };
 
 const statusTone = (status: EtlProcessStatus): Tone => {
@@ -112,12 +114,9 @@ export const EtlProcess = () => {
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
   const [transferStats, setTransferStats] = useState<UploadTransferStats | null>(null);
-  const [etlEtaSeconds, setEtlEtaSeconds] = useState<number | null>(null);
   const [activeJob, setActiveJob] = useState<EtlProcessJob | null>(null);
-  const [progressStalled, setProgressStalled] = useState(false);
-  const lastProgressRef = useRef(-1);
-  const stalledPollsRef = useRef(0);
-  const etaSamplesRef = useRef<StageEtaSample[]>([]);
+  const [connectionLost, setConnectionLost] = useState(false);
+  const pollErrorsRef = useRef(0);
   const [processModalOpen, setProcessModalOpen] = useState(false);
   const [processError, setProcessError] = useState('');
   const [busy, setBusy] = useState('');
@@ -172,38 +171,48 @@ export const EtlProcess = () => {
   }, [tab, loadHistory]);
 
   useEffect(() => {
-    if (!activeJob || activeJob.status !== 'Processing') return;
+    let cancelled = false;
+    void api.getLatestEtlProcessJob()
+      .then((latest) => {
+        if (cancelled || !latest) return;
+        setActiveJob(latest);
+        if (latest.status === 'Processing') {
+          setUploading(false);
+          setProcessError('');
+          setProcessModalOpen(true);
+        } else if (latest.status === 'Failed') {
+          setProcessError(latest.errorMessage || 'ETL Process failed.');
+        }
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    const jobId = activeJob?.id;
+    if (!jobId || activeJob?.status !== 'Processing') return;
     const timer = window.setInterval(async () => {
       try {
-        const updated = await api.getEtlProcessJob(activeJob.id);
+        const updated = await api.getEtlProcessJob(jobId);
+        pollErrorsRef.current = 0;
+        setConnectionLost(false);
         setActiveJob(updated);
-        if (updated.progress > lastProgressRef.current) {
-          lastProgressRef.current = updated.progress;
-          stalledPollsRef.current = 0;
-          setProgressStalled(false);
-          const samples = etaSamplesRef.current;
-          if (!samples.length || updated.progress > samples[samples.length - 1].progress) {
-            samples.push({ progress: updated.progress, atMs: Date.now() });
-            if (samples.length > 12) samples.shift();
-            setEtlEtaSeconds(estimateStageEta(samples, updated.progress));
-          }
-        } else {
-          stalledPollsRef.current += 1;
-          if (stalledPollsRef.current >= 4) setProgressStalled(true);
-        }
         if (updated.status === 'Completed') {
           setProcessError('');
           notify('success', `ETL Process completed: ${formatNumber(updated.rowsOut)} rows verified.`);
           void refresh();
+          if (tab === 'history') void loadHistory();
         } else if (updated.status === 'Failed') {
           setProcessError(updated.errorMessage || 'ETL Process failed.');
+          if (tab === 'history') void loadHistory();
         }
       } catch {
-        // Keep polling: the backend may be busy processing a large file.
+        pollErrorsRef.current += 1;
+        if (pollErrorsRef.current >= 2) setConnectionLost(true);
       }
-    }, 600);
+    }, 750);
     return () => window.clearInterval(timer);
-  }, [activeJob, notify, refresh]);
+  }, [activeJob?.id, activeJob?.status, notify, refresh, tab, loadHistory]);
 
   const onSelectFile = async (candidate: File | null) => {
     if (!candidate) return;
@@ -249,13 +258,10 @@ export const EtlProcess = () => {
     setUploading(true);
     setUploadPercent(0);
     setTransferStats(null);
-    setEtlEtaSeconds(null);
     setProcessError('');
     setActiveJob(null);
-    setProgressStalled(false);
-    lastProgressRef.current = -1;
-    stalledPollsRef.current = 0;
-    etaSamplesRef.current = [];
+    setConnectionLost(false);
+    pollErrorsRef.current = 0;
     setProcessModalOpen(true);
     try {
       const created = await api.createEtlProcessJob(
@@ -391,7 +397,7 @@ export const EtlProcess = () => {
       <div className="pipeline">
         {job.stages.map((stage) => (
           <div key={stage.key} className={stage.state === 'Completed' ? 'stage-completed' : 'stage-queued'}>
-            <div className="stage-heading">{stageIcon(stage.state)} <strong>{STAGE_LABELS[stage.key] || stage.label}</strong></div>
+            <div className="stage-heading">{stageIcon(stage.state)} <strong>{stage.label || stage.key}</strong></div>
             <p>{stage.detail}</p>
           </div>
         ))}
@@ -401,6 +407,26 @@ export const EtlProcess = () => {
   );
 
   const modalJob = activeJob;
+  const progressDetails: Partial<EtlProgressDetails> | null = modalJob?.progressDetails ?? null;
+  const activityState = connectionLost ? 'temporarily disconnected' : modalJob?.activityState || 'active';
+  const activityMessage = connectionLost
+    ? 'Temporarily disconnected from the server. Progress is saved on the backend; retrying automatically.'
+    : modalJob?.activityMessage || ACTIVITY_MESSAGES[activityState] || '';
+  const etlStageLabel = progressDetails?.stageLabel || modalJob?.progressStageLabel || 'Running ETL Process';
+  const etlEtaLabel = modalJob?.status === 'Processing'
+    ? formatEta(progressDetails?.etaSeconds ?? null, progressDetails?.etaState ?? 'calculating')
+    : '';
+  const etlElapsed = formatElapsed(
+    progressDetails?.elapsedSeconds ??
+      (modalJob?.startedAt ? Math.max(0, (Date.now() - Date.parse(modalJob.startedAt)) / 1000) : 0),
+  );
+  const etlSpeed = [
+    formatRowsPerSecond(progressDetails?.rowsPerSecond),
+    formatThroughput(progressDetails?.bytesPerSecond ?? null),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const etlStageList = progressDetails?.stages ?? [];
   const processVariant = processError
     ? 'error'
     : modalJob && modalJob.status === 'Completed'
@@ -420,12 +446,53 @@ export const EtlProcess = () => {
       ]
         .filter(Boolean)
         .join(' · ')
-    : [
-        STAGE_LABELS[modalJob?.currentStage || 'extract'] || 'Running ETL Process',
-        modalJob?.status === 'Processing' ? formatEta(etlEtaSeconds) : '',
-      ]
-        .filter(Boolean)
-        .join(' · ');
+    : [etlStageLabel, etlEtaLabel].filter(Boolean).join(' · ');
+  const runningDetail = uploading ? (
+    <div className="stack-sm" data-testid="etl-process-upload-progress">
+      <div className="review-grid">
+        <InfoRow label="Uploaded">{transferDetail || `${formatBytes(transferStats?.loadedBytes ?? 0)} / ${formatBytes(file?.size ?? 0)}`}</InfoRow>
+        <InfoRow label="Upload speed">{transferSpeed || 'Measuring…'}</InfoRow>
+        <InfoRow label="Estimated time">{formatEta(transferStats?.etaSeconds ?? null)}</InfoRow>
+      </div>
+      <p className="muted small">Upload progress is separate from ETL processing; processing begins once the file reaches the server.</p>
+    </div>
+  ) : modalJob?.status === 'Processing' ? (
+    <div className="stack-sm" data-testid="etl-process-running-progress">
+      {activityMessage ? (
+        <Alert
+          tone={activityState === 'stalled' || activityState === 'temporarily disconnected' ? 'warning' : 'info'}
+          title="Processing status"
+        >
+          {activityMessage}
+        </Alert>
+      ) : null}
+      <div className="review-grid">
+        <InfoRow label="Current step">{etlStageLabel}</InfoRow>
+        <InfoRow label="Estimated time">{etlEtaLabel}</InfoRow>
+        <InfoRow label="Elapsed">{etlElapsed}</InfoRow>
+        <InfoRow label="Speed">{etlSpeed || 'Measuring…'}</InfoRow>
+      </div>
+      {etlStageList.length ? (
+        <div>
+          <SectionTitle>Processing stages ({etlStageList.filter((stage) => stage.status === 'Completed').length} of {etlStageList.length})</SectionTitle>
+          <div className="stack-sm">
+            {etlStageList.map((stage) => (
+              <div key={stage.key} className="stage-progress-row">
+                <span className="stage-progress-icon">{stageIcon(stage.status as EtlProcessStage['state'])}</span>
+                <div className="stage-progress-body">
+                  <div className="stage-head">
+                    <strong>{stage.operation || stage.label}</strong>
+                    <span className="muted small">{stage.durationSeconds != null ? formatElapsed(stage.durationSeconds) : stage.status}</span>
+                  </div>
+                  {stage.message ? <div className="muted small">{stage.message}</div> : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  ) : undefined;
 
   return (
     <div className="stack" data-testid="etl-process-page">
@@ -589,7 +656,7 @@ export const EtlProcess = () => {
                           <td>
                             <Badge tone={statusTone(job.status)}>{job.status}</Badge>
                             {job.status === 'Processing' ? (
-                              <div className="muted small">{STAGE_LABELS[job.currentStage] || job.currentStage} · {job.progress}%</div>
+                              <div className="muted small">{job.progressStageLabel || job.currentStage} · {Math.round(job.progressDetails?.overallProgress ?? job.progress)}%</div>
                             ) : null}
                           </td>
                           <td>{job.status === 'Completed' ? `${formatNumber(job.rowsIn)} → ${formatNumber(job.rowsOut)}` : '—'}</td>
@@ -628,9 +695,9 @@ export const EtlProcess = () => {
               {selectedHistoryJob.status === 'Completed' ? renderCompletionDetails(selectedHistoryJob) : (
                 <div className="review-grid">
                   <InfoRow label="Status"><Badge tone={statusTone(selectedHistoryJob.status)}>{selectedHistoryJob.status}</Badge></InfoRow>
-                  <InfoRow label="Stage">{STAGE_LABELS[selectedHistoryJob.currentStage] || selectedHistoryJob.currentStage}</InfoRow>
-                  <InfoRow label="Progress"><ProgressBar value={selectedHistoryJob.progress} tone={selectedHistoryJob.status === 'Failed' ? 'danger' : 'info'} /></InfoRow>
-                  <InfoRow label="Message">{selectedHistoryJob.errorMessage || '—'}</InfoRow>
+                  <InfoRow label="Stage">{selectedHistoryJob.progressStageLabel || selectedHistoryJob.currentStage}</InfoRow>
+                  <InfoRow label="Progress"><ProgressBar value={selectedHistoryJob.progressDetails?.overallProgress ?? selectedHistoryJob.progress} tone={selectedHistoryJob.status === 'Failed' ? 'danger' : 'info'} /></InfoRow>
+                  <InfoRow label="Status detail">{selectedHistoryJob.activityMessage || selectedHistoryJob.errorMessage || '—'}</InfoRow>
                 </div>
               )}
             </Card>
@@ -644,29 +711,34 @@ export const EtlProcess = () => {
         variant={processVariant}
         title="ETL Process"
         subtitle={modalJob?.title || title || 'Processing dataset'}
-        percent={uploading ? uploadPercent : (modalJob?.progress ?? 0)}
-        indeterminate={!uploading && modalJob?.status === 'Processing' && progressStalled}
+        percent={uploading ? uploadPercent : (progressDetails?.overallProgress ?? modalJob?.progress ?? 0)}
+        indeterminate={!uploading && modalJob?.status === 'Processing' && Boolean(progressDetails?.stageIndeterminate)}
         stage={stageLabel}
         error={processError}
         dismissible={!uploading && modalJob?.status !== 'Processing'}
         onClose={() => setProcessModalOpen(false)}
         detail={
-          modalJob?.status === 'Completed' ? (
-            <div className="stack-sm">
-              <div className="review-grid">
-                <InfoRow label="Rows">{formatNumber(modalJob.rowsIn)} → {formatNumber(modalJob.rowsOut)}</InfoRow>
-                <InfoRow label="Columns">{formatNumber(modalJob.columnsIn)} → {formatNumber(modalJob.columnsOut)}</InfoRow>
-                <InfoRow label="Format">{modalJob.availableFormats.join(', ') || 'CSV'}</InfoRow>
-              </div>
-              <MajorityCleanupSummary
-                report={
-                  (modalJob.etlQualityReport?.majorityCleanup as MajorityCleanupReport | undefined)
-                  ?? (modalJob.summary?.majority_cleanup as MajorityCleanupReport | undefined)
-                }
-                compact
-              />
-            </div>
-          ) : undefined
+          processVariant === 'error'
+            ? `Failed during: ${progressDetails?.stageLabel || modalJob?.progressStageLabel || modalJob?.currentStage || 'ETL processing'}. The original file was not modified and this job can be retried safely.`
+            : processVariant === 'running'
+              ? runningDetail
+              : modalJob?.status === 'Completed' ? (
+                <div className="stack-sm">
+                  <div className="review-grid">
+                    <InfoRow label="Rows">{formatNumber(modalJob.rowsIn)} → {formatNumber(modalJob.rowsOut)}</InfoRow>
+                    <InfoRow label="Columns">{formatNumber(modalJob.columnsIn)} → {formatNumber(modalJob.columnsOut)}</InfoRow>
+                    <InfoRow label="Format">{modalJob.availableFormats.join(', ') || 'CSV'}</InfoRow>
+                    <InfoRow label="Elapsed">{etlElapsed}</InfoRow>
+                  </div>
+                  <MajorityCleanupSummary
+                    report={
+                      (modalJob.etlQualityReport?.majorityCleanup as MajorityCleanupReport | undefined)
+                      ?? (modalJob.summary?.majority_cleanup as MajorityCleanupReport | undefined)
+                    }
+                    compact
+                  />
+                </div>
+              ) : undefined
         }
         footer={
           modalJob?.status === 'Completed' ? (

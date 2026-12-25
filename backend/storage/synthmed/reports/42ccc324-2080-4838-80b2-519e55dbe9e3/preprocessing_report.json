@@ -1,0 +1,110 @@
+{
+  "excludedConstantColumns": [],
+  "excludedIdentifierColumns": [],
+  "includedColumns": [
+    "age",
+    "tumor-size"
+  ],
+  "metadata": {
+    "METADATA_SPEC_VERSION": "V2",
+    "relationships": [],
+    "tables": {
+      "synthmed": {
+        "columns": {
+          "age": {
+            "sdtype": "numerical"
+          },
+          "tumor-size": {
+            "sdtype": "numerical"
+          }
+        }
+      }
+    }
+  },
+  "notes": [
+    "The original uploaded source file was read-only and was not modified.",
+    "Missing medical values are not filled with zero.",
+    "No clinical relationships or medical validity are inferred by preprocessing."
+  ],
+  "numericRangeConversions": {
+    "applied": true,
+    "columns": {
+      "age": {
+        "convertedValues": 272,
+        "decimalPlaces": 0,
+        "integerIntervals": true,
+        "intervalCount": 6,
+        "intervalCounts": {
+          "20-29": 1,
+          "30-39": 34,
+          "40-49": 87,
+          "50-59": 91,
+          "60-69": 53,
+          "70-79": 6
+        },
+        "missingValuesPreserved": 0,
+        "observedMaximum": 79.0,
+        "observedMinimum": 20.0,
+        "sourceColumn": "age"
+      },
+      "tumor-size": {
+        "convertedValues": 272,
+        "decimalPlaces": 0,
+        "integerIntervals": true,
+        "intervalCount": 11,
+        "intervalCounts": {
+          "0-4": 8,
+          "10-14": 26,
+          "15-19": 26,
+          "20-24": 47,
+          "25-29": 51,
+          "30-34": 60,
+          "35-39": 18,
+          "40-44": 21,
+          "45-49": 3,
+          "5-9": 4,
+          "50-54": 8
+        },
+        "missingValuesPreserved": 0,
+        "observedMaximum": 54.0,
+        "observedMinimum": 0.0,
+        "sourceColumn": "tumor-size"
+      }
+    },
+    "detectedColumns": [
+      "age",
+      "tumor-size"
+    ],
+    "enabled": true,
+    "missingValuesPreserved": true,
+    "sampling": "Uniform within each observed numeric interval; bounds are retained."
+  },
+  "operations": [
+    {
+      "coercedNonNumericValues": 0,
+      "column": "age",
+      "operation": "numerical_coercion",
+      "reason": "User-configured numerical column."
+    },
+    {
+      "coercedNonNumericValues": 0,
+      "column": "tumor-size",
+      "operation": "numerical_coercion",
+      "reason": "User-configured numerical column."
+    },
+    {
+      "operation": "duplicate_rows_removed",
+      "reason": "Exact duplicate training rows were removed; original source file was unchanged.",
+      "rows": 32
+    },
+    {
+      "columns": [],
+      "operation": "missingness_preserved",
+      "reason": "Missing values are retained for SDV/RDT handling; no zero or medical-value imputation."
+    }
+  ],
+  "sourceColumns": 2,
+  "sourceRecords": 272,
+  "trainingColumns": 2,
+  "trainingRecords": 240
+}

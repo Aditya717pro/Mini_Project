@@ -1,0 +1,81 @@
+{
+  "METADATA_SPEC_VERSION": "V2",
+  "relationships": [],
+  "tables": {
+    "synthmed": {
+      "columns": {
+        "age": {
+          "sdtype": "numerical"
+        },
+        "breast": {
+          "high_cardinality": false,
+          "range_is_nullable": false,
+          "range_values": [
+            "right",
+            "left"
+          ],
+          "sdtype": "categorical"
+        },
+        "breast-quad": {
+          "high_cardinality": false,
+          "range_is_nullable": true,
+          "range_values": [
+            "left_up",
+            "central",
+            "left_low",
+            "right_up",
+            "right_low"
+          ],
+          "sdtype": "categorical"
+        },
+        "class": {
+          "high_cardinality": false,
+          "range_is_nullable": false,
+          "range_values": [
+            "recurrence-events",
+            "no-recurrence-events"
+          ],
+          "sdtype": "categorical"
+        },
+        "deg-malig": {
+          "high_cardinality": false,
+          "range_is_nullable": false,
+          "range_values": [
+            3,
+            1,
+            2
+          ],
+          "sdtype": "ordinal"
+        },
+        "inv-nodes": {
+          "sdtype": "numerical"
+        },
+        "irradiat": {
+          "sdtype": "boolean"
+        },
+        "menopause": {
+          "high_cardinality": false,
+          "range_is_nullable": false,
+          "range_values": [
+            "premeno",
+            "ge40",
+            "lt40"
+          ],
+          "sdtype": "categorical"
+        },
+        "node-caps": {
+          "high_cardinality": false,
+          "range_is_nullable": true,
+          "range_values": [
+            true,
+            false
+          ],
+          "sdtype": "categorical"
+        },
+        "tumor-size": {
+          "sdtype": "numerical"
+        }
+      }
+    }
+  }
+}

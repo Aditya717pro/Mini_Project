@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin
@@ -35,13 +35,13 @@ class EtlProcessJob(Base, TimestampMixin):
     processed_file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     processed_checksum_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     report_file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Processing")
-    current_stage: Mapped[str] = mapped_column(String(32), nullable=False, default="extract")
-    progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    rows_in: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    rows_out: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    columns_in: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    columns_out: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Processing", server_default="Processing")
+    current_stage: Mapped[str] = mapped_column(String(32), nullable=False, default="extract", server_default="extract")
+    progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    rows_in: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    rows_out: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    columns_in: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    columns_out: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     options_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     logs_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     summary_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
@@ -49,6 +49,13 @@ class EtlProcessJob(Base, TimestampMixin):
     repository_dataset_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    progress_stage_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    progress_stage_label: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    progress_stage_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    progress_stage_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    progress_last_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    progress_details_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    worker_pid: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     owner: Mapped[User] = relationship()
 
