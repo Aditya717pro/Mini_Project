@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Bell,
+  ClipboardList,
   Database,
   FlaskConical,
   GitCompare,
@@ -22,6 +23,13 @@ import { useDemo } from '../store/DemoStore';
 import { formatNumber, initials } from '../lib/format';
 import { LoadingState, ToastViewport } from '../components/ui';
 
+// `/etl-process` is the standalone ETL Process workspace; `/etl` reviews and governs
+// pipeline jobs created by repository uploads. Both are kept with distinct labels.
+const etlNavItems = [
+  { to: '/etl-process', label: 'ETL Process', icon: Workflow, end: false },
+  { to: '/etl', label: 'ETL Job Review', icon: ClipboardList, end: false },
+];
+
 const mainNavGroups = [
   {
     label: 'Overview',
@@ -32,8 +40,7 @@ const mainNavGroups = [
     items: [
       { to: '/repository', label: 'My Repository', icon: Database, end: false },
       { to: '/upload', label: 'Upload to Repository', icon: UploadCloud, end: false },
-      { to: '/etl-process', label: 'ETL Process', icon: Workflow, end: false },
-      { to: '/etl', label: 'ETL Processing', icon: Workflow, end: false },
+      ...etlNavItems,
       { to: '/synthmed/generated', label: 'Generated Datasets', icon: FlaskConical, end: false },
     ],
   },
@@ -58,6 +65,10 @@ const synthMedNavGroups = [
       { to: '/synthmed/comparison', label: 'Comparison Dashboard', icon: GitCompare, end: false },
       { to: '/synthmed/evaluation', label: 'Quality & Privacy', icon: ShieldCheck, end: false },
     ],
+  },
+  {
+    label: 'Data & ETL',
+    items: etlNavItems,
   },
 ];
 
@@ -91,7 +102,9 @@ export const AppLayout = () => {
     : location.pathname === '/browse-datasets'
       ? 'Browse Datasets'
       : [...activeNavGroups.flatMap((group) => group.items)].find((item) =>
-        item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
+        item.end
+          ? location.pathname === item.to
+          : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`),
       )?.label ?? 'MedDataHub';
 
   return (

@@ -619,7 +619,7 @@ export const UploadDataset = () => {
                 clearEtlSession();
                 navigate('/etl');
               }}>
-                Open ETL processing
+                Open ETL Job Review
               </Button>
               <Button variant="ghost" onClick={closeEtlModal}>Try another upload</Button>
             </>
@@ -630,7 +630,7 @@ export const UploadDataset = () => {
                 clearEtlSession();
                 navigate('/etl');
               }}>
-                Open ETL processing
+                Open ETL Job Review
               </Button>
             </>
           ) : (

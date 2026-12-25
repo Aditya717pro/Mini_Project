@@ -234,7 +234,7 @@ export const EtlProcessing = () => {
     <>
       <PageHeader
         eyebrow="Pipeline"
-        title="ETL processing"
+        title="ETL Job Review"
         description="Profile uploads, preserve all source columns and rows by default, apply approved mappings, then run an atomic load that keeps original files and values. Medical-only filtering and duplicate removal are opt-in."
         actions={
           <>
