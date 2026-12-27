@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, GitBranch, RefreshCw } from 'lucide-react';
+import { GitBranch, RefreshCw } from 'lucide-react';
 import {
   Alert,
   Badge,
+  BackLink,
   Button,
   Card,
   CardHeader,
@@ -13,7 +14,6 @@ import {
   PageHeader,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
-import { useGoBack } from '../components/BackArrow';
 import { formatDateTime, formatNumber } from '../lib/format';
 import type { SynthMedLineageEvent } from '../types';
 
@@ -36,7 +36,6 @@ const versionTarget = (event: SynthMedLineageEvent): string | null => {
 
 export const SynthMedLineage = () => {
   const { datasetId = '' } = useParams();
-  const goBack = useGoBack();
   const { synthLineage, getSynthMedDatasetLineage } = useDemo();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -63,7 +62,7 @@ export const SynthMedLineage = () => {
 
   return (
     <>
-      <button type="button" className="back-link" onClick={goBack}><ArrowLeft size={15} /> Back</button>
+      <BackLink to={`/synthmed/datasets/${datasetId}/versions`} label="Back to version history" />
       <PageHeader
         eyebrow={`SynthMed · ${datasetId}`}
         title="Dataset lineage"

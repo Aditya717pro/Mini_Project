@@ -31,6 +31,7 @@ import {
   ProgressBar,
   SectionTitle,
   StatCard,
+  StepNav,
   Tabs,
   type Tone,
 } from '../components/ui';
@@ -515,6 +516,16 @@ export const EtlProcess = () => {
         ]}
         active={tab}
         onChange={setTab}
+      />
+      <StepNav
+        steps={[
+          { id: 'new', label: 'New ETL Process' },
+          { id: 'history', label: 'ETL History' },
+        ]}
+        active={tab}
+        onChange={setTab}
+        ariaLabel="ETL Process step navigation"
+        backTestId="etl-process-step-back"
       />
 
       {tab === 'new' ? (

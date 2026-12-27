@@ -52,6 +52,33 @@ def _fresh_public_user_id(db: Session) -> str:
     raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Could not allocate a public user ID")
 
 
+def _normalize_phone(value: str) -> str:
+    digits = "".join(character for character in value.strip() if character.isdigit())
+    return digits[2:] if digits.startswith("00") else digits
+
+
+def _find_user_by_phone(db: Session, phone_number: str) -> User | None:
+    normalized = _normalize_phone(phone_number)
+    if not normalized:
+        return None
+    users = db.scalars(select(User).where(User.phone_number.is_not(None))).all()
+    exact = [candidate for candidate in users if _normalize_phone(candidate.phone_number or "") == normalized]
+    if exact:
+        return exact[0]
+    # Accept a local number for a stored E.164 number (or the reverse) only when unique.
+    matches = [
+        candidate
+        for candidate in users
+        if len(normalized) >= 7
+        and len(_normalize_phone(candidate.phone_number or "")) >= 7
+        and (
+            normalized.endswith(_normalize_phone(candidate.phone_number or ""))
+            or _normalize_phone(candidate.phone_number or "").endswith(normalized)
+        )
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(
     payload: RegisterRequest,
@@ -213,14 +240,14 @@ def forgot_password(
         user = db.scalar(select(User).where(User.email == identifier))
     else:
         identifier = (payload.phone_number or "").strip()
-        user = db.scalar(select(User).where(User.phone_number == identifier))
+        user = _find_user_by_phone(db, identifier)
 
     secret: str | None = None
     if user is not None and user.is_active:
         if channel == "email" and delivery == "link":
             secret = issue_reset_token(db, settings=settings, user=user, commit=False)
         else:
-            secret = issue_otp(db, settings=settings, user=user, commit=False)
+            secret = issue_otp(db, settings=settings, user=user, channel=channel, commit=False)
 
     if secret is not None and user is not None:
         delivered = False
@@ -231,10 +258,13 @@ def forgot_password(
                 elif channel == "email":
                     send_password_reset_email(settings=settings, to_email=user.email, otp=secret)
                 else:
-                    send_password_reset_sms(settings=settings, to_number=identifier, otp=secret)
+                    send_password_reset_sms(
+                        settings=settings, to_number=user.phone_number or identifier, otp=secret
+                    )
             except Exception:
                 db.rollback()
-                logger.exception("Could not send password reset %s via %s", delivery, channel)
+                # Do not log provider exceptions: they can contain OTPs or API credentials.
+                logger.error("Could not send password reset %s via %s", delivery, channel)
             else:
                 delivered = True
         else:
@@ -280,11 +310,11 @@ def verify_password_reset(
         user = db.scalar(select(User).where(User.email == identifier))
     else:
         identifier = (payload.phone_number or "").strip()
-        user = db.scalar(select(User).where(User.phone_number == identifier))
+        user = _find_user_by_phone(db, identifier)
     if user is None or not user.is_active:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset code")
 
-    verify_otp(db, settings=settings, user=user, otp=payload.otp)
+    verify_otp(db, settings=settings, user=user, otp=payload.otp, channel=payload.channel)
     user.hashed_password = hash_password(payload.new_password)
     user.token_version += 1
     log_audit(

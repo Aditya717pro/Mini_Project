@@ -164,11 +164,21 @@ const uploadWithProgress = <T>(
   form: FormData,
   onProgress: (percent: number) => void,
   onTransfer?: (stats: UploadTransferStats) => void,
+  signal?: AbortSignal,
 ): Promise<T> =>
   new Promise<T>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new ApiError(0, 'Upload was cancelled before it started.'));
+      return;
+    }
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_ROOT}${path}`);
-    xhr.timeout = 15 * 60 * 1000;
+    // Stay below the 10-minute Vite dev proxy timeout so clients receive a
+    // clear error instead of a half-open connection.
+    xhr.timeout = 9 * 60 * 1000;
+    const onAbort = () => xhr.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const cleanup = () => signal?.removeEventListener('abort', onAbort);
     const token = tokenStore.get();
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     const startedAt = performance.now();
@@ -208,6 +218,7 @@ const uploadWithProgress = <T>(
           bytesPerSecond: smoothedBps,
           etaSeconds: null,
         });
+        cleanup();
         try {
           resolve(JSON.parse(xhr.responseText) as T);
         } catch (error) {
@@ -219,9 +230,11 @@ const uploadWithProgress = <T>(
         tokenStore.clear();
         window.dispatchEvent(new Event('meddatahub:unauthorized'));
       }
+      cleanup();
       reject(new ApiError(xhr.status, detailFromText(xhr.responseText, xhr.statusText)));
     };
-    xhr.onerror = () =>
+    xhr.onerror = () => {
+      cleanup();
       reject(
         new ApiError(
           0,
@@ -231,10 +244,15 @@ const uploadWithProgress = <T>(
           ),
         ),
       );
-    xhr.ontimeout = () =>
+    };
+    xhr.ontimeout = () => {
+      cleanup();
       reject(new ApiError(0, `Upload timed out while waiting for ${API_ROOT}${path}.`));
-    xhr.onabort = () =>
+    };
+    xhr.onabort = () => {
+      cleanup();
       reject(new ApiError(0, `Upload was interrupted before ${API_ROOT}${path} responded.`));
+    };
     xhr.send(form);
   });
 
@@ -880,6 +898,7 @@ downloadEtlProcessJob: async (jobId: string, title: string): Promise<void> =>
   uploadSynthMedSource: async (
     payload: SynthMedUploadPayload,
     onProgress: (percent: number) => void,
+    signal?: AbortSignal,
   ): Promise<SynthMedSourceDataset> => {
     const form = new FormData();
     form.append('file', payload.file);
@@ -889,6 +908,8 @@ downloadEtlProcessJob: async (jobId: string, title: string): Promise<void> =>
       '/synthmed/upload',
       form,
       onProgress,
+      undefined,
+      signal,
     );
     return response.dataset;
   },
@@ -987,6 +1008,11 @@ downloadEtlProcessJob: async (jobId: string, title: string): Promise<void> =>
   getSynthMedGenerationJob: async (jobId: string): Promise<SynthMedGenerationJob> =>
     request<SynthMedGenerationJob>(`/synthmed/generation/jobs/${encodeURIComponent(jobId)}`),
 
+  cancelSynthMedGenerationJob: async (jobId: string): Promise<SynthMedGenerationJob> =>
+    request<SynthMedGenerationJob>(`/synthmed/generation/jobs/${encodeURIComponent(jobId)}/cancel`, {
+      method: 'POST',
+    }),
+
   getSynthMedGenerationJobConditions: async (jobId: string): Promise<SynthMedEvaluationReport> =>
     request<SynthMedEvaluationReport>(`/synthmed/generation/jobs/${encodeURIComponent(jobId)}/conditions`),
 
@@ -1047,10 +1073,10 @@ downloadEtlProcessJob: async (jobId: string, title: string): Promise<void> =>
       body: JSON.stringify(payload),
     }),
 
-  downloadSynthMedComparisonReport: async (comparisonId: string): Promise<void> =>
+  downloadSynthMedComparisonReport: async (comparisonId: string, format: 'json' | 'pdf' = 'json'): Promise<void> =>
     downloadBlob(
-      `/synthmed/comparisons/${encodeURIComponent(comparisonId)}/report/download`,
-      'comparison_report.json',
+      `/synthmed/comparisons/${encodeURIComponent(comparisonId)}/report/download?format=${encodeURIComponent(format)}`,
+      `comparison_report.${format}`,
     ),
 
   createSynthMedUtilityEvaluation: async (payload: SynthMedUtilityEvaluationCreatePayload): Promise<SynthMedUtilityEvaluation> =>

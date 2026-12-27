@@ -1,11 +1,14 @@
 ﻿from __future__ import annotations
 
+import codecs
 import csv
 import hashlib
 import io
 import json
 import re
 import zipfile
+from collections import Counter
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -26,6 +29,7 @@ from app.synthmed.schemas import (
     SynthMedGeneratedDatasetResponse,
     SynthMedSourceDatasetResponse,
 )
+from app.synthmed.services.dataset_service import read_source_dataframe
 from app.synthmed.services.storage_service import SynthMedStorageService
 
 ALLOWED_EXTENSIONS = {".csv": "CSV", ".xlsx": "XLSX", ".json": "JSON"}
@@ -37,7 +41,13 @@ CONTENT_TYPES_BY_FORMAT = {
 UUID_PATTERN = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 ALLOWED_MIME_TYPES = {
-    ".csv": {"text/csv", "application/vnd.ms-excel", "text/plain", "application/csv"},
+    ".csv": {
+        "text/csv",
+        "application/vnd.ms-excel",
+        "text/plain",
+        "application/csv",
+        "application/octet-stream",
+    },
     ".xlsx": {
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "application/vnd.ms-excel",
@@ -91,34 +101,71 @@ def _validate_mime(ext: str, content_type: str | None) -> str:
     return mime
 
 
+def _invalid_detail(message: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=message)
+
+
+def _csv_stats_lines(lines: Iterable[str]) -> tuple[int, int]:
+    try:
+        rows = [row for row in csv.reader(lines, strict=True) if any(cell.strip() for cell in row)]
+    except (UnicodeDecodeError, csv.Error) as error:
+        raise _invalid_detail("CSV file content is malformed or not valid UTF-8 text.") from error
+    if len(rows) < 2:
+        raise _invalid_detail("CSV must contain a header row and at least one data row.")
+    header = rows[0]
+    names = [cell.strip() for cell in header]
+    if not any(names):
+        raise _invalid_detail("CSV header row is empty.")
+    if any("\x00" in cell for cell in header):
+        raise _invalid_detail("CSV content contains binary data.")
+    if any(not name for name in names):
+        raise _invalid_detail("CSV contains a blank column name. Name every column before uploading.")
+    counts = Counter(names)
+    duplicates = sorted(name for name, count in counts.items() if count > 1)
+    if duplicates:
+        raise _invalid_detail(
+            f"Duplicate CSV column names are not supported: {', '.join(duplicates[:5])}."
+        )
+    expected = len(header)
+    for index, row in enumerate(rows[1:], start=2):
+        if len(row) != expected:
+            raise _invalid_detail(
+                f"Malformed CSV file: row {index} has {len(row)} columns; expected {expected}."
+            )
+    return len(rows) - 1, expected
+
+
+def _csv_file_lines(path: Path) -> Iterator[str]:
+    decoder = codecs.getincrementaldecoder("utf-8-sig")()
+    with path.open("rb") as handle:
+        for raw_line in handle:
+            if b"\x00" in raw_line:
+                raise _invalid_detail("CSV content contains binary data.")
+            yield decoder.decode(raw_line)
+        tail = decoder.decode(b"", final=True)
+        if tail:
+            yield tail
+
+
 def _csv_stats(content: bytes) -> tuple[int, int]:
+    if b"\x00" in content:
+        raise _invalid_detail("CSV content contains binary data.")
     try:
         text = content.decode("utf-8-sig")
-        rows = [row for row in csv.reader(io.StringIO(text), strict=True) if any(cell.strip() for cell in row)]
-    except Exception as error:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="CSV file content is invalid."
-        ) from error
-    if len(rows) < 2:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="CSV must contain a header row and at least one data row.",
-        )
-    header = rows[0]
-    if not any(cell.strip() for cell in header):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="CSV header row is empty."
-        )
-    return max(len(rows) - 1, 0), len(header)
+    except UnicodeDecodeError as error:
+        raise _invalid_detail("CSV file is not valid UTF-8 text.") from error
+    return _csv_stats_lines(io.StringIO(text))
+
+
+def _csv_stats_from_path(path: Path) -> tuple[int, int]:
+    return _csv_stats_lines(_csv_file_lines(path))
 
 
 def _json_stats(content: bytes) -> tuple[int, int]:
     try:
         payload = json.loads(content.decode("utf-8-sig"))
-    except Exception as error:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="JSON file content is invalid."
-        ) from error
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise _invalid_detail("JSON file content is invalid.") from error
     if isinstance(payload, list):
         records = payload
     elif isinstance(payload, dict):
@@ -134,79 +181,70 @@ def _json_stats(content: bytes) -> tuple[int, int]:
     return len(records), columns
 
 
-def _xlsx_stats(content: bytes) -> tuple[int, int]:
-    if not content.startswith(b"PK\x03\x04"):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="XLSX file content is invalid."
-        )
+def _json_stats_from_path(path: Path) -> tuple[int, int]:
+    with path.open("rb") as handle:
+        raw = handle.read()
+    return _json_stats(raw)
+
+
+def _xlsx_stats_target(target: Path | io.BytesIO) -> tuple[int, int]:
+    if isinstance(target, io.BytesIO):
+        signature = target.getvalue()[:4]
+        target.seek(0)
+    else:
+        with target.open("rb") as handle:
+            signature = handle.read(4)
+    if signature != b"PK\x03\x04":
+        raise _invalid_detail("XLSX file content is invalid.")
     try:
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        import openpyxl
+
+        with zipfile.ZipFile(target) as archive:
             if "xl/workbook.xml" not in archive.namelist():
                 raise ValueError("missing workbook")
-            shared_strings: list[str] = []
-            if "xl/sharedStrings.xml" in archive.namelist():
-                import xml.etree.ElementTree as ET
-
-                root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
-                ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
-                for si in root.findall("m:si", ns):
-                    text = "".join(node.text or "" for node in si.findall(".//m:t", ns))
-                    shared_strings.append(text)
-            sheet_name = next(
-                (
-                    name
-                    for name in archive.namelist()
-                    if name.startswith("xl/worksheets/sheet") and name.endswith(".xml")
-                ),
-                None,
-    )
-
-            if sheet_name is None:
-                raise ValueError("missing sheet")
-            import xml.etree.ElementTree as ET
-
-            root = ET.fromstring(archive.read(sheet_name))
-            ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
-            rows = root.findall(".//m:sheetData/m:row", ns)
-            if len(rows) < 2:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail="XLSX must contain a header row and at least one data row.",
+        workbook = openpyxl.load_workbook(target, read_only=True, data_only=True)
+        try:
+            if not workbook.worksheets:
+                raise ValueError("missing worksheet")
+            rows = workbook.worksheets[0].iter_rows(values_only=True)
+            header = next(rows, None)
+            if header is None:
+                raise _invalid_detail("XLSX must contain a header row and at least one data row.")
+            names = [str(cell).strip() if cell is not None else "" for cell in header]
+            if any("\x00" in name for name in names):
+                raise _invalid_detail("XLSX content contains binary data.")
+            if not any(names):
+                raise _invalid_detail("XLSX header row is empty.")
+            if any(not name for name in names):
+                raise _invalid_detail(
+                    "XLSX contains a blank column name. Name every column before uploading."
                 )
-
-            def cell_value(cell) -> str:
-                value_node = cell.find("m:v", ns)
-                if value_node is None:
-                    inline = cell.find("m:is/m:t", ns)
-                    return (inline.text or "") if inline is not None else ""
-                raw = value_node.text or ""
-                if cell.attrib.get("t") == "s":
-                    try:
-                        return shared_strings[int(raw)]
-                    except Exception:
-                        return raw
-                return raw
-
-            header_cells = rows[0].findall("m:c", ns)
-            header = [cell_value(cell).strip() for cell in header_cells]
-            column_count = len([value for value in header if value]) or len(header_cells)
-            data_rows = 0
-            for row in rows[1:]:
-                values = [cell_value(cell).strip() for cell in row.findall("m:c", ns)]
-                if any(values):
-                    data_rows += 1
+            counts = Counter(names)
+            duplicates = sorted(name for name, count in counts.items() if count > 1)
+            if duplicates:
+                raise _invalid_detail(
+                    f"Duplicate XLSX column names are not supported: {', '.join(duplicates[:5])}."
+                )
+            data_rows = sum(
+                1 for row in rows if any(cell is not None and str(cell).strip() for cell in row)
+            )
             if data_rows == 0:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail="XLSX must contain at least one data row.",
-                )
-            return data_rows, column_count
+                raise _invalid_detail("XLSX must contain at least one data row.")
+            return data_rows, len(names)
+        finally:
+            workbook.close()
     except HTTPException:
         raise
     except Exception as error:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="XLSX file content is invalid."
-        ) from error
+        raise _invalid_detail("XLSX file content is invalid.") from error
+
+
+def _xlsx_stats(content: bytes) -> tuple[int, int]:
+    return _xlsx_stats_target(io.BytesIO(content))
+
+
+def _xlsx_stats_from_path(path: Path) -> tuple[int, int]:
+    return _xlsx_stats_target(path)
 
 
 def _validate_and_profile(file_format: str, content: bytes) -> tuple[int, int]:
@@ -215,6 +253,30 @@ def _validate_and_profile(file_format: str, content: bytes) -> tuple[int, int]:
     if file_format == "JSON":
         return _json_stats(content)
     return _xlsx_stats(content)
+
+
+def _validate_and_profile_path(file_format: str, path: Path) -> tuple[int, int]:
+    """Strictly validate a staged file and return the shape pandas will read.
+
+    Using ``read_source_dataframe`` here guarantees the row/column counts match
+    the source identity check performed before generation starts.
+    """
+    if file_format == "CSV":
+        parsed_rows, parsed_columns = _csv_stats_from_path(path)
+    elif file_format == "JSON":
+        parsed_rows, parsed_columns = _json_stats_from_path(path)
+    elif file_format == "XLSX":
+        parsed_rows, parsed_columns = _xlsx_stats_from_path(path)
+    else:
+        raise _invalid_detail("Unsupported file format.")
+
+    frame = read_source_dataframe(path, file_format)
+    rows, columns = int(len(frame)), int(len(frame.columns))
+    if file_format == "CSV" and (rows, columns) != (parsed_rows, parsed_columns):
+        raise _invalid_detail("CSV row or column layout could not be validated consistently.")
+    if parsed_rows < 1 or parsed_columns < 1 or rows < 1 or columns < 1:
+        raise _invalid_detail("The uploaded file must contain a header row and at least one data row.")
+    return rows, columns
 
 
 def to_source_response(dataset: SynthMedSourceDataset) -> SynthMedSourceDatasetResponse:
@@ -293,6 +355,13 @@ def to_generated_response(
 
 
 
+def _display_filename(filename: str) -> str:
+    name = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    if not name or name in {".", ".."} or any(ord(char) < 32 for char in name):
+        raise _invalid_detail("Invalid uploaded filename.")
+    return name
+
+
 def create_source_upload(
     db: Session,
     *,
@@ -303,7 +372,7 @@ def create_source_upload(
     description: str,
     request: Request | None = None,
 ) -> SynthMedSourceDataset:
-    filename = getattr(upload, "filename", None) or "upload"
+    filename = _display_filename(getattr(upload, "filename", None) or "upload")
 
     ext, file_format = _validate_extension(filename)
     mime = _validate_mime(ext, getattr(upload, "content_type", None))
@@ -314,35 +383,35 @@ def create_source_upload(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"File exceeds the {settings.max_upload_bytes // (1024 * 1024)} MB upload limit.",
         )
-    content = upload.file.read(settings.max_upload_bytes + 1)
-    if not content:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The uploaded file is empty.")
-    if len(content) > settings.max_upload_bytes:
 
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=f"File exceeds the {settings.max_upload_bytes // (1024 * 1024)} MB upload limit.",
-        )
-
-    row_count, column_count = _validate_and_profile(file_format, content)
     dataset_id = str(uuid4())
     storage = SynthMedStorageService(settings)
     relative_path = ""
 
+    def chunks() -> Iterator[bytes]:
+        upload.file.seek(0)
+        while True:
+            chunk = upload.file.read(1024 * 1024)
+            if not chunk:
+                break
+            yield chunk
+
     try:
-        _, relative_path = storage.save_source(dataset_id, filename, content)
+        staged, relative_path, checksum, size = storage.save_source_from_stream(
+            dataset_id, filename, chunks(), max_bytes=settings.max_upload_bytes
+        )
+        row_count, column_count = _validate_and_profile_path(file_format, staged)
 
         dataset = SynthMedSourceDataset(
             id=dataset_id,
-
             owner_id=user.id,
             dataset_name=dataset_name.strip() or Path(filename).stem,
             description=(description or "").strip(),
-            original_filename=Path(filename).name,
+            original_filename=filename,
             stored_path=relative_path,
             file_format=file_format,
-            file_size_bytes=len(content),
-            checksum_sha256=_checksum(content),
+            file_size_bytes=size,
+            checksum_sha256=checksum,
             row_count=row_count,
             column_count=column_count,
             upload_status="Uploaded",

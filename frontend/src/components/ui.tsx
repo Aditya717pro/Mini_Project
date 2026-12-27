@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import {
   useEffect,
   type ButtonHTMLAttributes,
@@ -6,6 +7,8 @@ import {
 } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Beaker,
   CheckCircle2,
   ChevronLeft,
@@ -210,8 +213,6 @@ export const Alert = ({
   title?: string;
   children: ReactNode;
 }) => {
-  if (tone === 'warning') return null;
-
   return (
     <div className={cx('alert', `alert-${tone}`)} role="status" {...rest}>
       <div className="alert-icon">{alertIcon[tone]}</div>
@@ -362,6 +363,73 @@ export const Tabs = ({
     ))}
   </div>
 );
+
+/* ---------------------------- Back navigation ----------------------------- */
+
+export const BackLink = ({
+  to,
+  label,
+  testId,
+}: {
+  to: string;
+  label: string;
+  testId?: string;
+}) => (
+  <Link to={to} className="icon-btn back-icon-link" data-testid={testId} title={label} aria-label={label}>
+    <ArrowLeft size={16} />
+  </Link>
+);
+
+/* ---------------------------- Step navigation ----------------------------- */
+
+export const StepNav = ({
+  steps,
+  active,
+  onChange,
+  ariaLabel = 'Step navigation',
+  backTestId,
+  nextTestId,
+}: {
+  steps: { id: string; label: string }[];
+  active: string;
+  onChange: (id: string) => void;
+  ariaLabel?: string;
+  backTestId?: string;
+  nextTestId?: string;
+}) => {
+  const index = steps.findIndex((step) => step.id === active);
+  const previous = index > 0 ? steps[index - 1] : null;
+  const next = index >= 0 && index < steps.length - 1 ? steps[index + 1] : null;
+  if (!previous && !next) return null;
+  const backLabel = previous ? `Back: ${previous.label}` : 'Back (first step)';
+  const nextLabel = next ? `Next: ${next.label}` : 'Next (last step)';
+  return (
+    <div className="step-nav" aria-label={ariaLabel}>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        icon={<ArrowLeft size={16} />}
+        disabled={!previous}
+        data-testid={backTestId}
+        title={backLabel}
+        aria-label={backLabel}
+        onClick={() => previous && onChange(previous.id)}
+      />
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        icon={<ArrowRight size={16} />}
+        disabled={!next}
+        data-testid={nextTestId}
+        title={nextLabel}
+        aria-label={nextLabel}
+        onClick={() => next && onChange(next.id)}
+      />
+    </div>
+  );
+};
 
 /* --------------------------------- Modal ---------------------------------- */
 

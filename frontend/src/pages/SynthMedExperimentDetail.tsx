@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, BarChart3, Download, GitBranch, RefreshCw, RotateCcw, Settings2, ShieldCheck } from 'lucide-react';
+import { BarChart3, Download, GitBranch, RefreshCw, RotateCcw, Settings2, ShieldCheck } from 'lucide-react';
 import {
   Alert,
   Badge,
+  BackLink,
   Button,
   Card,
   CardHeader,
@@ -16,7 +17,6 @@ import {
   type Tone,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
-import { useGoBack } from '../components/BackArrow';
 import { formatBytes, formatDateTime, formatNumber } from '../lib/format';
 import type {
   SynthMedConfigSnapshot,
@@ -146,7 +146,6 @@ const ConfigCard = ({ snapshots, experiment }: { snapshots: SynthMedConfigSnapsh
 
 export const SynthMedExperimentDetail = () => {
   const { experimentId = '' } = useParams();
-  const goBack = useGoBack();
   const {
     getSynthMedExperiment,
     getSynthMedExperimentHistory,
@@ -247,7 +246,7 @@ export const SynthMedExperimentDetail = () => {
 
   return (
     <>
-      <button type="button" className="back-link" onClick={goBack}><ArrowLeft size={15} /> Back</button>
+      <BackLink to="/synthmed/experiments" label="Back to experiments" />
       <PageHeader
         eyebrow={`SynthMed experiment · ${experimentId.slice(0, 12)}`}
         title={experiment?.name ?? 'Experiment'}

@@ -13,6 +13,7 @@ import {
   OperationProgressModal,
   PageHeader,
 } from '../components/ui';
+import { api } from '../lib/api';
 import { useDemo } from '../store/DemoStore';
 import {
   asConditionSatisfaction,
@@ -45,7 +46,7 @@ interface ConditionDraft {
 
 const MODEL_OPTIONS: SynthMedModelChoice[] = ['AUTO', 'CTGAN', 'TVAE', 'GaussianCopula'];
 const STRICT_ENGINE_LABEL = 'Medical Numerical Perturbation';
-const TERMINAL_STATUSES: SynthMedGenerationStatus[] = ['Completed', 'Failed'];
+const TERMINAL_STATUSES: SynthMedGenerationStatus[] = ['Completed', 'Failed', 'Cancelled'];
 const GENERATION_JOB_STORAGE_KEY = 'meddatahub.synthmed.activeJob';
 
 const jobTone = (
@@ -53,6 +54,7 @@ const jobTone = (
 ): 'success' | 'info' | 'warning' | 'danger' | 'neutral' | 'purple' => {
   if (status === 'Completed') return 'success';
   if (status === 'Failed') return 'danger';
+  if (status === 'Cancelled') return 'warning';
   if (status === 'Training' || status === 'Generating') return 'purple';
   if (status === 'Queued') return 'neutral';
   return 'info';
@@ -211,6 +213,8 @@ export const SynthMedGenerate = () => {
   const [starting, setStarting] = useState(false);
   const [job, setJob] = useState<SynthMedGenerationJob | null>(null);
   const [modalDismissed, setModalDismissed] = useState(false);
+  const [cancelPending, setCancelPending] = useState(false);
+  const [cancelError, setCancelError] = useState('');
   const [peakProgress, setPeakProgress] = useState(0);
   const peakProgressRef = useRef(0);
   const recoveredJobRef = useRef(false);
@@ -651,6 +655,23 @@ export const SynthMedGenerate = () => {
     }
   };
 
+  const cancelGeneration = async () => {
+    if (!job || TERMINAL_STATUSES.includes(job.status) || cancelPending) return;
+    setCancelPending(true);
+    setCancelError('');
+    try {
+      const updated = await api.cancelSynthMedGenerationJob(job.id);
+      setJob(updated);
+      const progress = Math.max(peakProgressRef.current, updated.progressPercent || 0);
+      peakProgressRef.current = progress;
+      setPeakProgress(progress);
+    } catch (error) {
+      setCancelError(errorMessage(error));
+    } finally {
+      setCancelPending(false);
+    }
+  };
+
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     if (!analysis) return;
@@ -672,7 +693,7 @@ export const SynthMedGenerate = () => {
       return;
     }
     if (!Number.isInteger(recordValue) || recordValue < 1 || recordValue > 1000000) {
-      setFormError('Record count must be a whole number between 1 and 1000000.');
+      setFormError('Record count must be a whole number between 1 and 1000000 (subject to server-configured limits).');
       return;
     }
     if (seedValue !== null && !Number.isInteger(seedValue)) {
@@ -1326,7 +1347,7 @@ export const SynthMedGenerate = () => {
                     variant={
                       job?.status === 'Completed'
                         ? 'success'
-                        : job?.status === 'Failed'
+                        : job?.status === 'Failed' || job?.status === 'Cancelled'
                           ? 'error'
                           : 'running'
                     }
@@ -1335,14 +1356,18 @@ export const SynthMedGenerate = () => {
                         ? 'Synthetic data generated successfully!'
                         : job?.status === 'Failed'
                           ? 'Generation could not be completed'
-                          : 'Generating synthetic data'
+                          : job?.status === 'Cancelled'
+                            ? 'Generation cancelled'
+                            : 'Generating synthetic data'
                     }
                     subtitle={
                       job?.status === 'Completed'
                         ? 'Your synthetic dataset is ready.'
                         : job?.status === 'Failed'
                           ? 'The source dataset and previous outputs were retained.'
-                          : 'Please wait while we generate your synthetic dataset...'
+                          : job?.status === 'Cancelled'
+                            ? 'The generation job was stopped. The source dataset and existing outputs were retained.'
+                            : 'Please wait while we generate your synthetic dataset...'
                     }
                     percent={
                       job?.status === 'Completed'
@@ -1355,7 +1380,13 @@ export const SynthMedGenerate = () => {
                         ? `${job.modelName} · ${formatNumber(job.generatedRecordCount || job.requestedRecordCount)} records · job ${job.id}`
                         : 'The generation job is being created.'
                     }
-                    error={job?.status === 'Failed' ? job.error || 'The generation job failed.' : undefined}
+                    error={
+                      job?.status === 'Failed'
+                        ? job.error || 'The generation job failed.'
+                        : job?.status === 'Cancelled'
+                          ? job.error || 'The generation job was cancelled.'
+                          : undefined
+                    }
                     onClose={() => {
                       sessionStorage.removeItem(GENERATION_JOB_STORAGE_KEY);
                       setModalDismissed(true);
@@ -1399,8 +1430,35 @@ export const SynthMedGenerate = () => {
                             View generated datasets
                           </Button>
                         </>
+                      ) : job?.status === 'Cancelled' ? (
+                        <>
+                          <Button onClick={() => {
+                            sessionStorage.removeItem(GENERATION_JOB_STORAGE_KEY);
+                            setJob(null);
+                            setModalDismissed(false);
+                            void submit();
+                          }}>
+                            Start a new generation
+                          </Button>
+                          <Button variant="ghost" onClick={() => {
+                            sessionStorage.removeItem(GENERATION_JOB_STORAGE_KEY);
+                            setModalDismissed(true);
+                          }}>
+                            Close
+                          </Button>
+                        </>
                       ) : (
-                        <span className="muted small">Keep this window open until validation finishes.</span>
+                        <>
+                          {cancelError ? <span className="danger small">{cancelError}</span> : null}
+                          <Button
+                            variant="danger"
+                            disabled={cancelPending}
+                            onClick={() => void cancelGeneration()}
+                          >
+                            {cancelPending ? 'Cancelling...' : 'Cancel generation'}
+                          </Button>
+                          <span className="muted small">Keep this window open until validation finishes.</span>
+                        </>
                       )
                     }
                   />

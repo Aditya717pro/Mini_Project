@@ -6,6 +6,11 @@ from app.models.enums import UserRole
 
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 PHONE_PATTERN = r"^\+?[1-9]\d{6,14}$"
+# New passwords are capped at 6 characters. Login and current_password keep the
+# wider 1-128 range so accounts created under earlier rules remain usable.
+PASSWORD_MIN_LENGTH = 1
+PASSWORD_MAX_LENGTH = 6
+LEGACY_PASSWORD_MAX_LENGTH = 128
 
 
 class UserResponse(BaseModel):
@@ -26,7 +31,7 @@ class UserResponse(BaseModel):
 class RegisterRequest(BaseModel):
     email: str = Field(pattern=EMAIL_PATTERN, max_length=320)
     phone_number: str | None = Field(default=None, pattern=PHONE_PATTERN, max_length=32)
-    password: str = Field(min_length=10, max_length=128)
+    password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
     full_name: str = Field(min_length=2, max_length=200)
     bio: str = Field(default="", max_length=300)
     organisation: str = Field(default="Independent", max_length=200)
@@ -36,7 +41,7 @@ class RegisterRequest(BaseModel):
 
 class LoginRequest(BaseModel):
     email: str = Field(pattern=EMAIL_PATTERN, max_length=320)
-    password: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=LEGACY_PASSWORD_MAX_LENGTH)
 
 
 class TokenResponse(BaseModel):
@@ -59,8 +64,8 @@ class ProfileUpdateRequest(BaseModel):
 
 
 class PasswordChangeRequest(BaseModel):
-    current_password: str = Field(min_length=1, max_length=128)
-    new_password: str = Field(min_length=10, max_length=128)
+    current_password: str = Field(min_length=1, max_length=LEGACY_PASSWORD_MAX_LENGTH)
+    new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -90,7 +95,7 @@ class ForgotPasswordResponse(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str = Field(min_length=20, max_length=200)
-    new_password: str = Field(min_length=10, max_length=128)
+    new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
 
 
 class EmailTestRequest(BaseModel):
@@ -106,7 +111,7 @@ class VerifyOtpRequest(BaseModel):
     email: str | None = Field(default=None, pattern=EMAIL_PATTERN, max_length=320)
     phone_number: str | None = Field(default=None, pattern=PHONE_PATTERN, max_length=32)
     otp: str = Field(pattern=r"^\d{6}$")
-    new_password: str = Field(min_length=10, max_length=128)
+    new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
 
     @model_validator(mode="after")
     def require_matching_identifier(self) -> "VerifyOtpRequest":

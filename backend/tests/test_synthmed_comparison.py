@@ -11,7 +11,7 @@ from app.synthmed.models import SynthMedComparison
 REGISTER = "/api/v1/auth/register"
 LOGIN = "/api/v1/auth/login"
 API = "/api/v1/synthmed"
-PASSWORD = "SynthMedTest!42"
+PASSWORD = "Synt42"
 
 FICTIONAL_CSV = (
     b"patient_id,age,cholesterol,diagnosis,visit_date,smoker\n"
@@ -134,7 +134,10 @@ def test_comparison_workflow_uses_real_data(app: FastAPI, client: TestClient, db
     assert summary["missingnessDeltaPercentage"] >= 0
     assert len(detail["columns"]) == 4
     assert any(column["metric"] == "1 − Kolmogorov-Smirnov distance" for column in detail["columns"])
-    assert any(column["metric"] == "1 − categorical total variation distance" for column in detail["columns"])
+    assert any(
+        column["metric"].startswith("1 − categorical total variation distance")
+        for column in detail["columns"]
+    )
     assert detail["charts"]
     assert any("clinical validity" in item for item in detail["limitations"])
 

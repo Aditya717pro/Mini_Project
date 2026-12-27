@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Bell,
@@ -15,7 +15,6 @@ import {
   UserCog,
   UserPlus,
 } from 'lucide-react';
-import { useGoBack } from '../components/BackArrow';
 import {
   Alert,
   Badge,
@@ -25,9 +24,11 @@ import {
   Field,
   LoadingState,
   SectionTitle,
+  StepNav,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { api } from '../lib/api';
+import { PASSWORD_HINT, PASSWORD_MAX_LENGTH, passwordLengthError } from '../lib/password';
 import { roleDescriptions } from '../data/mockData';
 import { formatDate, initials } from '../lib/format';
 import type { AccessRequest, PublicUserSummary, UserListPage } from '../types';
@@ -105,7 +106,8 @@ const SecuritySection = () => {
     event.preventDefault();
     const next: Record<string, string> = {};
     if (!password.current) next.current = 'Enter your current password.';
-    if (password.next.length < 10) next.next = 'Use at least 10 characters.';
+    const lengthError = passwordLengthError(password.next);
+    if (lengthError) next.next = lengthError;
     if (password.next !== password.confirm) next.confirm = 'Passwords do not match.';
     setPasswordErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -116,6 +118,10 @@ const SecuritySection = () => {
   return (
     <Card>
       <CardHeader title="Security" subtitle="Password and multi-factor preferences" action={<ShieldCheck size={18} className="muted-icon" />} />
+      <Alert tone="info" title="Forgot your password?" style={{ marginBottom: 16 }}>
+        This form changes the password of your signed-in account directly and does not send a reset email.
+        Use “Forgot password? Reset with your email” on the sign-in screen to get a reset link for your email address.
+      </Alert>
       <form onSubmit={submitPassword} className="form-grid">
         <Field label="Current password" error={passwordErrors.current} htmlFor="current-password">
           <input
@@ -128,12 +134,13 @@ const SecuritySection = () => {
           />
         </Field>
         <div className="span-2" />
-        <Field label="New password" error={passwordErrors.next} hint="Minimum 10 characters. Stored as a PBKDF2 hash." htmlFor="new-password">
+        <Field label="New password" error={passwordErrors.next} hint={`${PASSWORD_HINT} Stored as a PBKDF2 hash.`} htmlFor="new-password">
           <input
             id="new-password"
             className="input"
             type="password"
             autoComplete="new-password"
+            maxLength={PASSWORD_MAX_LENGTH}
             value={password.next}
             onChange={(event) => setPassword((prev) => ({ ...prev, next: event.target.value }))}
           />
@@ -144,6 +151,7 @@ const SecuritySection = () => {
             className="input"
             type="password"
             autoComplete="new-password"
+            maxLength={PASSWORD_MAX_LENGTH}
             value={password.confirm}
             onChange={(event) => setPassword((prev) => ({ ...prev, confirm: event.target.value }))}
           />
@@ -581,7 +589,7 @@ export const SettingsPage = () => {
 
 export const SettingsSectionPage = () => {
   const { section } = useParams<{ section: string }>();
-  const goBack = useGoBack();
+  const navigate = useNavigate();
   const meta = sectionMeta.find((item) => item.id === section);
 
   if (!meta || !section) {
@@ -592,7 +600,14 @@ export const SettingsSectionPage = () => {
 
   return (
     <>
-      <button type="button" className="back-link" onClick={goBack}><ArrowLeft size={15} /> Back</button>
+      <Link to="/settings" className="icon-btn back-icon-link" data-testid="settings-back" title="Back to settings" aria-label="Back to settings"><ArrowLeft size={16} /></Link>
+      <StepNav
+        steps={sectionMeta.map((item) => ({ id: item.id, label: item.title }))}
+        active={section}
+        onChange={(id) => navigate(`/settings/${id}`)}
+        ariaLabel="Settings section navigation"
+        backTestId="settings-step-back"
+      />
       <section className="settings-section-hero">
         <span className="settings-section-hero-icon"><Icon size={22} /></span>
         <div>

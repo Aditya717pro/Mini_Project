@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
-import { Alert, Badge, Button, Card, CardHeader, type Tone } from './ui';
+import { Alert, Badge, Button, Card, CardHeader, StepNav, type Tone } from './ui';
 import { formatDateTime, formatNumber } from '../lib/format';
 import { useDemo } from '../store/DemoStore';
 import type {
@@ -118,6 +118,8 @@ export const EtlMissingValues = ({
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const stepNavItems = STEPS.map(({ id, label }) => ({ id, label: label.replace(/^\d+\.\s*/, '') }));
 
   const canConfigure = workflow?.canConfigure ?? false;
   const strategyOptions = workflow?.strategyOptions ?? [];
@@ -335,6 +337,15 @@ export const EtlMissingValues = ({
           </button>
         ))}
       </div>
+
+      <StepNav
+        steps={stepNavItems}
+        active={step}
+        onChange={(id) => setStep(id as Step)}
+        ariaLabel="Missing-value step navigation"
+        backTestId="mv-step-back"
+        nextTestId="mv-step-next"
+      />
 
       <Alert tone="info" title="Medical safety and preservation">
         Recognised markers are standardised in the processed copy only; this is not imputation and the

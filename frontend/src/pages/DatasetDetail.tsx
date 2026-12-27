@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Download, FlaskConical, Globe, KeyRound, Lock } from 'lucide-react';
-import { AccessBadge, Alert, Badge, Button, Card, CardHeader, EmptyState, InfoRow, LoadingState, PageHeader, StatusBadge, Tabs } from '../components/ui';
+import { AccessBadge, Alert, Badge, Button, Card, CardHeader, EmptyState, InfoRow, LoadingState, PageHeader, StatusBadge, StepNav, Tabs } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { api, type ApiDatasetPreview } from '../lib/api';
 import { formatDate, formatDateTime, formatNumber } from '../lib/format';
@@ -210,6 +210,13 @@ export const DatasetDetail = () => {
       ) : null}
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      <StepNav
+        steps={tabs}
+        active={tab}
+        onChange={setTab}
+        ariaLabel="Dataset detail step navigation"
+        backTestId="dataset-detail-step-back"
+      />
 
       {tab === 'overview' ? (
         <div className="grid-2">

@@ -2,6 +2,14 @@ import type { SynthMedConditionSatisfaction } from '../types';
 
 export const formatNumber = (value: number) => new Intl.NumberFormat('en-GB').format(value);
 
+/** Values already expressed in percentage points (0–100), such as satisfactionPercentage. */
+export const formatPercentagePoints = (value: number | null | undefined, digits = 1) =>
+  value == null || !Number.isFinite(value) ? '—' : `${value.toFixed(digits)}%`;
+
+/** Proportion values (0–1), such as distribution similarity or total variation distance. */
+export const formatSimilarityPercent = (value: number | null | undefined, digits = 1) =>
+  value == null || !Number.isFinite(value) ? '—' : `${(value * 100).toFixed(digits)}%`;
+
 export const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 

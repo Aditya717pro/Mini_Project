@@ -152,7 +152,11 @@ interface DemoStore {
     onProgress?: (percent: number) => void,
     onTransfer?: (stats: UploadTransferStats) => void,
   ) => Promise<UploadResult>;
-  uploadSynthMedSource: (input: SynthMedUploadPayload, onProgress: (percent: number) => void) => Promise<string>;
+  uploadSynthMedSource: (
+    input: SynthMedUploadPayload,
+    onProgress: (percent: number) => void,
+    signal?: AbortSignal,
+  ) => Promise<SynthMedSourceDataset>;
   createSynthMedSourceFromRepository: (datasetId: string, versionId?: string) => Promise<SynthMedSourceDataset>;
   registerGeneratedDataset: (generatedId: string, payload: SynthMedGeneratedDatasetRegisterPayload) => Promise<SynthMedRegisterResponse>;
   deleteSynthMedGenerated: (generatedId: string) => Promise<SynthMedGeneratedDatasetDeleteResponse>;
@@ -195,7 +199,7 @@ interface DemoStore {
   listSynthMedComparisons: () => Promise<SynthMedComparisonListItem[]>;
   getSynthMedComparison: (comparisonId: string) => Promise<SynthMedComparisonDetail>;
   createSynthMedComparison: (payload: SynthMedComparisonCreatePayload) => Promise<SynthMedComparisonDetail>;
-  downloadSynthMedComparisonReport: (comparisonId: string) => Promise<void>;
+  downloadSynthMedComparisonReport: (comparisonId: string, format?: 'json' | 'pdf') => Promise<void>;
   createSynthMedUtilityEvaluation: (payload: SynthMedUtilityEvaluationCreatePayload) => Promise<string>;
   listSynthMedUtilityEvaluations: () => Promise<SynthMedUtilityEvaluation[]>;
   getSynthMedUtilityEvaluation: (evaluationId: string) => Promise<SynthMedUtilityEvaluation>;
@@ -599,11 +603,11 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const uploadSynthMedSource = useCallback(
-    async (input: SynthMedUploadPayload, onProgress: (percent: number) => void) => {
+    async (input: SynthMedUploadPayload, onProgress: (percent: number) => void, signal?: AbortSignal) => {
       try {
-        const dataset = await api.uploadSynthMedSource(input, onProgress);
+        const dataset = await api.uploadSynthMedSource(input, onProgress, signal);
         setSynthSources((prev) => [dataset, ...prev.filter((item) => item.id !== dataset.id)]);
-        return dataset.id;
+        return dataset;
       } catch (error) {
         notify('error', 'SynthMed upload failed', errorMessage(error));
         throw error;
@@ -995,9 +999,9 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const downloadSynthMedComparisonReport = useCallback(
-    async (comparisonId: string) => {
+    async (comparisonId: string, format: 'json' | 'pdf' = 'json') => {
       try {
-        await api.downloadSynthMedComparisonReport(comparisonId);
+        await api.downloadSynthMedComparisonReport(comparisonId, format);
       } catch (error) {
         notify('error', 'Comparison report download failed', errorMessage(error));
       }

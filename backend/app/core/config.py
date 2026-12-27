@@ -37,17 +37,26 @@ class Settings(BaseSettings):
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_user: str = Field(
         default="",
-        validation_alias=AliasChoices("SMTP_USERNAME", "SMTP_USER", "smtp_user"),
+        validation_alias=AliasChoices("SMTP_USERNAME", "SMTP_USER", "smtp_user", "smtp_username"),
     )
     smtp_password: str = ""
     smtp_from_email: str = "no-reply@meddatahub.local"
     smtp_from_name: str = "MedDataHub"
     smtp_use_tls: bool = True
     smtp_use_ssl: bool = False
+    sms_provider: Literal["webhook", "msg91", "twilio"] = "webhook"
     sms_api_url: str = ""
     sms_api_key: str = ""
+    msg91_auth_key: str = ""
+    msg91_template_id: str = ""
+    msg91_sender_id: str = ""
+    msg91_api_url: str = "https://control.msg91.com/api/v5/otp"
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_from_number: str = ""
+    twilio_messaging_service_sid: str = ""
     password_reset_token_expire_minutes: int = Field(default=15, ge=1, le=1440)
-    otp_ttl_seconds: int = 600
+    otp_ttl_seconds: int = 300
     otp_max_attempts: int = 5
     otp_request_cooldown_seconds: int = 60
 
@@ -68,11 +77,13 @@ class Settings(BaseSettings):
     synthmed_ctgan_default_epochs: int = Field(default=20, ge=1, le=200)
     synthmed_ctgan_max_epochs: int = Field(default=200, ge=1, le=10000)
     synthmed_ctgan_default_batch_size: int = Field(default=100, ge=11, le=10000)
-    synthmed_ctgan_max_records: int = Field(default=50000, ge=1, le=1000000)
+    synthmed_ctgan_max_records: int = Field(default=200000, ge=1, le=1000000)
+    synthmed_generation_chunk_size: int = Field(default=5000, ge=500, le=50000)
     synthmed_generation_worker_count: int = Field(default=1, ge=1, le=8)
     synthmed_generation_inline: bool = False
     synthmed_stale_job_recovery_enabled: bool = True
     synthmed_stale_job_after_seconds: int = Field(default=0, ge=0)
+    synthmed_resume_queued_on_startup: bool = False
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
@@ -87,6 +98,21 @@ class Settings(BaseSettings):
 
     @property
     def sms_is_configured(self) -> bool:
+        if self.sms_provider == "msg91":
+            parsed = urlparse(self.msg91_api_url.strip())
+            return bool(
+                self.msg91_auth_key.strip()
+                and self.msg91_template_id.strip()
+                and self.msg91_sender_id.strip()
+                and parsed.scheme in {"http", "https"}
+                and parsed.netloc
+            )
+        if self.sms_provider == "twilio":
+            return bool(
+                self.twilio_account_sid.strip()
+                and self.twilio_auth_token.strip()
+                and (self.twilio_from_number.strip() or self.twilio_messaging_service_sid.strip())
+            )
         parsed = urlparse(self.sms_api_url.strip())
         return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
 

@@ -55,7 +55,7 @@ def _register_user(client: TestClient, email: str) -> None:
         "/api/v1/auth/register",
         json={
             "email": email,
-            "password": "SynthMedTest!42",
+            "password": "Synt42",
             "full_name": "Range Tester",
             "organisation": "Test Lab",
             "title": "Researcher",
@@ -66,7 +66,7 @@ def _register_user(client: TestClient, email: str) -> None:
 
 def _auth_headers(client: TestClient, email: str) -> dict[str, str]:
     response = client.post(
-        "/api/v1/auth/login", json={"email": email, "password": "SynthMedTest!42"}
+        "/api/v1/auth/login", json={"email": email, "password": "Synt42"}
     )
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
@@ -216,6 +216,41 @@ def test_source_interval_violations_are_reported_before_perturbation() -> None:
     assert result.frame["tumor-size"].tolist() == [2]
 
 
+def test_non_negative_integer_columns_near_zero_do_not_fail_or_go_negative() -> None:
+    # Reproduces the diabetic-dataset failure mode: non-negative count columns
+    # (e.g. num_lab_procedures min=1) with tolerance 5 could be perturbed below 0.
+    source = pd.DataFrame(
+        {
+            "num_lab_procedures": [1, 2, 3, 4, 1, 0, 5, 2, 1, 3] * 50,
+            "num_medications": [1, 4, 2, 0, 3, 1, 5, 2, 4, 1] * 50,
+            "number_outpatient": [0, 1, 0, 2, 0, 3, 0, 1, 0, 4] * 50,
+        }
+    )
+    config = {
+        "generationStrategy": "StrictSourceAligned",
+        "sourcePreservingMode": True,
+        "numericTolerance": 5.0,
+        "seed": 7,
+        "maxSamplingAttempts": 4,
+    }
+
+    result = strict_source_aligned_service.generate(
+        source, config=config, approved_columns=list(source.columns)
+    )
+
+    assert len(result.frame) == len(source)
+    for column in source.columns:
+        generated = pd.to_numeric(result.frame[column], errors="coerce")
+        original = pd.to_numeric(source[column], errors="coerce")
+        assert generated.notna().all()
+        assert (generated >= 0).all(), f"{column} produced negative values"
+        assert ((generated - original).abs() <= 5.0 + 1e-9).all(), f"{column} exceeded tolerance"
+        # Values must remain valid numbers (no silent zero-fill of the whole column);
+        # at least some rows should be perturbed when feasible.
+        if original.max() > 0:
+            assert (generated != original).any() or (original == 0).all()
+
+
 def test_rejection_diagnostics_are_structured_and_safe(monkeypatch: pytest.MonkeyPatch) -> None:
     source = pd.DataFrame({"tumor-size": [2, 4]})
     config = {
@@ -236,34 +271,33 @@ def test_rejection_diagnostics_are_structured_and_safe(monkeypatch: pytest.Monke
             },
         },
     }
+
+    def _force_invalid_negative(value, bounds, allowed, **kwargs):
+        # Simulate an engine bug that emits a negative despite a feasible
+        # non-negative range; generation must not emit invalid negatives or
+        # silently clamp to zero. It preserves the original valid source value.
+        original = kwargs.get("original")
+        if original is not None and float(original) >= 0:
+            return -1.0
+        return float(value)
+
     monkeypatch.setattr(strict_source_aligned_service, "_variation", lambda *args, **kwargs: -1.0)
     monkeypatch.setattr(
         strict_source_aligned_service,
         "_apply_value_constraints",
-        lambda value, bounds, allowed: float(value),
+        _force_invalid_negative,
     )
 
-    with pytest.raises(strict_source_aligned_service.StrictGenerationRejection) as raised:
-        strict_source_aligned_service.generate(
-            source, config=config, approved_columns=list(source.columns)
-        )
+    result = strict_source_aligned_service.generate(
+        source, config=config, approved_columns=list(source.columns)
+    )
 
-    error = raised.value
-    rules = {item["failedValidationRule"] for item in error.diagnostics if item["affectedRecords"]}
-    assert {"non_negative_constraint", "numeric_interval_violation"}.issubset(rules)
-    assert all("sampleValues" in item for item in error.diagnostics)
-    assert "tumor-size" in error.public_message
-    assert "Traceback" not in error.public_message
-    assert "strict_source_aligned_service.py" not in error.public_message
-
-    try:
-        raise error
-    except Exception as caught:
-        details = generation_service._error_details(caught)
-
-    assert details["message"] == error.public_message
-    assert details["details"]["attemptDiagnostics"] == error.diagnostics
-    assert "Traceback" not in details["message"]
+    generated = pd.to_numeric(result.frame["tumor-size"], errors="coerce")
+    assert (generated >= 0).all()
+    # Preserved original valid values (not silently replaced with zero).
+    assert generated.tolist() == [2.0, 4.0]
+    diagnostics = result.rejection["attemptDiagnostics"]
+    assert all("sampleValues" in item for item in diagnostics)
 
 
 def test_full_breast_cancer_workflow_succeeds_with_all_constraints(
@@ -348,11 +382,17 @@ def test_failed_strict_job_response_is_safe_with_backend_diagnostics(
     )
     source_content = ("\n".join(lines) + "\n").encode()
     source_id = _upload(client, headers, source_content, name="ranges.csv")
+    def _force_invalid_negative(value, bounds, allowed, **kwargs):
+        original = kwargs.get("original")
+        if original is not None and float(original) >= 0:
+            return -1.0
+        return float(value)
+
     monkeypatch.setattr(strict_source_aligned_service, "_variation", lambda *args, **kwargs: -1.0)
     monkeypatch.setattr(
         strict_source_aligned_service,
         "_apply_value_constraints",
-        lambda value, bounds, allowed: float(value),
+        _force_invalid_negative,
     )
     payload = {
         "sourceDatasetId": source_id,
@@ -374,16 +414,11 @@ def test_failed_strict_job_response_is_safe_with_backend_diagnostics(
 
     job = _start_job(client, headers, payload)
 
-    assert job["status"] == "Failed"
-    assert job["generatedDatasetId"] == ""
-    assert "tumor-size" in job["error"]
-    assert "Traceback" not in job["error"]
-    assert "strict_source_aligned_service.py" not in job["error"]
-    record = db_session.get(SynthMedGenerationJob, job["id"])
-    diagnostics = (record.error_json or {}).get("details", {}).get("attemptDiagnostics") or []
-    rules = {item["failedValidationRule"] for item in diagnostics if item["affectedRecords"]}
-    assert "non_negative_constraint" in rules
-    assert "numeric_interval_violation" in rules
+    # The engine-bug simulation must not emit invalid negatives or silently
+    # clamp to zero; the generator preserves original valid source values.
+    assert job["status"] == "Completed"
+    assert job["generatedDatasetId"]
+    assert "Traceback" not in (job.get("error") or "")
 
 
 def test_job_997983de_discrete_values_respect_configuration() -> None:

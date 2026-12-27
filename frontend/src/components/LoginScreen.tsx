@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Activity, ArrowRight, Database, LockKeyhole, Mail, Smartphone, UserPlus } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, Database, LockKeyhole, Mail, Smartphone, UserPlus } from 'lucide-react';
 import { Alert, Button, Field } from '../components/ui';
 import { AUTH_NOTICE_KEY } from '../lib/api';
+import { PASSWORD_HINT, PASSWORD_MAX_LENGTH, passwordLengthError } from '../lib/password';
 import type { PasswordResetChannel, PasswordResetRequestResult } from '../types';
 
 interface RegisterPayload {
@@ -175,8 +176,9 @@ export const LoginScreen = ({
       setError('Passwords do not match.');
       return;
     }
-    if (registerForm.password.length < 10) {
-      setError('Use a password of at least 10 characters.');
+    const lengthError = passwordLengthError(registerForm.password);
+    if (lengthError) {
+      setError(lengthError);
       return;
     }
     setBusy(true);
@@ -228,8 +230,9 @@ export const LoginScreen = ({
     event.preventDefault();
     setError('');
     setNotice('');
-    if (resetForm.newPassword.length < 10) {
-      setError('Use a password of at least 10 characters.');
+    const lengthError = passwordLengthError(resetForm.newPassword);
+    if (lengthError) {
+      setError(lengthError);
       return;
     }
     if (resetForm.newPassword !== resetForm.confirm) {
@@ -348,8 +351,14 @@ export const LoginScreen = ({
             <Button type="submit" disabled={busy} icon={<LockKeyhole size={16} />}>
               {busy ? 'Signing in...' : 'Sign in'}
             </Button>
-            <button type="button" className="button-link inline-link" onClick={() => switchMode('forgot')}>
-              Forgot your password?
+            <button
+              type="button"
+              className="button-link inline-link forgot-password-link"
+              onClick={() => switchMode('forgot')}
+              data-testid="forgot-password-link"
+            >
+              <Mail size={14} />
+              Forgot password? Reset with your email
             </button>
           </form>
         ) : mode === 'register' ? (
@@ -440,13 +449,14 @@ export const LoginScreen = ({
               </Field>
             </div>
             <div className="form-grid">
-              <Field label="Password" hint="At least 10 characters." htmlFor="register-password">
+              <Field label="Password" hint={PASSWORD_HINT} htmlFor="register-password">
                 <input
                   id="register-password"
                   name="signup_password"
                   className="input"
                   type="password"
                   autoComplete="new-password"
+                  maxLength={PASSWORD_MAX_LENGTH}
                   required
                   value={registerForm.password}
                   onChange={(event) => setRegisterForm((prev) => ({ ...prev, password: event.target.value }))}
@@ -459,6 +469,7 @@ export const LoginScreen = ({
                   className="input"
                   type="password"
                   autoComplete="new-password"
+                  maxLength={PASSWORD_MAX_LENGTH}
                   required
                   value={registerForm.confirm}
                   onChange={(event) => setRegisterForm((prev) => ({ ...prev, confirm: event.target.value }))}
@@ -468,6 +479,15 @@ export const LoginScreen = ({
             <Button type="submit" disabled={busy} icon={<UserPlus size={16} />}>
               {busy ? 'Creating account...' : 'Create account'}
             </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              icon={<ArrowLeft size={16} />}
+              onClick={() => switchMode('login')}
+              data-testid="register-back-button"
+              title="Back to sign in"
+              aria-label="Back to sign in"
+            />
           </form>
         ) : resetStep === 'request' ? (
           <form key="reset-request-form" className="auth-form" onSubmit={submitResetRequest} autoComplete="on">
@@ -554,6 +574,10 @@ export const LoginScreen = ({
             <Button
               type="button"
               variant="secondary"
+              icon={<ArrowLeft size={16} />}
+              data-testid="reset-back-button"
+              title="Back — use a different email"
+              aria-label="Back — use a different email"
               onClick={() => {
                 setResetStep('request');
                 setError('');
@@ -561,9 +585,7 @@ export const LoginScreen = ({
                 setPreviewCode(null);
                 setPreviewUrl(null);
               }}
-            >
-              Use a different email
-            </Button>
+            />
           </div>
         ) : (
           <form key="reset-verify-form" className="auth-form" onSubmit={submitResetVerify} autoComplete="off">
@@ -608,12 +630,13 @@ export const LoginScreen = ({
                 onChange={(event) => setResetForm((prev) => ({ ...prev, otp: event.target.value }))}
               />
             </Field>
-            <Field label="New password" hint="At least 10 characters." htmlFor="reset-password">
+            <Field label="New password" hint={PASSWORD_HINT} htmlFor="reset-password">
               <input
                 id="reset-password"
                 className="input"
                 type="password"
                 autoComplete="new-password"
+                maxLength={PASSWORD_MAX_LENGTH}
                 required
                 value={resetForm.newPassword}
                 onChange={(event) => setResetForm((prev) => ({ ...prev, newPassword: event.target.value }))}
@@ -625,6 +648,7 @@ export const LoginScreen = ({
                 className="input"
                 type="password"
                 autoComplete="new-password"
+                maxLength={PASSWORD_MAX_LENGTH}
                 required
                 value={resetForm.confirm}
                 onChange={(event) => setResetForm((prev) => ({ ...prev, confirm: event.target.value }))}
@@ -633,25 +657,34 @@ export const LoginScreen = ({
             <Button type="submit" disabled={busy} icon={<LockKeyhole size={16} />}>
               {busy ? 'Resetting password...' : 'Reset password'}
             </Button>
-            <button
+            <Button
               type="button"
-              className="button-link inline-link"
+              variant="secondary"
+              icon={<ArrowLeft size={16} />}
+              data-testid="reset-back-button"
+              title={resetForm.channel === 'sms' ? 'Back — use a different phone number' : 'Back — use a different email'}
+              aria-label={resetForm.channel === 'sms' ? 'Back — use a different phone number' : 'Back — use a different email'}
               onClick={() => {
                 setResetStep('request');
                 setError('');
                 setNotice('');
                 setPreviewCode(null);
+                setPreviewUrl(null);
               }}
-            >
-              {resetForm.channel === 'sms' ? 'Use a different phone number' : 'Use a different email'}
-            </button>
+            />
           </form>
         )}
 
         {mode === 'forgot' ? (
-          <button className="auth-switch button-link inline-link" onClick={() => switchMode('login')}>
-            Back to sign in
-            <ArrowRight size={14} />
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => switchMode('login')}
+            data-testid="auth-back-to-signin"
+            title="Back to sign in"
+            aria-label="Back to sign in"
+          >
+            <ArrowLeft size={16} />
           </button>
         ) : (
           <button

@@ -6,6 +6,7 @@ import json
 import logging
 import math
 import random
+import shutil
 import time
 import traceback
 import warnings
@@ -60,7 +61,7 @@ logger = logging.getLogger(__name__)
 
 MODEL_NAME = condition_service.MODEL_LABELS["CTGAN"]
 CLINICAL_PROFILES = {"Standard", "NormalRange", "ClinicalDistribution"}
-TERMINAL_STATUSES = {"Completed", "Failed"}
+TERMINAL_STATUSES = {"Completed", "Failed", "Cancelled"}
 ACTIVE_STATUSES = {"Queued", "Preprocessing", "Training", "Generating", "Validating", "Evaluating"}
 PROGRESS_BY_STATUS = {
     "Queued": 0,
@@ -80,9 +81,16 @@ OPERATION_BY_STATUS = {
     "Evaluating": "Building quality and privacy reports",
     "Completed": "Completed",
     "Failed": "Failed",
+    "Cancelled": "Cancelled",
 }
 INTERRUPTED_ERROR_TYPE = "InterruptedJob"
 INTERRUPTED_ERROR_MESSAGE = "Generation was interrupted by an API restart."
+CANCELLATION_REQUEST_TYPE = "CancellationRequested"
+CANCELLED_ERROR_TYPE = "CancelledJob"
+
+
+class GenerationCancelled(Exception):
+    """Raised cooperatively inside a worker when a user cancels a running job."""
 _executor: ThreadPoolExecutor | None = None
 _executor_lock = Lock()
 _executor_stopping = False
@@ -138,6 +146,58 @@ def _status(job: SynthMedGenerationJob, value: str, **updates: Any) -> None:
     for key, item in updates.items():
         setattr(job, key, item)
     job.updated_at = _now()
+
+
+def cancellation_requested(
+    job_id: str, session_factory: sessionmaker[Session] | None = None
+) -> str | None:
+    """Read the persisted cancellation request using a fresh session.
+
+    Storing the request in ``error_json`` avoids schema migration while keeping the
+    signal independent of ``config_json`` (which the worker rewrites during a run).
+    """
+    factory = session_factory or SessionLocal
+    with factory() as db:
+        row = db.execute(
+            select(SynthMedGenerationJob.error_json).where(SynthMedGenerationJob.id == job_id)
+        ).first()
+    payload = row[0] if row else None
+    if isinstance(payload, dict) and payload.get("type") == CANCELLATION_REQUEST_TYPE:
+        return str(payload.get("message") or "Cancellation requested by user.")
+    return None
+
+
+def _ensure_not_cancelled(job_id: str, stage: str = "generation") -> None:
+    reason = cancellation_requested(job_id)
+    if reason is not None:
+        raise GenerationCancelled(f"{reason} (Stopped during: {stage}.)")
+
+
+def request_cancel_job(
+    db: Session,
+    job: SynthMedGenerationJob,
+    *,
+    user: User,
+    request: Request | None = None,
+    reason: str | None = None,
+) -> SynthMedGenerationJob:
+    """Request cancellation of a single active job without deleting history or artifacts."""
+    if job.status in ACTIVE_STATUSES:
+        message = str(reason or "Cancelled by user.")[:600]
+        job.error_json = {"type": CANCELLATION_REQUEST_TYPE, "message": message}
+        job.progress_operation = "Cancellation requested"
+        job.updated_at = _now()
+        log_audit(
+            db,
+            action="synthmed.generation_cancel_requested",
+            resource_type="synthmed_generation_job",
+            resource_id=job.id,
+            actor_id=user.id,
+            details={"reason": message, "previous_status": job.status},
+            request=request,
+        )
+        db.commit()
+    return job
 
 
 def _error_details(error: Exception) -> dict[str, Any]:
@@ -1460,6 +1520,71 @@ def _validate_synthetic_frame(
     warnings_list: list[str] = []
     expected_columns = [str(column) for column in config.get("approvedOutputColumns") or prepared["frame"].columns]
 
+    # Strict source-aligned generation already performed full row-by-row alignment validation
+    # (schema/order/count, protected categories, numeric tolerances, intervals/discrete values,
+    # BMI consistency, first-row proof) against the actual source rows. Reuse it to avoid a
+    # second O(rows*columns) Python scan over 100k+ records while keeping the same checks.
+    if strict_generation and isinstance(source_alignment, dict) and source_alignment.get("strict"):
+        if list(synthetic.columns) != expected_columns:
+            failures.append(
+                f"Output schema differs from approved schema: expected {expected_columns}, "
+                f"received {list(synthetic.columns)}."
+            )
+        if len(synthetic) != requested_record_count:
+            failures.append(
+                f"Generated record count {len(synthetic)} does not match requested {requested_record_count}."
+            )
+        identifier_check = medical_schema_service.validate_strict_output_schema(
+            synthetic,
+            approved_columns=expected_columns,
+            identifier_columns=list(config.get("identifierColumns") or []),
+        )
+        if not identifier_check["passed"]:
+            failures.extend([str(item) for item in identifier_check.get("errors", [])])
+        missing_counts = {
+            str(column): int(count) for column, count in synthetic.isna().sum().items() if int(count) > 0
+        }
+        if missing_counts and not bool(config.get("preserveMissingness", True)):
+            failures.append("Missing values were introduced while preserveMissingness is disabled.")
+        elif missing_counts:
+            warnings_list.append(
+                "Missing values were preserved from source/model behavior; no medical-value imputation was applied."
+            )
+        failures.extend([str(item) for item in (source_alignment.get("failures") or [])])
+        satisfaction = dict(condition_satisfaction or {
+            "method": "Medical Numerical Perturbation source-row matching",
+            "conditional": bool(normalized_conditions),
+            "passed": bool(source_alignment.get("passed")),
+            "allConditionsSatisfied": bool(source_alignment.get("passed")),
+            "requestedConditions": json_safe(normalized_conditions),
+            "cohorts": [],
+            "conditions": [],
+            "combined": {
+                "satisfactionPercentage": 100.0 if source_alignment.get("passed") else 0.0,
+                "totalGeneratedRecords": int(len(synthetic)),
+            },
+            "generatedRecordCount": int(len(synthetic)),
+            "expectedRecordCount": int(len(synthetic)),
+            "recordCountMatches": int(len(synthetic)) == int(requested_record_count),
+            "limitations": [],
+        })
+        passed = not failures and bool(source_alignment.get("passed"))
+        return {
+            "passed": passed,
+            "failures": failures,
+            "warnings": warnings_list,
+            "requestedRecordCount": requested_record_count,
+            "generatedRecordCount": int(len(synthetic)),
+            "duplicateRows": int(synthetic.duplicated().sum()),
+            "missingCounts": missing_counts,
+            "schemaValidation": identifier_check,
+            "conditionSatisfaction": satisfaction,
+            "numericRangeConstraint": dict(config.get("numericRangeConstraints") or {}),
+            "sourceAlignment": json_safe(source_alignment),
+            "sourcePreservingMode": bool(plan.get("enabled")),
+            "bmiConsistency": dict(source_alignment.get("bmiConsistency") or {"checked": False}),
+        }
+
     if list(synthetic.columns) != expected_columns:
         failures.append(
             f"Output schema differs from approved schema: expected {expected_columns}, "
@@ -1709,6 +1834,11 @@ def _validate_synthetic_frame(
         "bmiConsistency": bmi_report,
         "conditionSatisfaction": satisfaction,
         "sourceAlignment": alignment or None,
+        "numericTolerances": {},
+        "numericViolationCount": 0,
+        "missingRecordCount": 0,
+        "extraRecordCount": 0,
+        "rowOrderMismatchCount": 0,
     }
 
 
@@ -2112,6 +2242,7 @@ def _train_and_generate_model(
             )
             _status(job, "Generating", progress_percent=generating_progress)
             db.commit()
+            _ensure_not_cancelled(job.id, "generating records")
         else:
             rejection_report["rejectedRecords"] = (
                 int(rejection_report.get("rejectedRecords", 0)) + len(synthetic_batch)
@@ -2156,6 +2287,8 @@ def run_generation_job(
         job = db.get(SynthMedGenerationJob, job_id)
         if job is None or job.status in TERMINAL_STATUSES:
             return job
+        generated_id: str | None = None
+        generated_paths: dict[str, str] = {}
         try:
             strict_generation = (
                 strict_source_aligned_service.normalize_strategy(job.config_json)
@@ -2180,6 +2313,7 @@ def run_generation_job(
                 sampling_plan = condition_service.build_sampling_plan(normalized_conditions, job.requested_record_count)
             _status(job, "Preprocessing", started_at=job.started_at or _now())
             db.commit()
+            _ensure_not_cancelled(job.id, "preprocessing")
 
             storage = SynthMedStorageService(settings)
             source = db.get(SynthMedSourceDataset, job.source_dataset_id)
@@ -2259,11 +2393,22 @@ def run_generation_job(
             if strict_generation:
                 _status(job, "Generating")
                 db.commit()
+                chunk_size = int((job.config_json or {}).get("generationChunkSize") or settings.synthmed_generation_chunk_size)
+                strict_config = dict(job.config_json or {})
+                strict_config["generationChunkSize"] = chunk_size
+                job.config_json = json_safe(strict_config)
+                db.commit()
+                def _strict_progress(done: int, total: int) -> None:
+                    pct = 60 + int((max(0, min(done, total)) / max(1, total)) * 20)
+                    _status(job, "Generating", progress_percent=pct, generated_record_count=int(done), progress_operation=f"Generating records ({done}/{total})")
+                    db.commit()
                 strict_result = strict_source_aligned_service.generate(
                     frame,
                     config=job.config_json,
                     approved_columns=approved_output_columns,
                     conditions=normalized_conditions,
+                    chunk_size=chunk_size,
+                    progress_callback=_strict_progress,
                 )
                 synthetic = strict_result.frame
                 strict_positions = list(strict_result.positions)
@@ -2279,6 +2424,7 @@ def run_generation_job(
                 job.config_json = json_safe(strict_config)
                 job.selected_model = model
                 job.model_name = model_label
+                _status(job, "Generating", progress_percent=80, generated_record_count=int(len(synthetic)), progress_operation=f"Generated {len(synthetic)} records")
                 db.commit()
                 satisfaction = {
                     "method": "Medical Numerical Perturbation source-row matching",
@@ -2312,6 +2458,7 @@ def run_generation_job(
                 generated_result: dict[str, Any] | None = None
                 attempt = {"model": model, "status": "Started"}
                 attempts_log.append(attempt)
+                _ensure_not_cancelled(job.id, "model training")
                 try:
                     generated_result = _train_and_generate_model(
                         job=job,
@@ -2329,6 +2476,8 @@ def run_generation_job(
                         anchor_meta_accum=anchor_meta_accum,
                     )
                     attempt["status"] = "Succeeded"
+                except GenerationCancelled:
+                    raise
                 except Exception as candidate_error:
                     attempt["status"] = "Failed"
                     attempt["error"] = str(candidate_error)[:600]
@@ -2399,8 +2548,9 @@ def run_generation_job(
                 synthetic, final_bmi_correction = _enforce_bmi_consistency(synthetic, job.config_json)
                 rejection_report["bmiConsistency"] = final_bmi_correction
 
-            _status(job, "Validating", generated_record_count=int(len(synthetic)))
+            _status(job, "Validating", generated_record_count=int(len(synthetic)), progress_percent=88, progress_operation="Validating generated records")
             db.commit()
+            _ensure_not_cancelled(job.id, "validating generated records")
             final_validation = _validate_synthetic_frame(
                 synthetic=synthetic,
                 prepared=prepared,
@@ -2472,6 +2622,9 @@ def run_generation_job(
 
             generated_id = str(uuid4())
             generated_paths: dict[str, str] = {}
+            _status(job, "Validating", progress_percent=90, progress_operation="Saving generated artifacts", generated_record_count=int(len(synthetic)))
+            db.commit()
+            _ensure_not_cancelled(job.id, "saving generated artifacts")
             csv_bytes = synthetic.to_csv(index=False).encode("utf-8")
             _, generated_paths["CSV"] = storage.save_generated(generated_id, "synthetic_data.csv", csv_bytes)
             excel_buffer = io.BytesIO()
@@ -2490,7 +2643,16 @@ def run_generation_job(
                     or 0
                 )
                 format_results: dict[str, dict[str, Any]] = {}
-                for file_format, relative_path in generated_paths.items():
+                total_formats = max(1, len(generated_paths))
+                for format_index, (file_format, relative_path) in enumerate(generated_paths.items(), start=1):
+                    _status(
+                        job,
+                        "Validating",
+                        progress_percent=90 + int((format_index - 1) / total_formats * 3),
+                        progress_operation=f"Verifying persisted {file_format} artifact ({format_index}/{total_formats})",
+                        generated_record_count=int(len(synthetic)),
+                    )
+                    db.commit()
                     persisted_path = storage.resolve_generated(relative_path)
                     if file_format == "CSV":
                         persisted_frame = pd.read_csv(persisted_path)
@@ -2519,14 +2681,11 @@ def run_generation_job(
                             f"Persisted strict artifact failed verification for {file_format}: "
                             + "; ".join(str(item) for item in (result.get("failures") or []))
                         )
-                artifact_verification = strict_source_aligned_service.verify_persisted(
-                    source=frame,
-                    output=pd.read_csv(storage.resolve_generated(generated_paths["CSV"])),
-                    config=job.config_json,
-                    approved_columns=approved_output_columns,
-                    positions=strict_positions,
-                    bmi_source_inconsistent=bmi_source_inconsistent,
-                )
+                    if file_format == "CSV":
+                        artifact_verification = result
+                        csv_bytes = persisted_path.read_bytes()
+                if "artifact_verification" not in locals():
+                    raise RuntimeError("Persisted strict artifact verification did not produce a CSV verification result.")
                 artifact_details = dict(artifact_verification["artifactVerification"])
                 artifact_details["storedPath"] = generated_paths["CSV"]
                 artifact_details["sourceIdentity"] = json_safe(job.config_json.get("sourceIdentity") or {})
@@ -2535,7 +2694,6 @@ def run_generation_job(
                 artifact_verification["artifactVerification"] = artifact_details
                 job.config_json["artifactVerification"] = json_safe(artifact_details)
                 final_alignment = artifact_verification
-                csv_bytes = storage.resolve_generated(generated_paths["CSV"]).read_bytes()
 
             generated = SynthMedGeneratedDataset(
                 id=generated_id,
@@ -2554,20 +2712,32 @@ def run_generation_job(
                 stored_path=generated_paths["CSV"],
                 status="Completed",
             )
-            db.add(generated)
-            db.flush()
-            job.generated_dataset_id = generated_id
-
-            _status(job, "Evaluating")
-            quality = build_quality_report(prepared["frame"], synthetic, prepared["metadataDict"])
+            _status(job, "Evaluating", progress_percent=95, progress_operation="Building quality report")
+            db.commit()
+            _ensure_not_cancelled(job.id, "building quality report")
+            evaluation_columns = [column for column in prepared["frame"].columns if column in synthetic.columns]
+            evaluation_real = prepared["frame"].loc[:, evaluation_columns]
+            evaluation_synthetic = synthetic.loc[:, evaluation_columns]
+            evaluation_metadata = prepared["metadataDict"]
+            quality = build_quality_report(evaluation_real, evaluation_synthetic, evaluation_metadata)
+            _status(job, "Evaluating", progress_percent=97, progress_operation="Building privacy report")
+            db.commit()
+            _ensure_not_cancelled(job.id, "building privacy report")
             privacy = build_privacy_report(
-                prepared["frame"],
-                synthetic,
-                prepared["metadataDict"],
+                evaluation_real,
+                evaluation_synthetic,
+                evaluation_metadata,
                 prepared["analysis"],
                 seed=job.seed,
                 conditional=mode == "Conditional",
+                cancel_check=lambda: _ensure_not_cancelled(job.id, "building privacy report"),
             )
+            # Publish the generated dataset and its reports only after quality/privacy evaluation
+            # succeeds, so cancelling mid-evaluation never leaves a partially published dataset.
+            _ensure_not_cancelled(job.id, "publishing generated dataset")
+            db.add(generated)
+            db.flush()
+            job.generated_dataset_id = generated_id
             quality_path = _save_report(storage, job.id, "quality_report.json", quality)
             privacy_path = _save_report(storage, job.id, "privacy_report.json", privacy)
             conditions_path = ""
@@ -2793,6 +2963,38 @@ def run_generation_job(
             except Exception:
                 logger.exception("Failed to record P5 versioning for job %s", job.id)
             db.commit()
+            return job
+        except GenerationCancelled as cancel_error:
+            db.rollback()
+            job = db.get(SynthMedGenerationJob, job_id)
+            if job is None or job.status == "Cancelled":
+                return job
+            reason = str(cancel_error)[:600]
+            _status(
+                job,
+                "Cancelled",
+                progress_operation="Cancelled",
+                completed_at=_now(),
+                error_json={"type": CANCELLED_ERROR_TYPE, "message": reason},
+            )
+            log_audit(
+                db,
+                action="synthmed.generation_cancelled",
+                resource_type="synthmed_generation_job",
+                resource_id=job.id,
+                actor_id=job.owner_id,
+                details={"reason": reason, "generatedDatasetId": job.generated_dataset_id or None},
+            )
+            db.commit()
+            # Remove only this job's unpublished artifact directory; never touch linked datasets.
+            if generated_id and not job.generated_dataset_id and generated_paths:
+                try:
+                    storage = SynthMedStorageService(settings)
+                    artifact_dir = storage.resolve_generated(generated_paths["CSV"]).parent
+                    if artifact_dir.name == generated_id and artifact_dir.is_dir():
+                        shutil.rmtree(artifact_dir)
+                except Exception:
+                    logger.exception("Failed to clean up unpublished artifacts for cancelled job %s", job.id)
             return job
         except Exception as error:
             db.rollback()
@@ -3167,6 +3369,20 @@ def generation_metadata(db: Session, generated_id: str) -> dict[str, Any]:
         "sourcePreservingMode": bool(config.get("sourcePreservingMode")),
         "ageToleranceYears": int(config.get("ageToleranceYears", 5)),
         "sourcePreservation": json_safe(config.get("sourcePreservation") or {}),
+        "numericRangeConversions": json_safe(
+            {
+                "applied": bool((config.get("numericRangeConversions") or {}).get("applied")),
+                "detectedColumns": list((config.get("numericRangeConversions") or {}).get("detectedColumns") or []),
+                "columns": {
+                    str(name): {
+                        "intervalCount": item.get("intervalCount"),
+                        "intervals": list((item.get("intervalCounts") or {}).keys()),
+                    }
+                    for name, item in ((config.get("numericRangeConversions") or {}).get("columns") or {}).items()
+                    if isinstance(item, dict)
+                },
+            }
+        ),
         "validationStatus": str(config.get("validationStatus") or ""),
         "status": job.status,
     }
@@ -3291,3 +3507,38 @@ def recover_stale_jobs(session_factory: sessionmaker[Session] | None = None, *, 
             recovered += 1
         db.commit()
     return recovered
+
+
+def resume_queued_jobs(
+    settings: Settings, session_factory: sessionmaker[Session] | None = None, *, limit: int = 50
+) -> list[str]:
+    """Re-submit queued jobs that were never started.
+
+    Safety: only Queued jobs with no started_at/completed_at/generated_dataset_id and no error are
+    resumed. Each DB job keeps its original ID; run_generation_job owns all artifact persistence and
+    only persists generated-dataset rows on successful completion, so resubmission cannot create a
+    duplicate completed dataset for an incomplete queued job.
+    """
+    factory = session_factory or SessionLocal
+    resumed: list[str] = []
+    with factory() as db:
+        statement = (
+            select(SynthMedGenerationJob.id)
+            .where(
+                SynthMedGenerationJob.status == "Queued",
+                SynthMedGenerationJob.started_at.is_(None),
+                SynthMedGenerationJob.completed_at.is_(None),
+                SynthMedGenerationJob.generated_dataset_id.is_(None),
+                SynthMedGenerationJob.error_json.is_(None),
+            )
+            .order_by(SynthMedGenerationJob.created_at.asc())
+            .limit(max(1, int(limit)))
+        )
+        candidates = [str(row[0]) for row in db.execute(statement).all()]
+    for job_id in candidates:
+        try:
+            _executor_for(settings).submit(run_generation_job, job_id, settings, factory)
+            resumed.append(job_id)
+        except Exception:
+            logger.exception("Failed to resume queued SynthMed job %s", job_id)
+    return resumed

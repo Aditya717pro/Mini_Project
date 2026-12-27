@@ -27,7 +27,7 @@ def register_user(client: TestClient, email: str) -> str:
         register,
         json={
             "email": email,
-            "password": "SynthMedTest!42",
+            "password": "Synt42",
             "full_name": "SynthMed Tester",
             "organisation": "Test Lab",
             "title": "Researcher",
@@ -38,7 +38,7 @@ def register_user(client: TestClient, email: str) -> str:
 
 
 def auth_headers(client: TestClient, email: str) -> dict[str, str]:
-    response = client.post(login, json={"email": email, "password": "SynthMedTest!42"})
+    response = client.post(login, json={"email": email, "password": "Synt42"})
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 

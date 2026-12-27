@@ -21,12 +21,19 @@ export const BrowseDatasets = () => {
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
   const [submittedQuery, setSubmittedQuery] = useState(() => searchParams.get('q') ?? '');
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [openOnly, setOpenOnly] = useState(false);
   const fieldRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const openDatasets = useMemo(
-    () => datasets.filter((dataset) => dataset.access === 'Open' && dataset.status === 'Available'),
-    [datasets],
+  // GET /api/v1/datasets/ already returns only datasets visible to the signed-in user
+  // (owner, administrator, or Available). Browsing should cover all of those records,
+  // with an optional Open-access-only filter rather than silently hiding the user's own work.
+  const searchableDatasets = useMemo(
+    () =>
+      openOnly
+        ? datasets.filter((dataset) => dataset.access === 'Open' && dataset.status === 'Available')
+        : datasets,
+    [datasets, openOnly],
   );
 
   useEffect(() => {
@@ -46,7 +53,7 @@ export const BrowseDatasets = () => {
   const suggestions = useMemo(() => {
     const term = query.trim().toLowerCase();
     if (!term) return [];
-    return openDatasets
+    return searchableDatasets
       .filter((dataset) => matchesDataset(dataset, term))
       .sort((a, b) => {
         const aStarts = a.title.toLowerCase().startsWith(term) ? 0 : 1;
@@ -54,15 +61,15 @@ export const BrowseDatasets = () => {
         return aStarts - bStarts || a.title.localeCompare(b.title);
       })
       .slice(0, 6);
-  }, [openDatasets, query]);
+  }, [searchableDatasets, query]);
 
   const results = useMemo(() => {
     const term = submittedQuery.trim().toLowerCase();
     if (!term) return [];
-    return openDatasets
+    return searchableDatasets
       .filter((dataset) => matchesDataset(dataset, term))
       .sort((a, b) => a.title.localeCompare(b.title));
-  }, [openDatasets, submittedQuery]);
+  }, [searchableDatasets, submittedQuery]);
 
   const submitSearch = (event: FormEvent) => {
     event.preventDefault();
@@ -92,11 +99,25 @@ export const BrowseDatasets = () => {
       <PageHeader
         eyebrow="Repository"
         title="Browse datasets"
-        description="Search available open datasets as you type, then open the matching records."
+        description="Search datasets visible to your account as you type, then open the matching records."
         actions={<Link to="/repository" className="inline-link">Full repository <ArrowRight size={13} /></Link>}
       />
 
       <Card className="browse-search-card">
+        <div className="browse-search-filter-row">
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={openOnly}
+              onChange={(event) => setOpenOnly(event.target.checked)}
+              data-testid="dataset-open-only"
+            />
+            Open access only
+          </label>
+          <span className="stat-hint">
+            {searchableDatasets.length} dataset{searchableDatasets.length === 1 ? '' : 's'} visible to your account
+          </span>
+        </div>
         <form className="browse-search-form" onSubmit={submitSearch} role="search" data-testid="dataset-search-form">
           <div className="browse-search-field" ref={fieldRef}>
             <Search size={18} />
@@ -112,7 +133,7 @@ export const BrowseDatasets = () => {
                 if (event.key === 'Escape') setSuggestionsOpen(false);
               }}
               placeholder="Start typing a dataset name..."
-              aria-label="Search open datasets"
+              aria-label="Search datasets"
               data-testid="dataset-search-input"
             />
             {query ? (
@@ -138,7 +159,7 @@ export const BrowseDatasets = () => {
                     <span className="dataset-suggestion-meta">{dataset.id}</span>
                   </button>
                 )) : (
-                  <div className="dataset-suggestion-empty">No matching open datasets</div>
+                  <div className="dataset-suggestion-empty">No matching datasets</div>
                 )}
               </div>
             ) : null}
@@ -149,9 +170,13 @@ export const BrowseDatasets = () => {
       {submittedQuery ? (
         <Card data-testid="dataset-results">
           <CardHeader
-            title={`Open datasets matching “${submittedQuery}”`}
-            subtitle={`${results.length} available dataset${results.length === 1 ? '' : 's'} found`}
-            action={<Badge tone="success">Open access</Badge>}
+            title={`Datasets matching “${submittedQuery}”`}
+            subtitle={`${results.length} dataset${results.length === 1 ? '' : 's'} found`}
+            action={
+              <Badge tone={openOnly ? 'success' : 'neutral'} title="Visibility is enforced by the backend for your account">
+                {openOnly ? 'Open access' : 'Visible to your account'}
+              </Badge>
+            }
           />
           {results.length ? (
             <div className="dataset-result-list">
@@ -176,16 +201,16 @@ export const BrowseDatasets = () => {
             </div>
           ) : (
             <EmptyState
-              title="No open datasets match that search"
-              description="Try a shorter name, a public ID, or a different clinical domain."
+              title="No datasets match that search"
+              description="Try a shorter name, a public ID, a different clinical domain, or turn off the Open access only filter."
             />
           )}
         </Card>
       ) : (
         <Card>
           <EmptyState
-            title="Search open datasets"
-            description="Type a few letters to see matching dataset names, then press Search to list the open records."
+            title="Search datasets"
+            description="Type a few letters to see matching dataset names, then press Search to list the records visible to your account."
           />
         </Card>
       )}

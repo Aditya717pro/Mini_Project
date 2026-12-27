@@ -17,7 +17,7 @@ def create_user(db: Session, email: str, role: UserRole) -> User:
     user = User(
         email=email,
         full_name=email.split("@")[0].replace(".", " ").title(),
-        hashed_password=hash_password("correct-horse-1"),
+        hashed_password=hash_password("Abc123"),
         role=role,
         organisation="Synthetic Test Organisation",
         title="Test User",
@@ -31,7 +31,7 @@ def create_user(db: Session, email: str, role: UserRole) -> User:
 def login(client: TestClient, email: str) -> dict[str, str]:
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": email, "password": "correct-horse-1"},
+        json={"email": email, "password": "Abc123"},
     )
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
@@ -76,7 +76,7 @@ def test_register_login_and_me(client: TestClient, db_session: Session) -> None:
         "/api/v1/auth/register",
         json={
             "email": "new.user@example.org",
-            "password": "correct-horse-1",
+            "password": "Abc123",
             "full_name": "New User",
             "organisation": "Example Org",
             "title": "Researcher",

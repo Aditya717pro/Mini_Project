@@ -25,7 +25,15 @@ def _latest(db: Session, user: User) -> PasswordResetOTP | None:
     )
 
 
-def issue_otp(db: Session, *, settings: Settings, user: User, commit: bool = True) -> str | None:
+def _otp_hash(*, channel: str, otp: str) -> str:
+    # Channel-binding the hash prevents an email OTP from being redeemed through
+    # the SMS endpoint (or vice versa) without any schema change.
+    return hash_password(f"{channel}:{otp}")
+
+
+def issue_otp(
+    db: Session, *, settings: Settings, user: User, channel: str = "email", commit: bool = True
+) -> str | None:
     latest = _latest(db, user)
     now = datetime.now(UTC)
     if (
@@ -46,7 +54,7 @@ def issue_otp(db: Session, *, settings: Settings, user: User, commit: bool = Tru
     db.add(
         PasswordResetOTP(
             user_id=user.id,
-            otp_hash=hash_password(otp),
+            otp_hash=_otp_hash(channel=channel, otp=otp),
             expires_at=now + timedelta(seconds=settings.otp_ttl_seconds),
         )
     )
@@ -55,7 +63,9 @@ def issue_otp(db: Session, *, settings: Settings, user: User, commit: bool = Tru
     return otp
 
 
-def verify_otp(db: Session, *, settings: Settings, user: User, otp: str) -> None:
+def verify_otp(
+    db: Session, *, settings: Settings, user: User, otp: str, channel: str = "email"
+) -> None:
     record = db.scalar(
         select(PasswordResetOTP)
         .where(
@@ -71,7 +81,7 @@ def verify_otp(db: Session, *, settings: Settings, user: User, otp: str) -> None
     if datetime.now(UTC) > _as_utc(record.expires_at):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset code")
 
-    if not verify_password(otp, record.otp_hash):
+    if not verify_password(f"{channel}:{otp}", record.otp_hash):
         record.attempts += 1
         db.commit()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset code")

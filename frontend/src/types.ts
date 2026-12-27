@@ -1216,7 +1216,8 @@ export type SynthMedGenerationStatus =
   | 'Validating'
   | 'Evaluating'
   | 'Completed'
-  | 'Failed';
+  | 'Failed'
+  | 'Cancelled';
 
 export type SynthMedColumnKind = 'numerical' | 'categorical' | 'datetime' | 'boolean' | 'unknown';
 
@@ -1638,11 +1639,16 @@ export interface SynthMedComparisonColumnMetric {
   syntheticKind: string;
   shared: boolean;
   similarity: number | null;
+  rawSimilarity?: number | null;
   metric: string;
+  metricRationale?: string;
+  normalization?: Record<string, unknown> | null;
   sourceMissingPercentage: number;
   syntheticMissingPercentage: number;
   sourceUniqueCount: number;
   syntheticUniqueCount: number;
+  normalizedSourceUniqueCount?: number | null;
+  normalizedSyntheticUniqueCount?: number | null;
   sourceStats: Record<string, unknown>;
   syntheticStats: Record<string, unknown>;
 }
@@ -1656,7 +1662,12 @@ export interface SynthMedComparisonSummary {
   sharedColumns: number;
   onlySourceColumns: string[];
   onlySyntheticColumns: string[];
+  comparedColumns: string[];
+  comparedColumnCount?: number | null;
+  evaluatedColumnCount?: number | null;
+  skippedColumns: { column: string; reason: string }[];
   overallSimilarity: number | null;
+  rawOverallSimilarity?: number | null;
   numericSimilarity: number | null;
   categoricalSimilarity: number | null;
   missingnessDeltaPercentage: number | null;
@@ -1676,16 +1687,91 @@ export interface SynthMedComparisonListItem {
   generatedMetadata?: SynthMedGeneratedMetadata;
 }
 
+export interface SynthMedComparisonCheckSummary {
+  evaluatedChecks: number;
+  passedChecks: number;
+  failedChecks: number;
+  notEvaluatedChecks: number;
+  checks: { name: string; status: string; reason?: string; failedRecords?: number }[];
+  warningExplanations: string[];
+  clinicalValidityAssessed: boolean;
+}
+
 export interface SynthMedComparisonClinical {
   generationProfile: string;
   sourceMedicalProfile: Record<string, unknown>;
   syntheticMedicalProfile: Record<string, unknown>;
   sourceValidation: SynthMedClinicalValidationReport;
   syntheticValidation: SynthMedClinicalValidationReport;
+  sourceCheckSummary?: SynthMedComparisonCheckSummary;
+  syntheticCheckSummary?: SynthMedComparisonCheckSummary;
+  clinicalValidityAssessed?: boolean;
   schemaValidation: SynthMedSchemaValidation;
   rejectionSampling: SynthMedRejectionSampling;
   sourcePreservation?: SynthMedSourcePreservationReport | Record<string, unknown>;
   limitations: string[];
+}
+
+export interface SynthMedPrivacyEvaluationSummary {
+  differentialPrivacyImplemented?: boolean;
+  differentialPrivacyStatus?: string;
+  privacyEvaluationPerformed?: boolean;
+  status?: string;
+  headline?: string;
+  sourceAlignedWarning?: string;
+  membershipInferenceEvaluated?: boolean;
+  attributeInferenceEvaluated?: boolean;
+  method?: string | null;
+  exactOverlapRecords?: number | null;
+  exactOverlapPercentage?: number | null;
+  syntheticDuplicateRecords?: number | null;
+  realDuplicateRecords?: number | null;
+  nearestNeighbourDistance?: { minimum?: number | null; median?: number | null; p90?: number | null; threshold?: number; suspiciousRecords?: number } | null;
+  newRowSynthesisScore?: number | null;
+  newRowSynthesisError?: string | null;
+  riskyColumns?: { identifiers?: string[]; quasiIdentifiers?: string[] };
+  warnings?: string[];
+  limitations?: string[];
+  note?: string;
+}
+
+export interface SynthMedClinicalValidationSummary {
+  clinicalValidityAssessed?: boolean;
+  status?: string;
+  assessmentNote?: string;
+  passedChecks?: number;
+  failedChecks?: number;
+  warningChecks?: number;
+  notEvaluatedChecks?: number;
+  syntheticPassedChecks?: number;
+  syntheticFailedChecks?: number;
+  syntheticWarningChecks?: number;
+  syntheticNotEvaluatedChecks?: number;
+  checkDetails?: { name: string; status: string; requiredColumns?: string[]; rule?: string; reason?: string; failedRecords?: number }[];
+  warnings?: { status?: string; message: string; requiredColumns?: string[] }[];
+  schemaValidationPassed?: boolean;
+  schemaValidationNote?: string;
+  structuralValidationDistinction?: string;
+  limitations?: string[];
+}
+
+export interface SynthMedColumnClassificationSummary {
+  column: string;
+  dataType?: string;
+  detectedKind?: string;
+  semanticCategory?: string;
+  standardisedName?: string;
+  classificationConfidence?: string;
+  classificationReason?: string;
+  classificationSource?: string;
+  approvedForOutput?: boolean;
+  approvalSource?: string;
+  approvedForComparison?: boolean;
+  comparisonStatus?: string;
+  excluded?: boolean;
+  exclusionReason?: string;
+  requiresResearcherReview?: boolean;
+  reviewNote?: string;
 }
 
 export interface SynthMedComparisonDetail extends SynthMedComparisonListItem {
@@ -1693,7 +1779,37 @@ export interface SynthMedComparisonDetail extends SynthMedComparisonListItem {
   columns: SynthMedComparisonColumnMetric[];
   charts: SynthMedComparisonChart[];
   limitations: string[];
+  comparisonNormalization?: {
+    applied?: boolean;
+    rules?: string[];
+    columns?: Record<
+      string,
+      {
+        applied?: boolean;
+        type?: string;
+        rule?: string;
+        reason?: string;
+        caveat?: string;
+        mappedValues?: number;
+        unmappedValues?: number;
+        missingValues?: number;
+        totalSyntheticValues?: number;
+        intervals?: string[];
+        intervalBounds?: { label: string; lower: number; upper: number; inclusive: boolean }[];
+        inclusivity?: string;
+        mappingRule?: string;
+        rawComparisonRetained?: boolean;
+      }
+    >;
+    intervalInclusivity?: string;
+    ordinalPolicy?: string;
+    overallFormula?: string;
+  };
   clinical?: SynthMedComparisonClinical | null;
+  privacy?: SynthMedPrivacyEvaluationSummary;
+  clinicalValidation?: SynthMedClinicalValidationSummary;
+  columnClassification?: SynthMedColumnClassificationSummary[];
+  methodology?: Record<string, string>;
 }
 
 export interface DatasetVersionRecord {

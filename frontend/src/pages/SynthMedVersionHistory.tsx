@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Download, GitBranch, GitCompare, RefreshCw, RotateCcw, Settings2 } from 'lucide-react';
+import { Download, GitBranch, GitCompare, RefreshCw, RotateCcw, Settings2 } from 'lucide-react';
 import {
   Alert,
   Badge,
   Button,
+  BackLink,
   Card,
   CardHeader,
   EmptyState,
@@ -15,7 +16,6 @@ import {
   SectionTitle,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
-import { useGoBack } from '../components/BackArrow';
 import { formatBytes, formatDateTime, formatNumber } from '../lib/format';
 import { ComparisonView } from './DatasetVersionHistory';
 import type {
@@ -111,7 +111,6 @@ const ConfigView = ({
 
 export const SynthMedVersionHistory = () => {
   const { datasetId = '' } = useParams();
-  const goBack = useGoBack();
   const {
     synthVersions,
     synthExperiments,
@@ -220,7 +219,7 @@ export const SynthMedVersionHistory = () => {
 
   return (
     <>
-      <button type="button" className="back-link" onClick={goBack}><ArrowLeft size={15} /> Back</button>
+      <BackLink to="/synthmed/generated" label="Back to generated datasets" />
       <PageHeader
         eyebrow={`SynthMed · ${datasetId}`}
         title={versions[0]?.datasetName ?? 'SynthMed version history'}

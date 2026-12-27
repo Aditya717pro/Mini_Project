@@ -18,6 +18,7 @@ import {
   EmptyState,
   LoadingState,
   PageHeader,
+  StepNav,
   Tabs,
 } from '../components/ui';
 import { api } from '../lib/api';
@@ -238,6 +239,13 @@ export const PublicProfile = () => {
         {actionError ? <div className="people-error">{actionError}</div> : null}
       </Card>
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      <StepNav
+        steps={tabs}
+        active={tab}
+        onChange={setTab}
+        ariaLabel="Public profile step navigation"
+        backTestId="public-profile-step-back"
+      />
       {tab === 'datasets' ? (
         <Card>
           <CardHeader title="Public datasets" subtitle="Only explicitly published, sanitised datasets appear here" />

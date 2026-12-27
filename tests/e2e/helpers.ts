@@ -2,7 +2,10 @@ import { expect, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 
 export const API_BASE = process.env.E2E_API_BASE_URL ?? 'http://127.0.0.1:5173/api/v1';
-export const PASSWORD = 'Playwright!42';
+// New passwords are capped at 6 characters; seeded accounts keep their existing
+// longer credentials and can still sign in.
+export const PASSWORD = 'Play42';
+export const SEEDED_PASSWORD = 'Playwright!42';
 
 export const uniqueEmail = (prefix: string) =>
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}@example.test`;
@@ -11,7 +14,7 @@ export const authHeaders = (token: string) => ({ Authorization: `Bearer ${token}
 
 export const sha256 = (content: Buffer | Uint8Array) => createHash('sha256').update(content).digest('hex');
 
-export async function loginViaApi(page: Page, email: string, password = PASSWORD) {
+export async function loginViaApi(page: Page, email: string, password = SEEDED_PASSWORD) {
   const login = await page.request.post(`${API_BASE}/auth/login`, {
     data: { email, password },
   });
@@ -63,7 +66,7 @@ export async function registerViaApi(page: Page, prefix: string, fullName = 'Pla
 
 export async function approveDatasetAsAdmin(page: Page, datasetId: string) {
   const login = await page.request.post(`${API_BASE}/auth/login`, {
-    data: { email: 'admin@meddatahub.local', password: PASSWORD },
+    data: { email: 'admin@meddatahub.local', password: SEEDED_PASSWORD },
   });
   expect(login.status(), await login.text()).toBe(200);
   const token = (await login.json()).access_token as string;

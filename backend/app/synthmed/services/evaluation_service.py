@@ -1,17 +1,27 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 import pandas as pd
-from sdmetrics.reports import DiagnosticReport, QualityReport
-from sdmetrics.single_table import NewRowSynthesis
 from sklearn.impute import SimpleImputer
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from app.synthmed.services.dataset_service import TABLE_NAME, json_safe
+
+try:
+    from sdmetrics.reports import DiagnosticReport, QualityReport
+    from sdmetrics.single_table import NewRowSynthesis
+except ImportError as error:  # pragma: no cover - optional dependency
+    DiagnosticReport = None  # type: ignore[assignment,misc]
+    QualityReport = None  # type: ignore[assignment,misc]
+    NewRowSynthesis = None  # type: ignore[assignment,misc]
+    SDMETRICS_IMPORT_ERROR = str(error)
+else:
+    SDMETRICS_IMPORT_ERROR = None
 
 
 def _frame_properties(report: Any) -> dict[str, float]:
@@ -140,13 +150,23 @@ def build_privacy_report(
     analysis: dict[str, Any],
     seed: int | None = None,
     conditional: bool = False,
+    cancel_check: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
+    def _check() -> None:
+        if cancel_check is not None:
+            cancel_check()
+
+    _check()
     shared_columns = [column for column in real_data.columns if column in synthetic_data.columns]
     real_rows = set(real_data[shared_columns].astype("string").fillna("__NA__").itertuples(index=False, name=None))
     synthetic_rows = list(
         synthetic_data[shared_columns].astype("string").fillna("__NA__").itertuples(index=False, name=None)
     )
-    exact_overlap = sum(1 for row in synthetic_rows if row in real_rows)
+    exact_overlap = 0
+    for start in range(0, len(synthetic_rows), 10000):
+        _check()
+        exact_overlap += sum(1 for row in synthetic_rows[start : start + 10000] if row in real_rows)
+    _check()
     synthetic_duplicates = len(synthetic_rows) - len(set(synthetic_rows))
 
     numeric = [column for column in shared_columns if pd.api.types.is_numeric_dtype(real_data[column])]
@@ -155,6 +175,7 @@ def build_privacy_report(
         real_data[shared_columns], synthetic_data[shared_columns], numeric, categorical
     )
 
+    _check()
     neighbours = NearestNeighbors(n_neighbors=1, algorithm="auto").fit(real_encoded)
     distances, _ = neighbours.kneighbors(synthetic_encoded)
     flat = np.asarray(distances).reshape(-1)
@@ -162,22 +183,58 @@ def build_privacy_report(
     threshold = 0.05
     suspicious = int((finite < threshold).sum()) if finite.size else 0
 
+    _check()
     new_row_score: float | None = None
     new_row_error: str | None = None
+    if NewRowSynthesis is None:
+        new_row_error = f"SDMetrics unavailable: {SDMETRICS_IMPORT_ERROR}"
     try:
+        # SDMetrics NewRowSynthesis builds pandas.query expressions over categorical values.
+        # Raw string values like 'premeno' are parsed as identifiers in query(), causing
+        # UndefinedVariableError. Encode categoricals as stable integer codes (consistent
+        # across real+synthetic) so query comparisons are numeric and dataset-agnostic.
+        nrs_real = real_data[shared_columns].copy()
+        nrs_syn = synthetic_data[shared_columns].copy()
+        nrs_meta = {"columns": {}}
+        for column in shared_columns:
+            real_series = nrs_real[column]
+            syn_series = nrs_syn[column]
+            if pd.api.types.is_bool_dtype(real_series) or pd.api.types.is_bool_dtype(syn_series):
+                real_norm = real_series.map({True: "True", False: "False", "true": "True", "false": "False"}).astype("string").fillna("__NA__")
+                syn_norm = syn_series.map({True: "True", False: "False", "true": "True", "false": "False"}).astype("string").fillna("__NA__")
+            elif pd.api.types.is_numeric_dtype(real_series) and not pd.api.types.is_bool_dtype(real_series):
+                nrs_real[column] = pd.to_numeric(real_series, errors="coerce")
+                nrs_syn[column] = pd.to_numeric(syn_series, errors="coerce")
+                nrs_meta["columns"][column] = {"sdtype": "numerical"}
+                continue
+            else:
+                real_norm = real_series.astype("string").fillna("__NA__")
+                syn_norm = syn_series.astype("string").fillna("__NA__")
+            categories = pd.Index(pd.concat([real_norm, syn_norm], ignore_index=True).drop_duplicates().tolist())
+            mapping = {value: idx for idx, value in enumerate(categories)}
+            nrs_real[column] = real_norm.map(mapping).astype("int64")
+            nrs_syn[column] = syn_norm.map(mapping).astype("int64")
+            nrs_meta["columns"][column] = {"sdtype": "categorical"}
+        if NewRowSynthesis is None:
+            raise RuntimeError(new_row_error or "SDMetrics is unavailable")
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             new_row_score = json_safe(
                 float(
                     NewRowSynthesis.compute(
-                        real_data=real_data[shared_columns],
-                        synthetic_data=synthetic_data[shared_columns],
-                        metadata=metadata_dict["tables"][TABLE_NAME],
+                        real_data=nrs_real,
+                        synthetic_data=nrs_syn,
+                        metadata=nrs_meta,
+                        numerical_match_tolerance=0.01,
+                        synthetic_sample_size=min(10000, len(nrs_syn)),
                     )
                 )
             )
     except Exception as error:
-        new_row_error = str(error)
+        new_row_error = f"{type(error).__name__}: {error}".strip()
+        if not new_row_error or new_row_error == type(error).__name__:
+            new_row_error = type(error).__name__
+    _check()
 
     warnings_list: list[str] = []
     if exact_overlap:
@@ -192,6 +249,8 @@ def build_privacy_report(
     if synthetic_duplicates:
         warnings_list.append(f"{synthetic_duplicates} duplicate synthetic record(s) were generated.")
     warnings_list.append("Synthetic medical data is not automatically anonymous.")
+    if new_row_error and new_row_score is None:
+        warnings_list.append(f"NewRowSynthesis was not available for this comparison ({new_row_error}).")
 
     return {
         "method": "Exact overlap, duplicate detection, nearest-neighbour distance and SDMetrics NewRowSynthesis",

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft,
   Download,
   GitCompare,
   History,
@@ -9,10 +8,10 @@ import {
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
-import { useGoBack } from '../components/BackArrow';
 import {
   Alert,
   Badge,
+  BackLink,
   Button,
   Card,
   CardHeader,
@@ -274,7 +273,6 @@ export const DatasetVersionHistory = () => {
   const [createOpen, setCreateOpen] = useState(false);
   const [createNote, setCreateNote] = useState('');
   const [creating, setCreating] = useState(false);
-  const goBack = useGoBack();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -379,7 +377,7 @@ export const DatasetVersionHistory = () => {
 
   return (
     <>
-      <button type="button" className="back-link" onClick={goBack}><ArrowLeft size={15} /> Back</button>
+      <BackLink to={`/datasets/${datasetId}`} label="Back to dataset" />
       <PageHeader
         eyebrow={`${datasetId} · ${summary?.datasetType ?? 'Dataset'}`}
         title={summary?.datasetName ?? 'Dataset version history'}

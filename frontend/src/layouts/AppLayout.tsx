@@ -2,11 +2,13 @@ import { Suspense, useState, type FormEvent } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  ArrowLeft,
   Bell,
   ClipboardList,
   Database,
   FlaskConical,
   GitCompare,
+  Home,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -22,7 +24,6 @@ import {
 import { useDemo } from '../store/DemoStore';
 import { formatNumber, initials } from '../lib/format';
 import { LoadingState, ToastViewport } from '../components/ui';
-import { BackArrow } from '../components/BackArrow';
 
 // `/etl-process` is the standalone ETL Process workspace; `/etl` reviews and governs
 // pipeline jobs created by repository uploads. Both are kept with distinct labels.
@@ -73,6 +74,28 @@ const synthMedNavGroups = [
   },
 ];
 
+const fallbackBackPath = (pathname: string): string | null => {
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments.length === 0) return null;
+  if (segments[0] === 'settings' && segments.length > 1) return '/settings';
+  if (segments[0] === 'datasets') {
+    if (segments.length >= 4) return `/datasets/${segments[1]}/versions`;
+    if (segments.length === 3) return `/datasets/${segments[1]}`;
+    return '/repository';
+  }
+  if (segments[0] === 'synthmed') {
+    if (segments[1] === 'generate') return '/synthmed/upload';
+    if (segments[1] === 'generated' && segments.length > 2) return '/synthmed/generated';
+    if (segments[1] === 'datasets' && segments.length >= 5) return `/synthmed/datasets/${segments[2]}/versions`;
+    if (segments[1] === 'datasets' && segments.length === 4) return '/synthmed/generated';
+    if (segments[1] === 'datasets' && segments.length === 3) return `/synthmed/datasets/${segments[2]}/versions`;
+    if (segments[1] === 'experiments' && segments.length > 2) return '/synthmed/experiments';
+    if (segments[1] === 'comparison' && segments.length > 2) return '/synthmed/comparison';
+    return '/synthmed';
+  }
+  return '/';
+};
+
 export const AppLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [peopleSearch, setPeopleSearch] = useState('');
@@ -96,6 +119,22 @@ export const AppLayout = () => {
     event.preventDefault();
     navigate(peopleSearch.trim() ? `/people?q=${encodeURIComponent(peopleSearch.trim())}` : '/people');
     setPeopleSearch('');
+  };
+
+  const isDashboard = location.pathname === '/';
+  const hasPreviousHistory = (window.history.state?.idx ?? 0) > 0;
+  const backTarget = isDashboard
+    ? null
+    : hasPreviousHistory
+      ? 'previous page'
+      : fallbackBackPath(location.pathname);
+  const goBack = () => {
+    setSidebarOpen(false);
+    if (hasPreviousHistory) {
+      navigate(-1);
+      return;
+    }
+    if (backTarget) navigate(backTarget);
   };
 
   const currentTitle = location.pathname.startsWith('/datasets/')
@@ -188,7 +227,33 @@ export const AppLayout = () => {
           >
             <Menu size={20} />
           </button>
-          {location.pathname !== '/' ? <BackArrow /> : null}
+          <div className="topbar-nav-controls">
+            <button
+              type="button"
+              className="icon-btn topbar-back"
+              onClick={goBack}
+              disabled={!backTarget}
+              title={backTarget ? `Back to ${backTarget}` : 'No previous step'}
+              aria-label="Back to previous step"
+              data-testid="global-back-button"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn topbar-home"
+              onClick={() => {
+                setSidebarOpen(false);
+                navigate('/');
+              }}
+              disabled={location.pathname === '/'}
+              title="Return to dashboard"
+              aria-label="Return to dashboard"
+              data-testid="global-home-button"
+            >
+              <Home size={18} />
+            </button>
+          </div>
           <span className="topbar-title">{currentTitle}</span>
 
           <form className="topbar-search" onSubmit={submitPeopleSearch} role="search" aria-label="Search people" data-testid="topbar-people-search">

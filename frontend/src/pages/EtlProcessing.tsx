@@ -27,6 +27,7 @@ import {
   PageHeader,
   ProgressBar,
   StatCard,
+  StepNav,
   Tabs,
   type Tone,
 } from '../components/ui';
@@ -288,6 +289,13 @@ export const EtlProcessing = () => {
         <Card className="etl-list-card">
           <CardHeader title="Pipeline jobs" subtitle="Select a job to inspect its state" />
           <Tabs tabs={tabs} active={tab} onChange={setTab} />
+          <StepNav
+            steps={tabs}
+            active={tab}
+            onChange={setTab}
+            ariaLabel="ETL job review step navigation"
+            backTestId="etl-review-step-back"
+          />
           <div className="job-list">
             {filtered.length === 0 ? (
               <EmptyState title="No jobs in this state" description="Choose another filter to see other pipeline jobs." />

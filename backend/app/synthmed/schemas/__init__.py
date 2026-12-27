@@ -429,11 +429,16 @@ class SynthMedComparisonColumnMetric(BaseModel):
     syntheticKind: str
     shared: bool = True
     similarity: float | None = None
+    rawSimilarity: float | None = None
     metric: str = ""
+    metricRationale: str = ""
+    normalization: dict[str, Any] | None = None
     sourceMissingPercentage: float = 0.0
     syntheticMissingPercentage: float = 0.0
     sourceUniqueCount: int = 0
     syntheticUniqueCount: int = 0
+    normalizedSourceUniqueCount: int | None = None
+    normalizedSyntheticUniqueCount: int | None = None
     sourceStats: dict[str, Any] = Field(default_factory=dict)
     syntheticStats: dict[str, Any] = Field(default_factory=dict)
 
@@ -447,7 +452,12 @@ class SynthMedComparisonSummary(BaseModel):
     sharedColumns: int
     onlySourceColumns: list[str] = Field(default_factory=list)
     onlySyntheticColumns: list[str] = Field(default_factory=list)
+    comparedColumns: list[str] = Field(default_factory=list)
+    comparedColumnCount: int | None = None
+    evaluatedColumnCount: int | None = None
+    skippedColumns: list[dict[str, Any]] = Field(default_factory=list)
     overallSimilarity: float | None = None
+    rawOverallSimilarity: float | None = None
     numericSimilarity: float | None = None
     categoricalSimilarity: float | None = None
     missingnessDeltaPercentage: float = 0.0
@@ -466,6 +476,9 @@ class SynthMedComparisonClinical(BaseModel):
     syntheticMedicalProfile: dict[str, Any] = Field(default_factory=dict)
     sourceValidation: dict[str, Any] = Field(default_factory=dict)
     syntheticValidation: dict[str, Any] = Field(default_factory=dict)
+    sourceCheckSummary: dict[str, Any] = Field(default_factory=dict)
+    syntheticCheckSummary: dict[str, Any] = Field(default_factory=dict)
+    clinicalValidityAssessed: bool = False
     schemaValidation: dict[str, Any] = Field(default_factory=dict)
     rejectionSampling: dict[str, Any] = Field(default_factory=dict)
     sourcePreservation: dict[str, Any] = Field(default_factory=dict)
@@ -491,8 +504,13 @@ class SynthMedComparisonResponse(SynthMedComparisonListItem):
     columns: list[SynthMedComparisonColumnMetric] = Field(default_factory=list)
     charts: list[SynthMedComparisonChart] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
+    comparisonNormalization: dict[str, Any] = Field(default_factory=dict)
     generatedMetadata: dict[str, Any] = Field(default_factory=dict)
     clinical: SynthMedComparisonClinical | None = None
+    privacy: dict[str, Any] = Field(default_factory=dict)
+    clinicalValidation: dict[str, Any] = Field(default_factory=dict)
+    columnClassification: list[dict[str, Any]] = Field(default_factory=list)
+    methodology: dict[str, Any] = Field(default_factory=dict)
 
 
 class SynthMedUtilityTrainTestSplit(BaseModel):

@@ -1,5 +1,5 @@
 ﻿import { expect, test, type Page } from '@playwright/test';
-import { API_BASE, authHeaders, loginViaApi, registerViaApi, uploadEtlCsv } from './helpers';
+import { API_BASE, authHeaders, loginViaApi, PASSWORD, registerViaApi, uploadEtlCsv } from './helpers';
 
 async function fillUploadMetadata(page: Page, title: string) {
   await page.locator('#title').fill(title);
@@ -74,7 +74,7 @@ test('repository dataset deletion requires exact confirmation, refreshes state, 
   const keep = await uploadEtlCsv(page, created.token, { title: 'Dataset to keep', description: null });
   const target = await uploadEtlCsv(page, created.token, { title: 'Dataset to delete', description: null });
 
-  await loginViaApi(page, created.email);
+  await loginViaApi(page, created.email, PASSWORD);
   await page.goto('/repository');
   const targetRow = page.getByTestId(`repository-row-${target.datasetId}`);
   const keepRow = page.getByTestId(`repository-row-${keep.datasetId}`);
@@ -126,7 +126,7 @@ test('repository dataset deletion requires exact confirmation, refreshes state, 
   });
   expect(detail.status()).toBe(404);
 
-  await loginViaApi(page, other.email);
+  await loginViaApi(page, other.email, PASSWORD);
   await page.goto('/repository');
   await expect(page.getByTestId(`repo-delete-${keep.datasetId}`)).toHaveCount(0);
 });

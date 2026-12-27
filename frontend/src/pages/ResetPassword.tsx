@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Activity, ArrowRight, Eye, EyeOff, LockKeyhole } from 'lucide-react';
+import { Activity, ArrowLeft, Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { Alert, Button, Field } from '../components/ui';
 import { api, ApiError, AUTH_NOTICE_KEY } from '../lib/api';
+import { PASSWORD_HINT, PASSWORD_MAX_LENGTH, passwordLengthError } from '../lib/password';
 
 export const ResetPassword = () => {
   const [searchParams] = useSearchParams();
@@ -17,8 +18,9 @@ export const ResetPassword = () => {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
-    if (newPassword.length < 10) {
-      setError('Use a password of at least 10 characters.');
+    const lengthError = passwordLengthError(newPassword);
+    if (lengthError) {
+      setError(lengthError);
       return;
     }
     if (newPassword !== confirm) {
@@ -58,7 +60,7 @@ export const ResetPassword = () => {
         <div className="auth-heading">
           <span className="auth-icon"><LockKeyhole size={22} /></span>
           <h1>Choose a new password</h1>
-          <p>Use at least 10 characters. Your reset link can only be used once.</p>
+          <p>Use {PASSWORD_MAX_LENGTH} characters or fewer. Your reset link can only be used once.</p>
         </div>
 
         {error ? <Alert tone="danger" title="Password reset error">{error}</Alert> : null}
@@ -69,7 +71,7 @@ export const ResetPassword = () => {
         ) : null}
 
         <form className="auth-form" onSubmit={submit} autoComplete="on">
-          <Field label="New password" hint="At least 10 characters." htmlFor="new-password">
+          <Field label="New password" hint={PASSWORD_HINT} htmlFor="new-password">
             <div className="password-input-wrap">
               <input
                 id="new-password"
@@ -77,7 +79,8 @@ export const ResetPassword = () => {
                 type={revealed ? 'text' : 'password'}
                 autoComplete="new-password"
                 required
-                minLength={10}
+                maxLength={PASSWORD_MAX_LENGTH}
+                minLength={1}
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
               />
@@ -98,7 +101,8 @@ export const ResetPassword = () => {
               type={revealed ? 'text' : 'password'}
               autoComplete="new-password"
               required
-              minLength={10}
+              maxLength={PASSWORD_MAX_LENGTH}
+              minLength={1}
               value={confirm}
               onChange={(event) => setConfirm(event.target.value)}
             />
@@ -108,11 +112,13 @@ export const ResetPassword = () => {
           </Button>
           <button
             type="button"
-            className="auth-switch button-link inline-link"
+            className="icon-btn"
+            data-testid="reset-password-back"
+            title="Back — request a new link"
+            aria-label="Back — request a new link"
             onClick={() => navigate('/#forgot-password')}
           >
-            Request a new link
-            <ArrowRight size={14} />
+            <ArrowLeft size={16} />
           </button>
         </form>
       </div>

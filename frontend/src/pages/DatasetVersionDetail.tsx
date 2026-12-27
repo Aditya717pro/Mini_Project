@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, Download, FlaskConical, GitBranch, RotateCcw } from 'lucide-react';
+import { Download, FlaskConical, GitBranch, RotateCcw } from 'lucide-react';
 import {
   Alert,
   Badge,
+  BackLink,
   Button,
   Card,
   CardHeader,
@@ -15,7 +16,6 @@ import {
   SectionTitle,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
-import { useGoBack } from '../components/BackArrow';
 import { formatBytes, formatDateTime, formatNumber } from '../lib/format';
 import type { DatasetVersionRecord, SynthMedVersionResponse } from '../types';
 
@@ -112,7 +112,6 @@ export const DatasetVersionDetail = () => {
   const { datasetId = '', versionId = '' } = useParams();
   const location = useLocation();
   const isSynth = location.pathname.startsWith('/synthmed');
-  const goBack = useGoBack();
   const {
     role,
     getDatasetVersion,
@@ -185,7 +184,7 @@ export const DatasetVersionDetail = () => {
 
   return (
     <>
-      <button type="button" className="back-link" onClick={goBack}><ArrowLeft size={15} /> Back</button>
+      <BackLink to={backPath} label="Back to version history" />
       <PageHeader
         eyebrow={`${datasetId} · ${view?.kind ?? 'Version'}`}
         title={view ? `${view.label} · version details` : 'Version details'}

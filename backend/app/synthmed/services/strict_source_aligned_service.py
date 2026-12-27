@@ -159,18 +159,99 @@ def _discrete_values(series: pd.Series) -> list[int] | None:
     return None
 
 
+def _domain_bounds(original: float, measurement: str | None) -> tuple[float | None, float | None]:
+    """Domain limits implied by source value and measurement.
+
+    Non-negative source measurements must never become negative. This is a
+    domain constraint (counts/procedures/lab values/etc.), not a silent
+    replacement of invalid values with zero.
+    """
+    lower: float | None = 0.0 if original >= 0 else None
+    upper: float | None = None
+    envelope = MEASUREMENT_ENVELOPES.get(measurement or "")
+    if envelope and envelope[0] <= original <= envelope[1]:
+        env_lower, env_upper = envelope
+        lower = env_lower if lower is None else max(lower, env_lower)
+        upper = env_upper if upper is None else min(upper, env_upper)
+    return lower, upper
+
+
+def _feasible_numeric_bounds(
+    original: float,
+    tolerance: float,
+    decimals: int,
+    bounds: tuple[float, float, int] | None,
+    measurement: str | None,
+) -> tuple[float, float, int]:
+    scale = 10 ** max(0, decimals)
+    lower = original - tolerance
+    upper = original + tolerance
+    domain_lower, domain_upper = _domain_bounds(original, measurement)
+    if domain_lower is not None:
+        lower = max(lower, domain_lower)
+    if domain_upper is not None:
+        upper = min(upper, domain_upper)
+    use_decimals = decimals
+    if bounds is not None:
+        interval_lower, interval_upper, interval_decimals = bounds
+        # Only apply the source interval when the source itself is inside it;
+        # out-of-interval source values are preserved/frozen elsewhere.
+        if _within_interval(original, bounds):
+            lower = max(lower, interval_lower)
+            upper = min(upper, interval_upper)
+            use_decimals = max(use_decimals, interval_decimals)
+    # Snap to the representable grid used by variation/validation.
+    lower = math.ceil(lower * scale - 1e-9) / scale
+    upper = math.floor(upper * scale + 1e-9) / scale
+    if lower > upper:
+        # No representable perturbation satisfies all constraints; keep original.
+        lower = upper = round(float(original), use_decimals)
+    return round(lower, use_decimals), round(upper, use_decimals), use_decimals
+
+
 def _apply_value_constraints(
     value: float,
     bounds: tuple[float, float, int] | None,
     allowed: list[int] | None,
+    *,
+    original: float | None = None,
+    measurement: str | None = None,
+    tolerance: float | None = None,
 ) -> float:
     constrained = float(value)
     if bounds is not None:
         lower, upper, decimals = bounds
         constrained = round(constrained, decimals)
         constrained = min(max(constrained, lower), upper)
+    if tolerance is not None and original is not None:
+        constrained = min(max(constrained, original - tolerance), original + tolerance)
+    if original is not None and original >= 0:
+        constrained = max(constrained, 0.0)
+    if measurement:
+        envelope = MEASUREMENT_ENVELOPES.get(measurement)
+        if envelope and original is not None and envelope[0] <= original <= envelope[1]:
+            constrained = min(max(constrained, envelope[0]), envelope[1])
     if allowed:
         constrained = float(min(allowed, key=lambda item: (abs(item - constrained), item)))
+        # Allowed-value snapping can cross a hard domain/tolerance bound; keep the
+        # nearest allowed value that also satisfies those rules.
+        candidates = list(allowed)
+        if original is not None and original >= 0:
+            candidates = [item for item in candidates if item >= 0]
+        if tolerance is not None and original is not None:
+            in_tol = [item for item in candidates if abs(float(item) - original) <= tolerance + 1e-9]
+            if in_tol:
+                candidates = in_tol
+        if measurement and original is not None:
+            envelope = MEASUREMENT_ENVELOPES.get(measurement)
+            if envelope and envelope[0] <= original <= envelope[1]:
+                in_env = [item for item in candidates if envelope[0] <= float(item) <= envelope[1]]
+                if in_env:
+                    candidates = in_env
+        if candidates:
+            constrained = float(min(candidates, key=lambda item: (abs(float(item) - float(value)), float(item))))
+    if original is not None and original >= 0:
+        constrained = max(constrained, 0.0)
     return constrained
 
 
@@ -782,11 +863,22 @@ def _measurement_columns(config: dict[str, Any], approved: list[str]) -> dict[st
 
 
 def _variation(
-    rng: np.random.Generator, original: float, tolerance: float, decimals: int
+    rng: np.random.Generator,
+    original: float,
+    tolerance: float,
+    decimals: int,
+    *,
+    lower: float | None = None,
+    upper: float | None = None,
 ) -> float:
-    scale = 10**decimals
-    steps = int(math.floor(tolerance * scale + 1e-9))
-    step = int(rng.integers(-steps, steps + 1))
+    scale = 10**max(0, decimals)
+    low = original - tolerance if lower is None else lower
+    high = original + tolerance if upper is None else upper
+    min_step = int(math.ceil(low * scale - original * scale - 1e-9))
+    max_step = int(math.floor(high * scale - original * scale + 1e-9))
+    if min_step > max_step:
+        return round(float(original), decimals)
+    step = int(rng.integers(min_step, max_step + 1))
     return round(float(original) + step / scale, decimals)
 
 
@@ -829,11 +921,25 @@ def _enforce_perturbation_diversity(
                 continue
             index, _, original = deltas[-1]
             bounds = bounds_list[index] if index < len(bounds_list) else None
-            new_value = _apply_value_constraints(
-                round(original + replacement / scale, precisions.get(column, 0)),
+            feasible_lower, feasible_upper, use_decimals = _feasible_numeric_bounds(
+                original,
+                tolerances[column],
+                precisions.get(column, 0),
                 bounds,
-                allowed,
+                measurement,
             )
+            new_value = _apply_value_constraints(
+                round(original + replacement / scale, use_decimals),
+                (feasible_lower, feasible_upper, use_decimals),
+                allowed,
+                original=original,
+                measurement=measurement,
+                tolerance=tolerances[column],
+            )
+            if abs(new_value - original) > tolerances[column] + 1e-9:
+                continue
+            if original >= 0 and new_value < 0:
+                continue
             if not _within_envelope(new_value, measurement):
                 continue
             candidates[index][column] = new_value
@@ -1321,8 +1427,12 @@ def generate(
     config: dict[str, Any],
     approved_columns: list[str],
     conditions: list[dict[str, Any]] | None = None,
+    chunk_size: int | None = None,
+    progress_callback: Any = None,
 ) -> StrictGenerationResult:
     positions = select_source_rows(source, conditions)
+    raw_chunk = chunk_size or config.get("generationChunkSize") or 5000
+    requested_chunk = max(500, int(raw_chunk))
     columns = [str(column) for column in approved_columns]
     if not columns:
         raise HTTPException(
@@ -1352,7 +1462,6 @@ def generate(
     if config.get("numericTolerancePercent") is not None:
         warnings.append("Percentage-based numeric tolerance was ignored; strict mode uses an absolute limit of 5.")
 
-    source_rows = [subset.iloc[position] for position in positions]
     height_col = mapping.get("height_cm") or mapping.get("height_m")
     weight_col = mapping.get("weight_kg") or mapping.get("weight_lb")
     bmi_col = mapping.get("bmi")
@@ -1382,234 +1491,151 @@ def generate(
             bounds is not None for bounds in interval_by_column[column]
         ):
             constant_columns.add(column)
-    frozen_columns: list[set[str]] = []
-    frozen_reasons: list[dict[str, str]] = []
-    for row_index, source_row in enumerate(source_rows):
-        frozen: set[str] = set(constant_columns)
-        reasons: dict[str, str] = {
-            column: "constant source column has no safe perturbation range"
-            for column in constant_columns
-        }
-        for column in numeric_columns:
-            source_value = source_row.get(column)
-            number, valid = _numbers(source_value)
-            if valid and number is not None and not _is_missing_value(source_value):
-                bounds = interval_by_column[column][row_index]
-                allowed = allowed_values.get(column)
-                if number < 0:
-                    frozen.add(column)
-                    reasons[column] = "negative source value preserved unchanged"
-                elif not _within_envelope(number, measurement_by_column.get(column)):
-                    frozen.add(column)
-                    reasons[column] = "source value outside its clinical envelope"
-                elif bounds is not None and not _within_interval(number, bounds):
-                    frozen.add(column)
-                    reasons[column] = "source value outside its interval"
-                elif allowed and int(number) not in allowed:
-                    frozen.add(column)
-                    reasons[column] = "source value outside observed discrete values"
-        if height_col and weight_col and bmi_col:
-            source_b, b_valid = _numbers(source_row.get(bmi_col))
-            source_h_metres = _height_metres(source_row, mapping)
-            source_w_kg = _weight_kilograms(source_row, mapping)
-            if (
-                b_valid
-                and source_b is not None
-                and source_h_metres
-                and source_h_metres > 0
-                and source_w_kg is not None
-                and abs(source_b - source_w_kg / (source_h_metres**2)) > BMI_TOLERANCE
-            ):
-                frozen.update({height_col, weight_col, bmi_col})
-                for column in (height_col, weight_col, bmi_col):
-                    reasons[column] = "inconsistent source BMI tuple preserved"
-        frozen_columns.append(frozen)
-        frozen_reasons.append(reasons)
-    attempt_diagnostics = _collect_source_diagnostics(
-        source_rows,
-        positions,
-        numeric_columns,
-        interval_by_column,
-        allowed_values,
-        frozen_columns,
-        frozen_reasons,
-    )
-    _log_diagnostics(0, attempt_diagnostics)
-
-    def candidate_is_consistent(row_index: int, candidate: dict[str, Any]) -> bool:
-        return _row_is_consistent(
-            source_rows[row_index],
-            candidate,
-            numeric_columns,
-            mapping,
-            measurements,
-            tolerances,
-            protected,
-            frozen_columns[row_index],
-            {
-                column: interval_by_column[column][row_index]
-                for column in numeric_columns
-            },
-            allowed_values,
-        )
-
-    bmi_source_inconsistent = 0
-    accepted_rows: list[dict[str, Any]] | None = None
+    generated_rows: list[dict[str, Any]] = []
+    attempt_diagnostics: list[dict[str, Any]] = []
     total_attempts = 0
-    for _ in range(max_attempts):
-        total_attempts += 1
-        candidates: list[dict[str, Any]] = []
+    bmi_source_inconsistent = 0
+    total_rows = len(positions)
+    for start_idx in range(0, total_rows, requested_chunk):
+        end_idx = min(start_idx + requested_chunk, total_rows)
+        chunk_positions = positions[start_idx:end_idx]
+        source_rows = [subset.iloc[position] for position in chunk_positions]
+        chunk_intervals = {column: interval_by_column[column][start_idx:end_idx] for column in numeric_columns}
+        frozen_columns: list[set[str]] = []
+        frozen_reasons: list[dict[str, str]] = []
         for row_index, source_row in enumerate(source_rows):
-            candidate: dict[str, Any] = {}
-            for column in columns:
-                original = source_row.get(column)
-                if (
-                    column in protected
-                    or column in frozen_columns[row_index]
-                    or _is_missing_value(original)
-                ):
-                    candidate[column] = None if pd.isna(original) else original
-                    continue
-                number, valid = _numbers(original)
-                if not valid or number is None:
-                    candidate[column] = original
-                    continue
-                varied = _variation(rng, number, tolerances[column], precisions[column])
-                varied = _apply_value_constraints(
-                    varied,
-                    interval_by_column[column][row_index],
-                    allowed_values.get(column),
-                )
-                candidate[column] = (
-                    original
-                    if not _within_envelope(varied, measurement_by_column.get(column))
-                    else varied
-                )
-            candidates.append(candidate)
-        _enforce_perturbation_diversity(
-            candidates,
-            source_rows,
-            numeric_columns,
-            tolerances,
-            precisions,
-            measurement_by_column,
-            interval_by_column,
-            allowed_values,
-        )
-        for row_index, (source_row, candidate, frozen) in enumerate(
-            zip(source_rows, candidates, frozen_columns, strict=True)
-        ):
-            for column in frozen:
-                candidate[column] = source_row.get(column)
+            frozen: set[str] = set(constant_columns)
+            reasons: dict[str, str] = {column: "constant source column has no safe perturbation range" for column in constant_columns}
             for column in numeric_columns:
-                if column in frozen:
-                    continue
-                generated, generated_valid = _numbers(candidate.get(column))
-                if generated_valid and generated is not None:
-                    generated = _apply_value_constraints(
-                        generated,
-                        interval_by_column[column][row_index],
-                        allowed_values.get(column),
-                    )
-                    if not _within_envelope(generated, measurement_by_column.get(column)):
-                        candidate[column] = source_row.get(column)
-                    else:
-                        candidate[column] = generated
-            if systolic_col and diastolic_col and systolic_col in candidate and diastolic_col in candidate:
-                source_s, source_s_valid = _numbers(source_row.get(systolic_col))
-                source_d, source_d_valid = _numbers(source_row.get(diastolic_col))
-                generated_s, generated_s_valid = _numbers(candidate.get(systolic_col))
-                generated_d, generated_d_valid = _numbers(candidate.get(diastolic_col))
-                if (
-                    all([source_s_valid, source_d_valid, generated_s_valid, generated_d_valid])
-                    and source_s is not None
-                    and source_d is not None
-                    and source_s > source_d
-                    and (generated_s is None or generated_d is None or generated_s <= generated_d)
-                ):
-                    candidate[systolic_col] = source_row.get(systolic_col)
-                    candidate[diastolic_col] = source_row.get(diastolic_col)
-        if height_col and weight_col and bmi_col and bmi_col not in protected:
-            for row_index, (source_row, candidate) in enumerate(zip(source_rows, candidates, strict=True)):
+                source_value = source_row.get(column)
+                number, valid = _numbers(source_value)
+                if valid and number is not None and not _is_missing_value(source_value):
+                    bounds = chunk_intervals[column][row_index]
+                    allowed = allowed_values.get(column)
+                    if not math.isfinite(number):
+                        frozen.add(column); reasons[column] = "source value is not finite"
+                    elif number < 0:
+                        frozen.add(column); reasons[column] = "source value is negative"
+                    elif not _within_envelope(number, measurement_by_column.get(column)):
+                        frozen.add(column); reasons[column] = "source value outside its clinical envelope"
+                    elif bounds is not None and not _within_interval(number, bounds):
+                        frozen.add(column); reasons[column] = "source value outside its interval"
+                    elif allowed and int(number) not in allowed:
+                        frozen.add(column); reasons[column] = "source value outside observed discrete values"
+            if height_col and weight_col and bmi_col:
                 source_b, b_valid = _numbers(source_row.get(bmi_col))
                 source_h_metres = _height_metres(source_row, mapping)
                 source_w_kg = _weight_kilograms(source_row, mapping)
-                generated_h_metres = _height_metres(candidate, mapping)
-                generated_w_kg = _weight_kilograms(candidate, mapping)
-                if (
-                    b_valid
-                    and source_b is not None
-                    and source_h_metres
-                    and source_h_metres > 0
-                    and source_w_kg is not None
-                    and generated_h_metres
-                    and generated_h_metres > 0
-                    and generated_w_kg is not None
-                ):
-                    source_consistent = (
-                        abs(source_b - source_w_kg / (source_h_metres**2)) <= BMI_TOLERANCE
-                    )
-                    recalculated_bmi = generated_w_kg / (generated_h_metres**2)
-                    bmi_tol = tolerances.get(bmi_col, MAX_ABSOLUTE_TOLERANCE)
-                    bmi_precision = precisions.get(bmi_col, 1)
-                    recalculated_bmi = round(recalculated_bmi, bmi_precision)
-                    expected_bmi = generated_w_kg / (generated_h_metres**2)
-                    if abs(float(recalculated_bmi) - expected_bmi) > BMI_TOLERANCE:
-                        recalculated_bmi = round(expected_bmi, max(bmi_precision, 2))
-                    if (
-                        source_consistent
-                        and bmi_col not in frozen_columns[row_index]
-                        and _within_envelope(recalculated_bmi, measurement_by_column.get(bmi_col) or "BMI")
-                        and abs(float(recalculated_bmi) - float(source_b)) <= bmi_tol + 1e-9
-                        and abs(float(recalculated_bmi) - expected_bmi) <= BMI_TOLERANCE + 1e-9
-                    ):
-                        candidate[bmi_col] = recalculated_bmi
-                    else:
-                        candidate[height_col] = source_row.get(height_col)
-                        candidate[weight_col] = source_row.get(weight_col)
-                        candidate[bmi_col] = source_b
-        diagnostics = _collect_attempt_diagnostics(
-            attempt=total_attempts,
-            source_rows=source_rows,
-            candidates=candidates,
-            positions=positions,
-            numeric_columns=numeric_columns,
-            protected=protected,
-            measurements=measurements,
-            tolerances=tolerances,
-            interval_by_column=interval_by_column,
-            allowed_values=allowed_values,
-            frozen_columns=frozen_columns,
-        )
-        attempt_diagnostics.extend(diagnostics)
-        _log_diagnostics(total_attempts, diagnostics)
-        if all(candidate_is_consistent(index, candidate) for index, candidate in enumerate(candidates)):
-            accepted_rows = candidates
-            break
-    if accepted_rows is None:
-        failed = [
-            item
-            for item in attempt_diagnostics
-            if int(item.get("affectedRecords", 0)) > 0 and item.get("rejectionRelevant", True)
-        ]
-        summary = [
-            f"{item.get('column')}:{item.get('failedValidationRule')}={item.get('affectedRecords')}"
-            for item in failed[:8]
-        ]
-        detail = (
-            f"Strict source-aligned generation rejected the source cohort after "
-            f"{max_attempts} attempts"
-        )
-        if summary:
-            detail += " (" + "; ".join(summary) + ")"
-        detail += "."
-        raise StrictGenerationRejection(
-            detail,
-            _public_rejection_message(failed or attempt_diagnostics),
-            _json_safe(attempt_diagnostics),
-        )
-    generated_rows = accepted_rows
-    for source_row in source_rows:
+                if b_valid and source_b is not None and source_h_metres and source_h_metres > 0 and source_w_kg is not None and abs(source_b - source_w_kg / (source_h_metres**2)) > BMI_TOLERANCE:
+                    frozen.update({height_col, weight_col, bmi_col})
+                    for column in (height_col, weight_col, bmi_col):
+                        reasons[column] = "inconsistent source BMI tuple preserved"
+            frozen_columns.append(frozen)
+            frozen_reasons.append(reasons)
+        chunk_diag = _collect_source_diagnostics(source_rows, chunk_positions, numeric_columns, chunk_intervals, allowed_values, frozen_columns, frozen_reasons)
+        _log_diagnostics(0, chunk_diag)
+        if start_idx == 0:
+            attempt_diagnostics.extend(chunk_diag)
+
+        def candidate_is_consistent(row_index: int, candidate: dict[str, Any]) -> bool:
+            return _row_is_consistent(source_rows[row_index], candidate, numeric_columns, mapping, measurements, tolerances, protected, frozen_columns[row_index], {column: chunk_intervals[column][row_index] for column in numeric_columns}, allowed_values)
+
+        accepted_chunk: list[dict[str, Any]] | None = None
+        for _ in range(max_attempts):
+            total_attempts += 1
+            candidates: list[dict[str, Any]] = []
+            for row_index, source_row in enumerate(source_rows):
+                candidate: dict[str, Any] = {}
+                for column in columns:
+                    original = source_row.get(column)
+                    if column in protected or column in frozen_columns[row_index] or _is_missing_value(original):
+                        candidate[column] = None if pd.isna(original) else original
+                        continue
+                    number, valid = _numbers(original)
+                    if not valid or number is None:
+                        candidate[column] = original
+                        continue
+                    bounds = chunk_intervals[column][row_index]
+                    measurement = measurement_by_column.get(column)
+                    tolerance = tolerances[column]
+                    feasible_lower, feasible_upper, use_decimals = _feasible_numeric_bounds(number, tolerance, precisions[column], bounds, measurement)
+                    varied = _variation(rng, number, tolerance, use_decimals, lower=feasible_lower, upper=feasible_upper)
+                    varied = _apply_value_constraints(varied, (feasible_lower, feasible_upper, use_decimals), allowed_values.get(column), original=number, measurement=measurement, tolerance=tolerance)
+                    candidate[column] = original if not _within_envelope(varied, measurement) else varied
+                candidates.append(candidate)
+            _enforce_perturbation_diversity(candidates, source_rows, numeric_columns, tolerances, precisions, measurement_by_column, chunk_intervals, allowed_values)
+            for row_index, (source_row, candidate, frozen) in enumerate(zip(source_rows, candidates, frozen_columns, strict=True)):
+                for column in frozen:
+                    candidate[column] = source_row.get(column)
+                for column in numeric_columns:
+                    if column in frozen:
+                        continue
+                    original_value = source_row.get(column)
+                    original, original_valid = _numbers(original_value)
+                    generated, generated_valid = _numbers(candidate.get(column))
+                    if not original_valid or original is None or not generated_valid or generated is None:
+                        candidate[column] = original_value
+                        continue
+                    bounds = chunk_intervals[column][row_index]
+                    measurement = measurement_by_column.get(column)
+                    tolerance = tolerances[column]
+                    feasible_lower, feasible_upper, use_decimals = _feasible_numeric_bounds(original, tolerance, precisions[column], bounds, measurement)
+                    generated = _apply_value_constraints(generated, (feasible_lower, feasible_upper, use_decimals), allowed_values.get(column), original=original, measurement=measurement, tolerance=tolerance)
+                    if original >= 0 and generated < 0:
+                        generated = original
+                    if abs(generated - original) > tolerance + 1e-9:
+                        generated = original
+                    candidate[column] = original_value if not _within_envelope(generated, measurement) else generated
+                if systolic_col and diastolic_col and systolic_col in candidate and diastolic_col in candidate:
+                    source_s, source_s_valid = _numbers(source_row.get(systolic_col))
+                    source_d, source_d_valid = _numbers(source_row.get(diastolic_col))
+                    generated_s, generated_s_valid = _numbers(candidate.get(systolic_col))
+                    generated_d, generated_d_valid = _numbers(candidate.get(diastolic_col))
+                    if all([source_s_valid, source_d_valid, generated_s_valid, generated_d_valid]) and source_s is not None and source_d is not None and source_s > source_d and (generated_s is None or generated_d is None or generated_s <= generated_d):
+                        candidate[systolic_col] = source_row.get(systolic_col)
+                        candidate[diastolic_col] = source_row.get(diastolic_col)
+            if height_col and weight_col and bmi_col and bmi_col not in protected:
+                for row_index, (source_row, candidate) in enumerate(zip(source_rows, candidates, strict=True)):
+                    source_b, b_valid = _numbers(source_row.get(bmi_col))
+                    source_h_metres = _height_metres(source_row, mapping)
+                    source_w_kg = _weight_kilograms(source_row, mapping)
+                    generated_h_metres = _height_metres(candidate, mapping)
+                    generated_w_kg = _weight_kilograms(candidate, mapping)
+                    if b_valid and source_b is not None and source_h_metres and source_h_metres > 0 and source_w_kg is not None and generated_h_metres and generated_h_metres > 0 and generated_w_kg is not None:
+                        source_consistent = abs(source_b - source_w_kg / (source_h_metres**2)) <= BMI_TOLERANCE
+                        recalculated_bmi = generated_w_kg / (generated_h_metres**2)
+                        bmi_tol = tolerances.get(bmi_col, MAX_ABSOLUTE_TOLERANCE)
+                        bmi_precision = precisions.get(bmi_col, 1)
+                        recalculated_bmi = round(recalculated_bmi, bmi_precision)
+                        expected_bmi = generated_w_kg / (generated_h_metres**2)
+                        if abs(float(recalculated_bmi) - expected_bmi) > BMI_TOLERANCE:
+                            recalculated_bmi = round(expected_bmi, max(bmi_precision, 2))
+                        if source_consistent and bmi_col not in frozen_columns[row_index] and _within_envelope(recalculated_bmi, measurement_by_column.get(bmi_col) or "BMI") and abs(float(recalculated_bmi) - float(source_b)) <= bmi_tol + 1e-9 and abs(float(recalculated_bmi) - expected_bmi) <= BMI_TOLERANCE + 1e-9:
+                            candidate[bmi_col] = recalculated_bmi
+                        else:
+                            candidate[height_col] = source_row.get(height_col)
+                            candidate[weight_col] = source_row.get(weight_col)
+                            candidate[bmi_col] = source_b
+            diagnostics = _collect_attempt_diagnostics(attempt=total_attempts, source_rows=source_rows, candidates=candidates, positions=chunk_positions, numeric_columns=numeric_columns, protected=protected, measurements=measurements, tolerances=tolerances, interval_by_column=chunk_intervals, allowed_values=allowed_values, frozen_columns=frozen_columns)
+            if start_idx == 0:
+                attempt_diagnostics.extend(diagnostics)
+            _log_diagnostics(total_attempts, diagnostics)
+            if all(candidate_is_consistent(index, candidate) for index, candidate in enumerate(candidates)):
+                accepted_chunk = candidates
+                break
+        if accepted_chunk is None:
+            failed = [item for item in attempt_diagnostics if int(item.get("affectedRecords", 0)) > 0 and item.get("rejectionRelevant", True)]
+            summary = [f"{item.get('column')}:{item.get('failedValidationRule')}={item.get('affectedRecords')}" for item in failed[:8]]
+            detail = f"Strict source-aligned generation rejected the source cohort after {max_attempts} attempts"
+            if summary:
+                detail += " (" + "; ".join(summary) + ")"
+            detail += "."
+            raise StrictGenerationRejection(detail, _public_rejection_message(failed or attempt_diagnostics), _json_safe(attempt_diagnostics))
+        generated_rows.extend(accepted_chunk)
+        if progress_callback is not None:
+            progress_callback(min(len(generated_rows), total_rows), total_rows)
+
+    for source_row in (subset.iloc[position] for position in positions):
         if height_col and weight_col and bmi_col:
             source_h_metres = _height_metres(source_row, mapping)
             source_w_kg = _weight_kilograms(source_row, mapping)

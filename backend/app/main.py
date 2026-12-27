@@ -13,6 +13,7 @@ from app.core.logging import configure_logging
 from app.db.session import SessionLocal, engine
 from app.services import etl_process_service
 from app.synthmed.services import generation_service, utility_evaluation_service
+from app.utils.upload_limits import SynthMedUploadLimitMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 logger.warning("Recovered %d interrupted SynthMed generation job(s)", recovered)
         except Exception:
             logger.exception("SynthMed stale-job recovery failed; continuing startup")
+    if settings.synthmed_resume_queued_on_startup:
+        try:
+            resumed = generation_service.resume_queued_jobs(settings, SessionLocal)
+            if resumed:
+                logger.warning("Resumed %d queued SynthMed generation job(s): %s", len(resumed), ", ".join(resumed))
+        except Exception:
+            logger.exception("SynthMed queued-job resume failed; continuing startup")
     try:
         yield
     finally:
@@ -81,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = app_settings
 
+    app.add_middleware(SynthMedUploadLimitMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.cors_origins,

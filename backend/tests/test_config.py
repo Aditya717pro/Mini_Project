@@ -85,6 +85,48 @@ def test_sms_is_configured_is_fail_closed() -> None:
     assert Settings(environment="test", sms_api_url="sms.test.local/send").sms_is_configured is False
     assert Settings(environment="test", sms_api_url="https://sms.test.local/send").sms_is_configured is True
 
+    assert (
+        Settings(
+            environment="test",
+            sms_provider="msg91",
+            msg91_auth_key="key",
+            msg91_template_id="tpl",
+            msg91_sender_id="SENDER",
+        ).sms_is_configured
+        is True
+    )
+    assert (
+        Settings(
+            environment="test",
+            sms_provider="msg91",
+            msg91_auth_key="key",
+            msg91_template_id="tpl",
+            msg91_sender_id="",
+        ).sms_is_configured
+        is False
+    )
+    assert (
+        Settings(environment="test", sms_provider="twilio", twilio_account_sid="AC123", twilio_auth_token="tok").sms_is_configured
+        is False
+    )
+    assert (
+        Settings(
+            environment="test",
+            sms_provider="twilio",
+            twilio_account_sid="AC123",
+            twilio_auth_token="tok",
+            twilio_from_number="+15551234567",
+        ).sms_is_configured
+        is True
+    )
+
+
+def test_otp_security_defaults() -> None:
+    settings = Settings(environment="test")
+    assert settings.otp_ttl_seconds == 300
+    assert settings.otp_max_attempts == 5
+    assert settings.otp_request_cooldown_seconds == 60
+
 
 def test_password_reset_preview_is_development_only() -> None:
     assert Settings(environment="development").password_reset_preview_enabled is True

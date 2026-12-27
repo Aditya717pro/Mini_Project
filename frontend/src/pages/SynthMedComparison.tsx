@@ -34,7 +34,14 @@ import {
   type Tone,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
-import { asConditionSatisfaction, conditionLabel, formatDateTime, formatNumber } from '../lib/format';
+import {
+  asConditionSatisfaction,
+  conditionLabel,
+  formatDateTime,
+  formatNumber,
+  formatPercentagePoints,
+  formatSimilarityPercent,
+} from '../lib/format';
 import type { SynthMedComparisonDetail } from '../types';
 
 const tooltipStyle = {
@@ -44,14 +51,24 @@ const tooltipStyle = {
   boxShadow: 'var(--shadow)',
 };
 
-const percent = (value: number | null | undefined) =>
-  value == null ? '—' : `${(value * 100).toFixed(1)}%`;
+const percent = formatSimilarityPercent;
 
 const similarityTone = (value: number | null | undefined): Tone => {
   if (value == null) return 'neutral';
   if (value >= 0.85) return 'success';
   if (value >= 0.7) return 'warning';
   return 'danger';
+};
+
+/** Stored interval reports predating the missingValues field: mapped + unmapped + missing = total rows. */
+const intervalMissingValues = (rule: Record<string, unknown>, syntheticRows: number): number | null => {
+  const explicit = rule.missingValues;
+  if (typeof explicit === 'number' && Number.isFinite(explicit)) return explicit;
+  if (rule.type !== 'numeric_to_source_interval') return null;
+  const mapped = rule.mappedValues;
+  const unmapped = rule.unmappedValues;
+  if (typeof mapped !== 'number' || typeof unmapped !== 'number') return null;
+  return Math.max(0, syntheticRows - mapped - unmapped);
 };
 
 export const SynthMedComparison = () => {
@@ -74,7 +91,11 @@ export const SynthMedComparison = () => {
   const [detail, setDetail] = useState<SynthMedComparisonDetail | null>(null);
   const [chartColumn, setChartColumn] = useState('');
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const [running, setRunning] = useState(false);
 
   const availableGenerated = useMemo(
@@ -87,8 +108,11 @@ export const SynthMedComparison = () => {
     const load = async () => {
       try {
         await listSynthMedComparisons();
-      } catch {
-        // Store already reports the error.
+        if (!cancelled) setHistoryError(null);
+      } catch (error) {
+        if (!cancelled) {
+          setHistoryError(error instanceof Error ? error.message : 'Could not load comparison history.');
+        }
       } finally {
         if (!cancelled) setHistoryLoading(false);
       }
@@ -97,7 +121,7 @@ export const SynthMedComparison = () => {
     return () => {
       cancelled = true;
     };
-  }, [listSynthMedComparisons]);
+  }, [listSynthMedComparisons, historyAttempt]);
 
   useEffect(() => {
     if (!generatedId && availableGenerated.length) {
@@ -116,20 +140,26 @@ export const SynthMedComparison = () => {
   useEffect(() => {
     if (!comparisonId) {
       setDetail(null);
+      setDetailError(null);
       setChartColumn('');
       return;
     }
     let cancelled = false;
     setDetailLoading(true);
+    setDetailError(null);
     const load = async () => {
       try {
         const result = await getSynthMedComparison(comparisonId);
         if (!cancelled) {
           setDetail(result);
+          setDetailError(null);
           setChartColumn(result.charts[0]?.column ?? '');
         }
-      } catch {
-        // Store already reports the error.
+      } catch (error) {
+        if (!cancelled) {
+          setDetail(null);
+          setDetailError(error instanceof Error ? error.message : 'Could not load this comparison.');
+        }
       } finally {
         if (!cancelled) setDetailLoading(false);
       }
@@ -138,7 +168,7 @@ export const SynthMedComparison = () => {
     return () => {
       cancelled = true;
     };
-  }, [comparisonId, getSynthMedComparison]);
+  }, [comparisonId, getSynthMedComparison, detailAttempt]);
 
   const activeChart = useMemo(() => {
     if (!detail) return null;
@@ -146,8 +176,16 @@ export const SynthMedComparison = () => {
   }, [chartColumn, detail]);
 
   const generatedMetadata = detail?.generatedMetadata;
-  const comparisonSatisfaction = asConditionSatisfaction(generatedMetadata?.conditionSatisfaction);
+  const requestedConditions = generatedMetadata?.requestedConditions ?? [];
+  const hasRequestedConditions = requestedConditions.length > 0;
+  const comparisonSatisfaction = hasRequestedConditions
+    ? asConditionSatisfaction(generatedMetadata?.conditionSatisfaction)
+    : null;
   const clinical = detail?.clinical;
+  const privacy = detail?.privacy;
+  const clinicalValidation = detail?.clinicalValidation;
+  const columnClassification = detail?.columnClassification ?? [];
+  const classificationByColumn = new Map(columnClassification.map((item) => [item.column, item]));
 
   const chartData = useMemo(
     () =>
@@ -186,8 +224,9 @@ export const SynthMedComparison = () => {
     setHistoryLoading(true);
     try {
       await listSynthMedComparisons();
-    } catch {
-      // Store already reports the error.
+      setHistoryError(null);
+    } catch (error) {
+      setHistoryError(error instanceof Error ? error.message : 'Could not load comparison history.');
     } finally {
       setHistoryLoading(false);
     }
@@ -285,6 +324,13 @@ export const SynthMedComparison = () => {
           />
           {historyLoading ? (
             <LoadingState label="Loading comparisons…" />
+          ) : historyError ? (
+            <Alert tone="danger" title="Could not load comparison history">
+              {historyError}{' '}
+              <Button variant="secondary" size="sm" onClick={() => setHistoryAttempt((n) => n + 1)}>
+                Retry
+              </Button>
+            </Alert>
           ) : synthComparisons.length === 0 ? (
             <EmptyState
               title="No saved comparisons"
@@ -310,10 +356,18 @@ export const SynthMedComparison = () => {
                     </div>
                   </div>
                   <div className="selector-meta">
-                    <Badge tone={similarityTone(item.summary.overallSimilarity)}>
-                      {percent(item.summary.overallSimilarity)}
+                    <Badge
+                      tone={similarityTone(item.summary.overallSimilarity)}
+                      title="Normalized distribution similarity after documented representation normalization"
+                    >
+                      Normalized {percent(item.summary.overallSimilarity)}
                     </Badge>
-                    <span className="stat-hint">{formatDateTime(item.createdAt)}</span>
+                    <span className="stat-hint">
+                      {item.summary.rawOverallSimilarity != null
+                        ? `Raw ${percent(item.summary.rawOverallSimilarity)} · `
+                        : ''}
+                      {formatDateTime(item.createdAt)}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -327,19 +381,36 @@ export const SynthMedComparison = () => {
             subtitle={detail ? detail.method : 'No comparison selected'}
             action={
               detail?.reportAvailable ? (
+                <div style={{ display: 'flex', gap: 8 }}>
                 <Button
                   variant="secondary"
                   size="sm"
                   icon={<Download size={14} />}
-                  onClick={() => void downloadSynthMedComparisonReport(detail.id)}
+                  onClick={() => void downloadSynthMedComparisonReport(detail.id, 'json')}
                 >
-                  Report
+                  JSON
                 </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Download size={14} />}
+                  onClick={() => void downloadSynthMedComparisonReport(detail.id, 'pdf')}
+                >
+                  PDF
+                </Button>
+                </div>
               ) : null
             }
           />
           {detailLoading ? (
             <LoadingState label="Loading comparison…" />
+          ) : detailError ? (
+            <Alert tone="danger" title="Could not open this comparison">
+              {detailError}{' '}
+              <Button variant="secondary" size="sm" onClick={() => setDetailAttempt((n) => n + 1)}>
+                Retry
+              </Button>
+            </Alert>
           ) : !detail ? (
             <EmptyState
               title="Select a saved comparison"
@@ -353,13 +424,14 @@ export const SynthMedComparison = () => {
               <InfoRow label="Generation profile">
                 {clinical?.generationProfile ?? generatedMetadata?.generationProfile ?? 'Standard'}
               </InfoRow>
+              <InfoRow label="Generation status">{(generatedMetadata?.status as string) || 'Completed'}</InfoRow>
               <InfoRow label="Selected model">
                 {generatedMetadata?.modelName ?? generatedMetadata?.model ?? '—'}
               </InfoRow>
               <InfoRow label="Requested conditions">
-                {generatedMetadata?.requestedConditions?.length ? (
+                {hasRequestedConditions ? (
                   <ul className="checklist">
-                    {generatedMetadata.requestedConditions.map((condition, index) => (
+                    {requestedConditions.map((condition, index) => (
                       <li key={index}><ShieldCheck size={14} />{conditionLabel(condition)}</li>
                     ))}
                   </ul>
@@ -375,11 +447,13 @@ export const SynthMedComparison = () => {
                   >
                     {comparisonSatisfaction.passed === false ? 'Failed' : 'Passed'}
                     {comparisonSatisfaction.combined
-                      ? ` · ${percent(comparisonSatisfaction.combined.satisfactionPercentage)}`
+                      ? ` · ${formatPercentagePoints(comparisonSatisfaction.combined.satisfactionPercentage)}`
                       : ''}
                   </Badge>
+                ) : hasRequestedConditions ? (
+                  'Not applicable – no satisfaction result recorded'
                 ) : (
-                  'Not applicable'
+                  'Not applicable – No conditions requested'
                 )}
               </InfoRow>
               <InfoRow label="Created">{formatDateTime(detail.createdAt)} by {detail.createdBy}</InfoRow>
@@ -393,16 +467,16 @@ export const SynthMedComparison = () => {
         <>
           <div className="stats-grid">
             <StatCard
-              label="Overall similarity"
+              label="Normalized overall similarity"
               value={percent(detail.summary.overallSimilarity)}
-              hint="Mean of computable column distances"
+              hint={`Mean of ${formatNumber(detail.summary.evaluatedColumnCount ?? 0)} column-level distribution similarities after documented representation normalization (${formatNumber(detail.summary.comparedColumnCount ?? detail.summary.sharedColumns)} compared columns, each counted once)`}
               icon={<GitCompare size={20} />}
               tone={similarityTone(detail.summary.overallSimilarity)}
             />
             <StatCard
               label="Columns compared"
-              value={formatNumber(detail.summary.sharedColumns)}
-              hint={`${detail.summary.onlySourceColumns.length} original-only · ${detail.summary.onlySyntheticColumns.length} synthetic-only`}
+              value={formatNumber(detail.summary.comparedColumnCount ?? detail.summary.sharedColumns)}
+              hint={`${formatNumber(detail.summary.evaluatedColumnCount ?? 0)} evaluated · ${formatNumber(detail.summary.skippedColumns.length)} skipped · ${detail.summary.onlySourceColumns.length} original-only · ${detail.summary.onlySyntheticColumns.length} synthetic-only`}
               icon={<Layers size={20} />}
               tone="info"
             />
@@ -415,121 +489,150 @@ export const SynthMedComparison = () => {
             />
             <StatCard
               label="Missingness delta"
-              value={detail.summary.missingnessDeltaPercentage == null
-                ? '—'
-                : `${detail.summary.missingnessDeltaPercentage.toFixed(2)}%`}
+              value={formatPercentagePoints(detail.summary.missingnessDeltaPercentage, 2)}
               hint="Mean absolute percentage-point difference"
               icon={<ShieldCheck size={20} />}
               tone="warning"
             />
           </div>
 
-          {clinical ? (
-            <Card>
-              <CardHeader
-                title="Clinical comparison"
-                subtitle="Original and synthetic records screened with the same documented references."
-                action={<Badge tone={clinical.generationProfile === 'Standard' ? 'neutral' : 'purple'}>
-                  {clinical.generationProfile}
-                </Badge>}
-              />
-              <div className="grid-2 grid-2-wide">
-                <div>
-                  <h4>Original records</h4>
-                  <div className="info-list">
-                    <InfoRow label="Measurements">
-                      {formatNumber(Array.isArray((clinical.sourceMedicalProfile as Record<string, unknown>).clinicalMeasurementColumns)
-                        ? ((clinical.sourceMedicalProfile as Record<string, unknown>).clinicalMeasurementColumns as unknown[]).length
-                        : 0)}
-                    </InfoRow>
-                    <InfoRow label="Records checked">
-                      {formatNumber(clinical.sourceValidation.totalRecords ?? 0)}
-                    </InfoRow>
-                    <InfoRow label="Warnings">
-                      {formatNumber(clinical.sourceValidation.warnings?.length ?? 0)}
-                    </InfoRow>
-                  </div>
-                </div>
-                <div>
-                  <h4>Synthetic records</h4>
-                  <div className="info-list">
-                    <InfoRow label="Measurements">
-                      {formatNumber(Array.isArray((clinical.syntheticMedicalProfile as Record<string, unknown>).clinicalMeasurementColumns)
-                        ? ((clinical.syntheticMedicalProfile as Record<string, unknown>).clinicalMeasurementColumns as unknown[]).length
-                        : 0)}
-                    </InfoRow>
-                    <InfoRow label="Records checked">
-                      {formatNumber(clinical.syntheticValidation.totalRecords ?? 0)}
-                    </InfoRow>
-                    <InfoRow label="Warnings">
-                      {formatNumber(clinical.syntheticValidation.warnings?.length ?? 0)}
-                    </InfoRow>
-                  </div>
+          <Alert tone="warning" title="Similarity interpretation">
+            {percent(detail.summary.overallSimilarity)} is the normalized distribution similarity: observed column
+            distributions match after the documented representation normalization. It does not mean record-level
+            identity, clinical validity, or privacy safety. Raw unnormalized similarity without representation
+            alignment is {percent(detail.summary.rawOverallSimilarity)}; both values are descriptive only.
+          </Alert>
+
+          <Card>
+            <CardHeader
+              title="Clinical validation"
+              subtitle="Configured documented rules only. Structural checks are reported separately and do not prove clinical validity."
+              action={<Badge tone={clinicalValidation?.clinicalValidityAssessed ? 'info' : 'warning'}>
+                {clinicalValidation?.status ?? 'Not assessed'}
+              </Badge>}
+            />
+            {!clinicalValidation?.clinicalValidityAssessed ? (
+              <Alert tone="warning" title="Clinical validity not assessed">
+                {clinicalValidation?.assessmentNote ?? 'Clinical validity not assessed — no applicable clinical rules were evaluated.'}{' '}
+                {clinicalValidation?.structuralValidationDistinction ?? 'Schema and generation-stage preservation are structural checks, not clinical validity evidence.'}
+              </Alert>
+            ) : null}
+            <div className="grid-2 grid-2-wide">
+              <div>
+                <h4>Original records</h4>
+                <div className="info-list">
+                  <InfoRow label="Passed checks">{formatNumber(clinicalValidation?.passedChecks ?? clinical?.sourceCheckSummary?.passedChecks ?? 0)}</InfoRow>
+                  <InfoRow label="Failed checks">{formatNumber(clinicalValidation?.failedChecks ?? clinical?.sourceCheckSummary?.failedChecks ?? 0)}</InfoRow>
+                  <InfoRow label="Warning checks">{formatNumber(clinicalValidation?.warningChecks ?? 0)}</InfoRow>
+                  <InfoRow label="Not evaluated">{formatNumber(clinicalValidation?.notEvaluatedChecks ?? clinical?.sourceCheckSummary?.notEvaluatedChecks ?? 0)}</InfoRow>
+                  <InfoRow label="Records checked">{formatNumber(clinical?.sourceValidation?.totalRecords ?? 0)}</InfoRow>
                 </div>
               </div>
-              {clinical.sourceValidation.classificationCounts ||
-              clinical.syntheticValidation.classificationCounts ? (
-                <div className="table-wrap">
-                  <table className="table table-compact">
-                    <thead>
-                      <tr>
-                        <th>Classification</th>
-                        <th className="num">Original</th>
-                        <th className="num">Synthetic</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Array.from(
-                        new Set([
-                          ...Object.keys(clinical.sourceValidation.classificationCounts ?? {}),
-                          ...Object.keys(clinical.syntheticValidation.classificationCounts ?? {}),
-                        ]),
-                      ).map((label) => (
-                        <tr key={label}>
-                          <td>{label.replace(/_/g, ' ')}</td>
-                          <td className="num">
-                            {formatNumber(clinical.sourceValidation.classificationCounts?.[label] ?? 0)}
-                          </td>
-                          <td className="num">
-                            {formatNumber(clinical.syntheticValidation.classificationCounts?.[label] ?? 0)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : null}
-              <InfoRow label="Approved output schema">
-                <Badge tone={clinical.schemaValidation.passed ? 'success' : 'danger'}>
-                  {clinical.schemaValidation.passed ? 'Passed' : 'Failed'}
-                </Badge>
-              </InfoRow>
-              <InfoRow label="Rejection sampling">
-                {clinical.rejectionSampling.attempts ?? '—'} / {clinical.rejectionSampling.maxAttempts ?? '—'} attempts ·{' '}
-                {formatNumber(clinical.rejectionSampling.rejectedRecords ?? 0)} rejected
-              </InfoRow>
-              {clinical.limitations.length ? (
-                <ul className="checklist">
-                  {clinical.limitations.map((limitation) => (
-                    <li key={limitation}><Stethoscope size={14} />{limitation}</li>
-                  ))}
-                </ul>
-              ) : null}
-              {clinical.sourcePreservation ? (
+              <div>
+                <h4>Synthetic records</h4>
                 <div className="info-list">
-                  <InfoRow label="Source preservation">
-                    {String((clinical.sourcePreservation as Record<string, unknown>).mode ?? ((clinical.sourcePreservation as Record<string, unknown>).enabled ? 'Enabled' : 'Disabled'))}
-                  </InfoRow>
-                  <InfoRow label="Age within tolerance">
-                    {(() => {
-                      const age = ((clinical.sourcePreservation as Record<string, unknown>).ageWithinTolerance ?? {}) as Record<string, unknown>;
-                      return age.percentage == null ? '—' : `${String(age.percentage)}%`;
-                    })()}
-                  </InfoRow>
+                  <InfoRow label="Passed checks">{formatNumber(clinicalValidation?.syntheticPassedChecks ?? clinical?.syntheticCheckSummary?.passedChecks ?? 0)}</InfoRow>
+                  <InfoRow label="Failed checks">{formatNumber(clinicalValidation?.syntheticFailedChecks ?? clinical?.syntheticCheckSummary?.failedChecks ?? 0)}</InfoRow>
+                  <InfoRow label="Warning checks">{formatNumber(clinicalValidation?.syntheticWarningChecks ?? 0)}</InfoRow>
+                  <InfoRow label="Not evaluated">{formatNumber(clinicalValidation?.syntheticNotEvaluatedChecks ?? clinical?.syntheticCheckSummary?.notEvaluatedChecks ?? 0)}</InfoRow>
+                  <InfoRow label="Records checked">{formatNumber(clinical?.syntheticValidation?.totalRecords ?? 0)}</InfoRow>
                 </div>
-              ) : null}
-            </Card>
-          ) : null}
+              </div>
+            </div>
+            {clinicalValidation?.checkDetails?.length ? (
+              <div className="table-wrap">
+                <table className="table table-compact">
+                  <thead><tr><th>Check</th><th>Status</th><th>Required columns</th><th>Reason / rule</th></tr></thead>
+                  <tbody>
+                    {clinicalValidation.checkDetails.map((check) => (
+                      <tr key={check.name}>
+                        <td>{check.name.replace(/_/g, ' ')}</td>
+                        <td><Badge tone={check.status === 'Passed' ? 'success' : check.status === 'Failed' ? 'danger' : check.status === 'Warning' ? 'warning' : 'neutral'}>{check.status}</Badge></td>
+                        <td>{check.requiredColumns?.length ? check.requiredColumns.join(', ') : '—'}</td>
+                        <td>{check.reason || check.rule || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+            {clinicalValidation?.warnings?.length ? (
+              <ul className="checklist">
+                {clinicalValidation.warnings.map((warning, index) => (
+                  <li key={`${warning.message}-${index}`}><Stethoscope size={14} />{warning.message}</li>
+                ))}
+              </ul>
+            ) : null}
+            <InfoRow label="Structural schema validation">
+              <Badge tone={clinical?.schemaValidation?.passed ? 'neutral' : 'danger'}>
+                {clinical?.schemaValidation?.passed ? 'Schema passed' : 'Schema failed / not available'}
+              </Badge>
+              {' — '}{clinicalValidation?.schemaValidationNote ?? 'Structural schema validation only; not clinical validity.'}
+            </InfoRow>
+            <InfoRow label="Rejection sampling">
+              {clinical?.rejectionSampling?.attempts ?? '—'} / {clinical?.rejectionSampling?.maxAttempts ?? '—'} attempts · {formatNumber(clinical?.rejectionSampling?.rejectedRecords ?? 0)} rejected
+            </InfoRow>
+            {clinical?.limitations?.length ? (
+              <ul className="checklist">
+                {clinical.limitations.map((limitation) => (
+                  <li key={limitation}><Stethoscope size={14} />{limitation}</li>
+                ))}
+              </ul>
+            ) : null}
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Privacy evaluation"
+              subtitle="Heuristic screening only. No differential privacy mechanism is applied."
+              action={<Badge tone={privacy?.privacyEvaluationPerformed ? 'warning' : 'danger'}>
+                {privacy?.privacyEvaluationPerformed ? 'Evaluated (heuristic)' : 'Not evaluated'}
+              </Badge>}
+            />
+            <Alert tone={privacy?.privacyEvaluationPerformed ? 'warning' : 'danger'} title={privacy?.headline ?? 'Privacy risk not fully evaluated'}>
+              {privacy?.sourceAlignedWarning ?? 'Strict source-aligned generation retains substantial source information and is not anonymous; no differential privacy mechanism is applied.'}
+            </Alert>
+            <div className="grid-2 grid-2-wide">
+              <div className="info-list">
+                <InfoRow label="Differential privacy">{privacy?.differentialPrivacyStatus ?? 'No differential privacy mechanism is implemented.'}</InfoRow>
+                <InfoRow label="Privacy evaluation status">{privacy?.status ?? 'Not evaluated'}</InfoRow>
+                <InfoRow label="Membership inference">Not evaluated</InfoRow>
+                <InfoRow label="Attribute inference">Not evaluated</InfoRow>
+                <InfoRow label="Method">{privacy?.method ?? '—'}</InfoRow>
+              </div>
+              <div className="info-list">
+                <InfoRow label="Exact overlap">{privacy?.exactOverlapRecords == null ? 'Not evaluated' : `${formatNumber(privacy.exactOverlapRecords)} (${formatPercentagePoints(privacy.exactOverlapPercentage, 2)})`}</InfoRow>
+                <InfoRow label="Synthetic duplicates">{privacy?.syntheticDuplicateRecords == null ? 'Not evaluated' : formatNumber(privacy.syntheticDuplicateRecords)}</InfoRow>
+                <InfoRow label="Source duplicates">{privacy?.realDuplicateRecords == null ? 'Not evaluated' : formatNumber(privacy.realDuplicateRecords)}</InfoRow>
+                <InfoRow label="Nearest-neighbour suspicious">{privacy?.nearestNeighbourDistance?.suspiciousRecords == null ? 'Not evaluated' : `${formatNumber(privacy.nearestNeighbourDistance.suspiciousRecords)} (threshold ${formatNumber(privacy.nearestNeighbourDistance.threshold ?? 0.05)})`}</InfoRow>
+                <InfoRow label="NewRowSynthesis">
+                  {privacy?.newRowSynthesisScore == null
+                    ? (privacy?.newRowSynthesisError
+                      ? `Not available — NewRowSynthesis could not be computed (${privacy.newRowSynthesisError}).`
+                      : 'Not evaluated')
+                    : formatNumber(privacy.newRowSynthesisScore)}
+                </InfoRow>
+              </div>
+            </div>
+            <InfoRow label="Risky columns">
+              Identifiers: {privacy?.riskyColumns?.identifiers?.length ? privacy.riskyColumns.identifiers.join(', ') : 'none'} · Quasi-identifiers: {privacy?.riskyColumns?.quasiIdentifiers?.length ? privacy.riskyColumns.quasiIdentifiers.join(', ') : 'none'}
+            </InfoRow>
+            {privacy?.warnings?.length ? (
+              <ul className="checklist">
+                {privacy.warnings.map((warning) => (
+                  <li key={warning}><ShieldCheck size={14} />{warning}</li>
+                ))}
+              </ul>
+            ) : null}
+            {privacy?.limitations?.length ? (
+              <ul className="checklist">
+                {privacy.limitations.map((limitation) => (
+                  <li key={limitation}><ShieldCheck size={14} />{limitation}</li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="muted">{privacy?.note ?? 'No differential privacy, membership-inference or attribute-inference guarantee is provided.'}</p>
+          </Card>
 
           <Card>
             <CardHeader
@@ -574,8 +677,86 @@ export const SynthMedComparison = () => {
 
           <Card>
             <CardHeader
+              title="Representation normalization"
+              subtitle="Explicit alignment rules applied before calculating distribution distances; stored datasets are never modified."
+            />
+            <p className="muted">
+              Normalized overall similarity: {percent(detail.summary.overallSimilarity)} · Raw unnormalized similarity:{' '}
+              {percent(detail.summary.rawOverallSimilarity)}.{' '}
+              {detail.comparisonNormalization?.overallFormula ?? 'Mean of column-level distribution similarities'}.
+            </p>
+            {detail.comparisonNormalization?.intervalInclusivity ? (
+              <p className="muted">
+                Interval boundaries: {detail.comparisonNormalization.intervalInclusivity}; each generated value maps to at most one source interval.
+              </p>
+            ) : null}
+            {detail.comparisonNormalization?.ordinalPolicy ? (
+              <p className="muted">{detail.comparisonNormalization.ordinalPolicy}</p>
+            ) : null}
+            {detail.comparisonNormalization?.columns && Object.keys(detail.comparisonNormalization.columns).length ? (
+              <div className="table-wrap">
+                <table className="table table-compact">
+                  <thead>
+                    <tr>
+                      <th>Column</th>
+                      <th>Normalization</th>
+                      <th className="num">Mapped</th>
+                      <th className="num">Unmapped</th>
+                      <th className="num">Missing</th>
+                      <th>Rule &amp; caveat</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(detail.comparisonNormalization.columns).map(([name, rule]) => (
+                      <tr key={name}>
+                        <td>{name}</td>
+                        <td>
+                          {rule.type}
+                          {rule.applied === false ? ' (not applied; raw retained)' : ''}
+                        </td>
+                        <td className="num">
+                          {rule.mappedValues == null ? '—' : formatNumber(rule.mappedValues)}
+                        </td>
+                        <td className="num">
+                          {rule.unmappedValues == null ? '—' : formatNumber(rule.unmappedValues)}
+                        </td>
+                        <td className="num">
+                          {(() => {
+                            const missing = intervalMissingValues(rule, detail.summary.syntheticRows);
+                            return missing == null ? '—' : formatNumber(missing);
+                          })()}
+                        </td>
+                        <td>
+                          {rule.rule ?? rule.reason}
+                          {rule.inclusivity ? ` Bounds: ${rule.inclusivity}.` : ''}
+                          {rule.intervalBounds?.length ? (
+                            <div className="stat-hint">
+                              {rule.intervalBounds
+                                .map((bound) => `${bound.label} [${bound.lower}, ${bound.upper}]`)
+                                .join(', ')}
+                            </div>
+                          ) : null}
+                          {rule.caveat ? ` ${rule.caveat}` : ''}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted">No representation normalization was required; raw stored categories were compared directly.</p>
+            )}
+            <ul className="checklist">
+              {(detail.comparisonNormalization?.rules ?? []).map((rule) => (
+                <li key={rule}><ShieldCheck size={14} />{rule}</li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card>
+            <CardHeader
               title="Column-level metrics"
-              subtitle="Distances are calculated on stored values; select a column name to view its chart where available."
+              subtitle="Normalized similarity = (1 − distance) × 100; categorical/ordinal columns use total variation distance and continuous numerical columns use Kolmogorov-Smirnov distance. Select a column name to view its chart."
             />
             <div className="table-wrap">
               <table className="table">
@@ -585,10 +766,13 @@ export const SynthMedComparison = () => {
                     <th>Kind</th>
                     <th>Distance metric</th>
                     <th className="num">Similarity</th>
+                    <th className="num">Raw similarity</th>
                     <th className="num">Missing original</th>
                     <th className="num">Missing synthetic</th>
-                    <th className="num">Unique original</th>
-                    <th className="num">Unique synthetic</th>
+                    <th className="num">Original unique categories</th>
+                    <th className="num">Raw synthetic unique values</th>
+                    <th className="num">Normalized synthetic unique categories</th>
+                    <th>Classification / approval</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -600,14 +784,37 @@ export const SynthMedComparison = () => {
                         </button>
                       </td>
                       <td>{column.sourceKind}{column.sourceKind !== column.syntheticKind ? ` → ${column.syntheticKind}` : ''}</td>
-                      <td>{column.metric}</td>
+                      <td>
+                        {column.metric}
+                        {column.metricRationale ? <div className="stat-hint">{column.metricRationale}</div> : null}
+                      </td>
                       <td className="num">
                         <Badge tone={similarityTone(column.similarity)}>{percent(column.similarity)}</Badge>
                       </td>
-                      <td className="num">{column.sourceMissingPercentage.toFixed(2)}%</td>
-                      <td className="num">{column.syntheticMissingPercentage.toFixed(2)}%</td>
+                      <td className="num">{percent(column.rawSimilarity)}</td>
+                      <td className="num">{formatPercentagePoints(column.sourceMissingPercentage, 2)}</td>
+                      <td className="num">{formatPercentagePoints(column.syntheticMissingPercentage, 2)}</td>
                       <td className="num">{formatNumber(column.sourceUniqueCount)}</td>
                       <td className="num">{formatNumber(column.syntheticUniqueCount)}</td>
+                      <td className="num">
+                        {formatNumber(column.normalizedSyntheticUniqueCount ?? column.syntheticUniqueCount)}
+                        {column.normalization?.applied === false ? (
+                          <div className="stat-hint">raw retained</div>
+                        ) : null}
+                      </td>
+                      <td>
+                        {(() => {
+                          const c = classificationByColumn.get(column.name);
+                          if (!c) return <span className="stat-hint">Not available</span>;
+                          return (
+                            <div>
+                              <div>{c.semanticCategory ?? 'Unclassified'} · {c.classificationConfidence ?? 'Not available'}</div>
+                              <div className="stat-hint">{c.approvalSource ?? 'Not available'}{c.requiresResearcherReview ? ' · Requires researcher review.' : ''}</div>
+                              {c.exclusionReason ? <div className="stat-hint">{c.exclusionReason}</div> : null}
+                            </div>
+                          );
+                        })()}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -617,15 +824,29 @@ export const SynthMedComparison = () => {
 
           <div className="grid-2">
             <Card>
-              <CardHeader title="Schema coverage" subtitle="Columns present in only one dataset" />
+              <CardHeader title="Schema coverage" subtitle="Columns present in only one dataset and aggregation inputs" />
               <InfoRow label="Only in original">
                 {detail.summary.onlySourceColumns.length ? detail.summary.onlySourceColumns.join(', ') : 'None'}
               </InfoRow>
               <InfoRow label="Only in synthetic">
                 {detail.summary.onlySyntheticColumns.length ? detail.summary.onlySyntheticColumns.join(', ') : 'None'}
               </InfoRow>
-              <InfoRow label="Numeric similarity">{percent(detail.summary.numericSimilarity)}</InfoRow>
-              <InfoRow label="Categorical similarity">{percent(detail.summary.categoricalSimilarity)}</InfoRow>
+              <InfoRow label="Compared columns">
+                {formatNumber(detail.summary.comparedColumnCount ?? detail.summary.comparedColumns.length)}
+                {' · '}
+                {formatNumber(detail.summary.evaluatedColumnCount ?? 0)} evaluated ·{' '}
+                {formatNumber(detail.summary.skippedColumns.length)} skipped
+              </InfoRow>
+              {detail.summary.skippedColumns.length ? (
+                <ul className="checklist">
+                  {detail.summary.skippedColumns.map((item) => (
+                    <li key={item.column}><Stethoscope size={14} />{item.column}: {item.reason}</li>
+                  ))}
+                </ul>
+              ) : null}
+              <InfoRow label="Continuous numeric similarity (KS)">{percent(detail.summary.numericSimilarity)}</InfoRow>
+              <InfoRow label="Ordinal + categorical similarity (TV)">{percent(detail.summary.categoricalSimilarity)}</InfoRow>
+              <InfoRow label="Raw unnormalized overall similarity">{percent(detail.summary.rawOverallSimilarity)}</InfoRow>
             </Card>
             <Card>
               <CardHeader title="Method & limitations" subtitle="Read before interpreting the scores" />

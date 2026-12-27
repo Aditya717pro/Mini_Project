@@ -20,7 +20,7 @@ def test_register_generates_permanent_public_id_and_profile_hides_private_fields
         "/api/v1/auth/register",
         json={
             "email": "public.user@example.org",
-            "password": "correct-horse-1",
+            "password": "Abc123",
             "full_name": "Public User",
             "bio": "Public researcher biography.",
             "organisation": "Example Org",

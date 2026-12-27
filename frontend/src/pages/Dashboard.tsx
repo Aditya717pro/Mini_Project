@@ -95,7 +95,6 @@ export const Dashboard = () => {
     };
   }, [getJobDetails, showUploadAcknowledgement, uploadedJobId]);
 
-  const available = datasets.filter((dataset) => dataset.status === 'Available');
   const monthlyData = useMemo(() => {
     return Array.from({ length: 12 }, (_, index) => {
       const point = new Date();
@@ -176,8 +175,8 @@ export const Dashboard = () => {
         <Link to="/repository" className="stat-card-link" aria-label="View available datasets in My Repository">
           <StatCard
             label="Available Datasets"
-            value={available.length}
-            hint="Ready for research use"
+            value={datasets.length}
+            hint="In My Repository"
             icon={<Database size={20} />}
             tone="info"
           />

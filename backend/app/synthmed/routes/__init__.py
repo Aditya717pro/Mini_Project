@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Any
@@ -68,6 +69,7 @@ from app.synthmed.services import (
     utility_evaluation_service,
     versioning_service,
 )
+from app.synthmed.services.dataset_service import json_safe
 from app.synthmed.services.dataset_service import read_source_dataframe as read_raw_dataframe
 from app.synthmed.services.source_service import (
     create_source_from_repository,
@@ -515,6 +517,20 @@ def get_generation_job(
     return generation_service.job_response(generation_service.get_job(db, job_id, user))
 
 
+@router.post("/generation/jobs/{job_id}/cancel", response_model=SynthMedGenerationJobResponse)
+def cancel_generation_job(
+    job_id: str,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+) -> SynthMedGenerationJobResponse:
+    job = generation_service.get_job(db, job_id, user)
+    job = generation_service.request_cancel_job(
+        db, job, user=user, request=request, reason="Cancelled by user from the SynthMed UI."
+    )
+    return generation_service.job_response(job)
+
+
 @router.get("/generation/jobs/{job_id}/conditions", response_model=SynthMedEvaluationReportResponse)
 def get_generation_job_conditions(
     job_id: str, db: Annotated[Session, Depends(get_db)], user: CurrentUser
@@ -708,6 +724,19 @@ def get_comparison(
     return comparison_service.to_response(comparison_service.get_comparison(db, comparison_id, user))
 
 
+@router.post("/comparisons/{comparison_id}/refresh", response_model=SynthMedComparisonResponse)
+def refresh_comparison(
+    comparison_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> SynthMedComparisonResponse:
+    """Recompute a saved comparison report from its immutable dataset files, preserving history."""
+    row = comparison_service.get_comparison(db, comparison_id, user)
+    comparison_service.refresh_stored_comparison(db, row, settings)
+    return comparison_service.to_response(row)
+
+
 @router.get("/comparisons/{comparison_id}/report/download")
 def download_comparison_report(
     comparison_id: str,
@@ -715,20 +744,32 @@ def download_comparison_report(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser,
     settings: Annotated[Settings, Depends(get_app_settings)],
+    format: str = "json",
 ):
     row = comparison_service.get_comparison(db, comparison_id, user)
-    path = comparison_service.comparison_report_path(row, settings)
+    report = comparison_service.to_response(row).model_dump()
     log_audit(
         db,
         action="synthmed.comparison_report_downloaded",
         resource_type="synthmed_comparison",
         resource_id=row.id,
         actor_id=user.id,
-        details={"source_dataset_id": row.source_dataset_id, "generated_dataset_id": row.generated_dataset_id},
+        details={"source_dataset_id": row.source_dataset_id, "generated_dataset_id": row.generated_dataset_id, "format": format},
         request=request,
     )
     db.commit()
-    return _stream_file(path, "application/json", "comparison_report.json")
+    if format.lower() == "pdf":
+        from app.synthmed.services.comparison_reporting import build_comparison_report_pdf
+        return Response(
+            content=build_comparison_report_pdf(report),
+            media_type="application/pdf",
+            headers={"Content-Disposition": 'attachment; filename="comparison_report.pdf"'},
+        )
+    return Response(
+        content=json.dumps(json_safe(report), indent=2, ensure_ascii=False).encode("utf-8"),
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="comparison_report.json"'},
+    )
 
 
 @router.post(

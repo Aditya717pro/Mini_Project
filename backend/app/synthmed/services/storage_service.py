@@ -1,6 +1,10 @@
 ﻿from __future__ import annotations
 
+import hashlib
+from collections.abc import Iterator
 from pathlib import Path
+
+from fastapi import HTTPException, status
 
 from app.core.config import Settings
 from app.services.storage_paths import resolve_within_root
@@ -56,6 +60,52 @@ class SynthMedStorageService:
 
         return target, relative
 
+    def save_source_from_stream(
+        self,
+        dataset_id: str,
+        original_filename: str,
+        chunks: Iterator[bytes],
+        *,
+        max_bytes: int,
+    ) -> tuple[Path, str, str, int]:
+        """Write uploaded bytes exactly as received, without buffering the whole file."""
+        dataset_id = _safe_component(dataset_id)
+        safe_name = _safe_filename(original_filename)
+        directory = self.sources_root / dataset_id
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / safe_name
+        digest = hashlib.sha256()
+        size = 0
+        with target.open("xb") as handle:
+            for chunk in chunks:
+                if not chunk:
+                    continue
+                size += len(chunk)
+                if size > max_bytes:
+                    handle.close()
+                    target.unlink(missing_ok=True)
+                    try:
+                        directory.rmdir()
+                    except OSError:
+                        pass
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=f"File exceeds the {max_bytes // (1024 * 1024)} MB upload limit.",
+                    )
+                digest.update(chunk)
+                handle.write(chunk)
+        if size == 0:
+            target.unlink(missing_ok=True)
+            try:
+                directory.rmdir()
+            except OSError:
+                pass
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="The uploaded file is empty.",
+            )
+        return target, f"sources/{dataset_id}/{safe_name}", digest.hexdigest(), size
+
     def save_version_snapshot(
         self, dataset_id: str, version_id: str, filename: str, content: bytes, *, kind: str
     ) -> tuple[Path, str]:
@@ -101,13 +151,13 @@ class SynthMedStorageService:
         target.write_bytes(content)
         return target, f"generated/{dataset_id}/{safe_name}"
 
-    def save_report(self, job_id: str, filename: str, content: bytes) -> tuple[Path, str]:
+    def save_report(self, job_id: str, filename: str, content: bytes, *, overwrite: bool = False) -> tuple[Path, str]:
         job_id = _safe_component(job_id)
         safe_name = _safe_filename(filename)
         directory = self.reports_root / job_id
         directory.mkdir(parents=True, exist_ok=True)
         target = directory / safe_name
-        with target.open("xb") as handle:
+        with target.open("wb" if overwrite else "xb") as handle:
             handle.write(content)
         return target, f"reports/{job_id}/{safe_name}"
 

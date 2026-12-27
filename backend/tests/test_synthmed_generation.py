@@ -81,7 +81,7 @@ def register_user(client: TestClient, email: str) -> None:
         REGISTER,
         json={
             "email": email,
-            "password": "SynthMedTest!42",
+            "password": "Synt42",
             "full_name": "CTGAN Tester",
             "organisation": "Test Lab",
             "title": "Researcher",
@@ -91,7 +91,7 @@ def register_user(client: TestClient, email: str) -> None:
 
 
 def auth_headers(client: TestClient, email: str) -> dict[str, str]:
-    response = client.post(LOGIN, json={"email": email, "password": "SynthMedTest!42"})
+    response = client.post(LOGIN, json={"email": email, "password": "Synt42"})
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
@@ -401,7 +401,7 @@ def test_admin_can_view_and_list_other_users_generation_jobs(
     admin = User(
         email="ctgan-admin@example.test",
         full_name="CTGAN Administrator",
-        hashed_password=hash_password("SynthMedTest!42"),
+        hashed_password=hash_password("Synt42"),
         role=UserRole.ADMINISTRATOR,
         organisation="Test Lab",
         title="Administrator",

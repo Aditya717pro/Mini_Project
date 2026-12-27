@@ -22,6 +22,7 @@ import {
   RequestBadge,
   SearchInput,
   StatCard,
+  StepNav,
   Tabs,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
@@ -121,6 +122,13 @@ export const AccessRequests = () => {
       <Card>
         <div className="table-toolbar table-toolbar-wrap">
           <Tabs tabs={tabs} active={tab} onChange={(id) => { setTab(id); setStatus('all'); }} />
+          <StepNav
+            steps={tabs}
+            active={tab}
+            onChange={(id) => { setTab(id); setStatus('all'); }}
+            ariaLabel="Access requests step navigation"
+            backTestId="access-requests-step-back"
+          />
           <div className="toolbar-filters">
             <SearchInput value={search} onChange={setSearch} placeholder="Search requests…" />
             <select className="input input-sm" value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by request status">

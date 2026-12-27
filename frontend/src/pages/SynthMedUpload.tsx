@@ -6,17 +6,26 @@ import {
   FileSpreadsheet,
   FileText,
   FlaskConical,
+  RefreshCw,
   UploadCloud,
   Wand2,
   X,
 } from 'lucide-react';
-import { Alert, Badge, Button, Card, CardHeader, Field, PageHeader, ProgressBar } from '../components/ui';
+import { Alert, BackLink, Badge, Button, Card, CardHeader, Field, PageHeader, ProgressBar } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { extractFile, MAX_FILE_BYTES, UploadValidationError } from '../lib/extract';
 import { formatBytes, formatDateTime, formatNumber } from '../lib/format';
+import { createSubmissionGuard } from '../lib/uploadReliability';
 import type { FileFormat, SynthMedSourceDataset } from '../types';
 
 const ACCEPTED_EXTENSIONS = ['.csv', '.xlsx', '.json'];
+const RECOVERY_KEY = 'meddatahub.synthmed.lastUpload';
+
+interface UploadAttempt {
+  originalFilename: string;
+  checksumSha256: string;
+  datasetName: string;
+}
 
 const extensionToFormat = (filename: string): FileFormat | null => {
   const extension = filename.toLowerCase().slice(filename.lastIndexOf('.'));
@@ -32,9 +41,33 @@ const formatIcon = (format: FileFormat) => {
   return <FileSpreadsheet size={22} />;
 };
 
+const errorStatus = (error: unknown): number =>
+  typeof error === 'object' && error !== null && 'status' in error
+    ? Number((error as { status?: unknown }).status)
+    : 0;
+
+const uploadMayHaveCompleted = (error: unknown): boolean => {
+  const status = errorStatus(error);
+  return status === 0 || status === 408 || status === 502 || status === 504;
+};
+
+const uploadErrorCopy = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : String(error);
+  if (uploadMayHaveCompleted(error)) {
+    return `${message} The server may still have completed the upload. Use “Check upload status” before uploading again.`;
+  }
+  if (errorStatus(error) === 413) {
+    return `${message} Reduce the file size and try again.`;
+  }
+  return message;
+};
+
 export const SynthMedUpload = () => {
-  const { uploadSynthMedSource, getSynthMedSource, notify, user } = useDemo();
+  const { uploadSynthMedSource, getSynthMedSource, refreshSynthMed, notify, user } = useDemo();
   const inputRef = useRef<HTMLInputElement>(null);
+  const submitGuard = useRef(createSubmissionGuard());
+  const abortRef = useRef<AbortController | null>(null);
+  const uploadSequence = useRef(0);
 
   const [file, setFile] = useState<File | null>(null);
   const [format, setFormat] = useState<FileFormat | null>(null);
@@ -46,20 +79,36 @@ export const SynthMedUpload = () => {
   const [fileError, setFileError] = useState('');
   const [nameError, setNameError] = useState('');
   const [uploadError, setUploadError] = useState('');
+  const [canRecoverStatus, setCanRecoverStatus] = useState(false);
+  const [statusWarning, setStatusWarning] = useState('');
+  const [recovering, setRecovering] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [created, setCreated] = useState<SynthMedSourceDataset | null>(null);
 
+  const cancelInFlight = useCallback(() => {
+    uploadSequence.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    submitGuard.current.release();
+  }, []);
+
   useEffect(() => {
     return () => {
+      cancelInFlight();
       if (inputRef.current) inputRef.current.value = '';
     };
-  }, []);
+  }, [cancelInFlight]);
 
   const handleFile = useCallback(
     async (candidate: File) => {
+      cancelInFlight();
+      setUploading(false);
+      setProgress(0);
       setFileError('');
       setUploadError('');
+      setCanRecoverStatus(false);
+      setStatusWarning('');
       setCreated(null);
       setFile(candidate);
       setFormat(extensionToFormat(candidate.name));
@@ -84,7 +133,7 @@ export const SynthMedUpload = () => {
         notify('error', 'File rejected', message);
       }
     },
-    [notify],
+    [cancelInFlight, notify],
   );
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -101,53 +150,138 @@ export const SynthMedUpload = () => {
   };
 
   const clearFile = () => {
+    cancelInFlight();
     setFile(null);
     setFormat(null);
     setLocalChecksum('');
     setRowCount(0);
     setFileError('');
     setUploadError('');
+    setCanRecoverStatus(false);
+    setStatusWarning('');
     setCreated(null);
+    setUploading(false);
     setProgress(0);
+  };
+
+  const recoverStatus = async () => {
+    if (!file) return;
+    setRecovering(true);
+    setStatusWarning('');
+    try {
+      const downloads = await refreshSynthMed();
+      const attempt: UploadAttempt | null = (() => {
+        try {
+          return JSON.parse(window.sessionStorage.getItem(RECOVERY_KEY) || 'null') as UploadAttempt | null;
+        } catch {
+          return null;
+        }
+      })();
+      const match = downloads.sources.find((source) => {
+        if (attempt && source.checksumSha256 === attempt.checksumSha256) return true;
+        return source.originalFilename === file.name && source.checksumSha256 === localChecksum;
+      });
+      if (match) {
+        setCreated(match);
+        setUploadError('');
+        notify('success', 'Upload status recovered', `${match.datasetName} is already stored; no re-upload needed.`);
+      } else {
+        setStatusWarning('No completed upload was found for this file yet. You can retry the upload.');
+      }
+    } catch (error) {
+      setStatusWarning(error instanceof Error ? error.message : 'Could not check upload status.');
+    } finally {
+      setRecovering(false);
+    }
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!submitGuard.current.tryStart()) return;
     setUploadError('');
+    setCanRecoverStatus(false);
+    setStatusWarning('');
     if (!file || !format || fileError) {
       setUploadError('Choose a valid CSV, XLSX or JSON file before uploading.');
+      submitGuard.current.release();
       return;
     }
     if (datasetName.trim().length < 3) {
       setNameError('Enter a dataset name of at least 3 characters.');
+      submitGuard.current.release();
       return;
     }
     setNameError('');
 
+    const sequence = ++uploadSequence.current;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setUploading(true);
     setProgress(0);
+    const currentFile = file;
+    const currentName = datasetName.trim();
+
     try {
-      const id = await uploadSynthMedSource(
-        { file, datasetName: datasetName.trim(), description: description.trim() },
-        setProgress,
+      // A committed upload is already complete once this resolves; any follow-up
+      // status fetch happens separately and can never turn it into a failed upload.
+      const dataset = await uploadSynthMedSource(
+        { file: currentFile, datasetName: currentName, description: description.trim() },
+        (percent) => {
+          if (sequence === uploadSequence.current) setProgress(percent);
+        },
+        controller.signal,
       );
-      const dataset = await getSynthMedSource(id);
+      if (sequence !== uploadSequence.current) return;
+
+      try {
+        window.sessionStorage.setItem(
+          RECOVERY_KEY,
+          JSON.stringify({
+            originalFilename: dataset.originalFilename,
+            checksumSha256: dataset.checksumSha256,
+            datasetName: dataset.datasetName,
+          } satisfies UploadAttempt),
+        );
+      } catch {
+        // Session storage is only a recovery aid.
+      }
       setCreated(dataset);
       notify(
         'success',
         'Source dataset uploaded',
-        `${dataset.datasetName} was stored without modification and its metadata saved.`,
+        `${dataset.datasetName} was stored without modification and validated by the server.`,
       );
+
+      try {
+        const refreshed = await getSynthMedSource(dataset.id);
+        if (sequence === uploadSequence.current) setCreated(refreshed);
+      } catch {
+        if (sequence === uploadSequence.current) {
+          setStatusWarning(
+            'Upload succeeded, but refreshed status is temporarily unavailable. The dataset is stored and ready to generate.',
+          );
+        }
+      }
     } catch (error) {
-      setUploadError(error instanceof Error ? error.message : 'The upload could not be completed.');
+      if (sequence !== uploadSequence.current || controller.signal.aborted) return;
+      setUploadError(uploadErrorCopy(error));
+      setCanRecoverStatus(uploadMayHaveCompleted(error));
     } finally {
-      setUploading(false);
-      setProgress(0);
+      if (abortRef.current === controller) abortRef.current = null;
+      if (sequence === uploadSequence.current) {
+        submitGuard.current.release();
+        setUploading(false);
+        setProgress(0);
+      }
     }
   };
 
+  const checksumMatches = Boolean(created && localChecksum && localChecksum === created.checksumSha256);
+  const checksumMismatch = Boolean(created && localChecksum && localChecksum !== created.checksumSha256);
+
   return (
     <>
+      <BackLink to="/synthmed" label="Back to SynthMed" testId="synthmed-upload-back" />
       <PageHeader
         eyebrow="Synthetic data"
         title="Upload source dataset"
@@ -210,16 +344,22 @@ export const SynthMedUpload = () => {
                 <tr><td>Original filename</td><td>{created.originalFilename}</td></tr>
                 <tr><td>File format</td><td><Badge tone="info">{created.fileFormat}</Badge></td></tr>
                 <tr><td>File size</td><td>{formatBytes(created.fileSizeBytes)}</td></tr>
+                <tr><td>Records (rows)</td><td>{formatNumber(created.rowCount)}</td></tr>
+                <tr><td>Columns</td><td>{formatNumber(created.columnCount)}</td></tr>
                 <tr><td>Upload date and time</td><td>{formatDateTime(created.uploadDate)}</td></tr>
                 <tr><td>Uploaded by</td><td>{created.uploadedBy}</td></tr>
                 <tr><td>Upload status</td><td><Badge tone="success">{created.uploadStatus}</Badge></td></tr>
+                <tr><td>Validation status</td><td><Badge tone={checksumMismatch ? 'warning' : 'success'}>{checksumMismatch ? 'Checksum differs from browser' : 'Passed'}</Badge></td></tr>
+                <tr><td>Generation status</td><td><Badge tone="info">Not started</Badge></td></tr>
                 <tr><td>SHA-256 checksum</td><td><code className="code small">{created.checksumSha256}</code></td></tr>
               </tbody>
             </table>
           </div>
-          {localChecksum && localChecksum !== created.checksumSha256 ? (
+          {checksumMatches ? <p className="muted">Browser and server SHA-256 checksums match; the original bytes are preserved.</p> : null}
+          {checksumMismatch ? (
             <p className="muted">Browser and server checksums differ; the server-stored checksum is authoritative.</p>
           ) : null}
+          {statusWarning ? <Alert tone="warning" title="Status refresh unavailable">{statusWarning}</Alert> : null}
         </Card>
       ) : null}
 
@@ -270,7 +410,25 @@ export const SynthMedUpload = () => {
               </div>
             )}
             {fileError ? <Alert tone="danger" title="File not accepted">{fileError}</Alert> : null}
-            {uploadError ? <Alert tone="danger" title="Upload failed">{uploadError}</Alert> : null}
+            {uploadError ? (
+              <Alert tone="danger" title="Upload failed">
+                <div>{uploadError}</div>
+                {file && canRecoverStatus ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={recovering || uploading}
+                    icon={<RefreshCw size={14} />}
+                    onClick={() => void recoverStatus()}
+                    style={{ marginTop: '8px' }}
+                  >
+                    {recovering ? 'Checking status…' : 'Check upload status'}
+                  </Button>
+                ) : null}
+              </Alert>
+            ) : null}
+            {statusWarning && !created ? <Alert tone="warning" title="Upload status check">{statusWarning}</Alert> : null}
           </Card>
 
           <Card>
@@ -302,9 +460,13 @@ export const SynthMedUpload = () => {
 
           {uploading ? (
             <Card>
-              <CardHeader title="Uploading" subtitle="Sending the original file to the SynthMed API." />
+              <CardHeader title="Uploading source dataset" subtitle="Transferring original bytes to the SynthMed API." />
               <ProgressBar value={progress} tone="info" />
-              <p className="muted">{progress}% transferred</p>
+              <p className="muted">
+                {progress >= 100
+                  ? 'Transfer complete — validating content and saving metadata…'
+                  : `${progress}% transferred`}
+              </p>
             </Card>
           ) : null}
         </div>
