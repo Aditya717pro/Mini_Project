@@ -13,6 +13,7 @@ import {
   PageHeader,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
+import { useGoBack } from '../components/BackArrow';
 import { formatDateTime, formatNumber } from '../lib/format';
 import type { SynthMedLineageEvent } from '../types';
 
@@ -35,6 +36,7 @@ const versionTarget = (event: SynthMedLineageEvent): string | null => {
 
 export const SynthMedLineage = () => {
   const { datasetId = '' } = useParams();
+  const goBack = useGoBack();
   const { synthLineage, getSynthMedDatasetLineage } = useDemo();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -61,7 +63,7 @@ export const SynthMedLineage = () => {
 
   return (
     <>
-      <Link to={`/synthmed/datasets/${datasetId}/versions`} className="back-link"><ArrowLeft size={15} /> Back to version history</Link>
+      <button type="button" className="back-link" onClick={goBack}><ArrowLeft size={15} /> Back</button>
       <PageHeader
         eyebrow={`SynthMed · ${datasetId}`}
         title="Dataset lineage"

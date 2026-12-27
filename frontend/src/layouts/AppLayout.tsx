@@ -22,6 +22,7 @@ import {
 import { useDemo } from '../store/DemoStore';
 import { formatNumber, initials } from '../lib/format';
 import { LoadingState, ToastViewport } from '../components/ui';
+import { BackArrow } from '../components/BackArrow';
 
 // `/etl-process` is the standalone ETL Process workspace; `/etl` reviews and governs
 // pipeline jobs created by repository uploads. Both are kept with distinct labels.
@@ -187,6 +188,7 @@ export const AppLayout = () => {
           >
             <Menu size={20} />
           </button>
+          {location.pathname !== '/' ? <BackArrow /> : null}
           <span className="topbar-title">{currentTitle}</span>
 
           <form className="topbar-search" onSubmit={submitPeopleSearch} role="search" aria-label="Search people" data-testid="topbar-people-search">

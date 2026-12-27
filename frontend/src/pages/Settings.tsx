@@ -15,6 +15,7 @@ import {
   UserCog,
   UserPlus,
 } from 'lucide-react';
+import { useGoBack } from '../components/BackArrow';
 import {
   Alert,
   Badge,
@@ -580,6 +581,7 @@ export const SettingsPage = () => {
 
 export const SettingsSectionPage = () => {
   const { section } = useParams<{ section: string }>();
+  const goBack = useGoBack();
   const meta = sectionMeta.find((item) => item.id === section);
 
   if (!meta || !section) {
@@ -590,7 +592,7 @@ export const SettingsSectionPage = () => {
 
   return (
     <>
-      <Link to="/settings" className="back-link"><ArrowLeft size={15} /> Back to settings</Link>
+      <button type="button" className="back-link" onClick={goBack}><ArrowLeft size={15} /> Back</button>
       <section className="settings-section-hero">
         <span className="settings-section-hero-icon"><Icon size={22} /></span>
         <div>

@@ -15,6 +15,7 @@ import {
   SectionTitle,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
+import { useGoBack } from '../components/BackArrow';
 import { formatBytes, formatDateTime, formatNumber } from '../lib/format';
 import type { DatasetVersionRecord, SynthMedVersionResponse } from '../types';
 
@@ -111,6 +112,7 @@ export const DatasetVersionDetail = () => {
   const { datasetId = '', versionId = '' } = useParams();
   const location = useLocation();
   const isSynth = location.pathname.startsWith('/synthmed');
+  const goBack = useGoBack();
   const {
     role,
     getDatasetVersion,
@@ -183,7 +185,7 @@ export const DatasetVersionDetail = () => {
 
   return (
     <>
-      <Link to={backPath} className="back-link"><ArrowLeft size={15} /> Back to version history</Link>
+      <button type="button" className="back-link" onClick={goBack}><ArrowLeft size={15} /> Back</button>
       <PageHeader
         eyebrow={`${datasetId} · ${view?.kind ?? 'Version'}`}
         title={view ? `${view.label} · version details` : 'Version details'}
