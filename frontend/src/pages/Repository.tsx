@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Database, Download, Eye, FilterX, FlaskConical, GitBranch, History, Layers, Trash2, X } from 'lucide-react';
-import { AccessBadge, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Pagination, SearchInput, StatCard, StatusBadge } from '../components/ui';
+import { ArrowRight, Download, Eye, FilterX, FlaskConical, GitBranch, History, Trash2, X } from 'lucide-react';
+import { AccessBadge, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Pagination, SearchInput, StatusBadge } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { domains } from '../data/mockData';
 import { formatDate, formatNumber } from '../lib/format';
@@ -106,12 +106,6 @@ export const Repository = () => {
     }
   };
 
-  const total = datasets.length;
-  const original = datasets.filter((d) => getType(d) === 'Original').length;
-  const processed = datasets.filter((d) => getType(d) === 'Processed').length;
-  const synthetic = datasets.filter((d) => getType(d) === 'Synthetic').length;
-  const recent = datasets.filter((d) => { const t = new Date(d.createdAt || d.updatedAt).getTime(); return Number.isFinite(t) && Date.now() - t < 30 * 24 * 3600 * 1000; }).length;
-
   return (
     <>
       <PageHeader
@@ -119,14 +113,6 @@ export const Repository = () => {
         title="My Repository"
         description="Explore original, processed, and synthetic datasets with provenance, access controls, and validation metadata."
       />
-
-      <div className="stats-grid">
-        <StatCard label="Total datasets" value={total} hint="All repository records" icon={<Database size={20} />} tone="info" />
-        <StatCard label="Original" value={original} hint="Source datasets" icon={<Database size={20} />} tone="neutral" />
-        <StatCard label="Processed" value={processed} hint="Datasets with versions" icon={<Layers size={20} />} tone="warning" />
-        <StatCard label="Synthetic" value={synthetic} hint="Generated datasets" icon={<FlaskConical size={20} />} tone="purple" />
-        <StatCard label="Recently added" value={recent} hint="Last 30 days" icon={<Database size={20} />} tone="success" />
-      </div>
 
       <Card>
         <div className="repository-toolbar">
