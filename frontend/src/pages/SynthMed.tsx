@@ -12,7 +12,6 @@ export const SynthMed = () => {
   const sourceDatasets = useMemo(() => {
     const term = search.trim().toLowerCase();
     return datasets
-      .filter((dataset) => dataset.status === 'Available')
       .filter((dataset) =>
         !term ||
         dataset.title.toLowerCase().includes(term) ||
@@ -52,8 +51,8 @@ export const SynthMed = () => {
       <div className="stats-grid">
         <StatCard
           label="Repository sources"
-          value={formatNumber(datasets.filter((dataset) => dataset.status === 'Available').length)}
-          hint="Eligible source datasets"
+          value={formatNumber(datasets.length)}
+          hint="Repository datasets"
           icon={<Database size={20} />}
           tone="info"
         />
@@ -83,8 +82,8 @@ export const SynthMed = () => {
       <Card>
         <CardHeader
           title="1. Select a source dataset"
-          subtitle="Only datasets already available in your repository can be used as SynthMed sources."
-          action={<Badge tone="purple">{sourceDatasets.length} available</Badge>}
+          subtitle="Choose any dataset from My Repository as the SynthMed source."
+          action={<Badge tone="purple">{sourceDatasets.length} datasets</Badge>}
         />
         <label className="search-field">
           <Search size={16} />
@@ -98,8 +97,12 @@ export const SynthMed = () => {
         </label>
         {sourceDatasets.length === 0 ? (
           <EmptyState
-            title="No eligible repository datasets"
-            description="No available datasets match this search. Add an authorised dataset to My Repository first, then return to SynthMed."
+            title={datasets.length === 0 ? 'No repository datasets' : 'No matching datasets'}
+            description={
+              datasets.length === 0
+                ? 'Add a dataset to My Repository first, then return to SynthMed.'
+                : 'No datasets match this search.'
+            }
             action={<Link to="/repository"><Badge tone="info">Back to repository</Badge></Link>}
           />
         ) : (
@@ -113,7 +116,7 @@ export const SynthMed = () => {
               >
                 <span className="dataset-select-head">
                   <strong>{dataset.title}</strong>
-                  <Badge tone="success">{dataset.status}</Badge>
+                  <Badge tone={dataset.status === 'Available' ? 'success' : 'info'}>{dataset.status}</Badge>
                 </span>
                 <span className="dataset-select-meta">
                   <Badge tone="info">{dataset.domain}</Badge>

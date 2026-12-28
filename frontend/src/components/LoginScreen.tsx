@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeft, ArrowRight, Database, LockKeyhole, Mail, Smartphone, UserPlus } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, Database, Eye, EyeOff, LockKeyhole, Mail, Smartphone, UserPlus } from 'lucide-react';
 import { Alert, Button, Field } from '../components/ui';
 import { AUTH_NOTICE_KEY } from '../lib/api';
 import { PASSWORD_HINT, PASSWORD_MAX_LENGTH, passwordLengthError } from '../lib/password';
@@ -55,6 +55,7 @@ export const LoginScreen = ({
     typeof window !== 'undefined' && Boolean(window.history.state?.meddatahubAuthMode),
   );
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [registerForm, setRegisterForm] = useState({
     fullName: '',
     email: '',
@@ -337,16 +338,28 @@ export const LoginScreen = ({
               />
             </Field>
             <Field label="Password" htmlFor="login-password">
-              <input
-                id="login-password"
-                name="password"
-                className="input"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={loginForm.password}
-                onChange={(event) => setLoginForm((prev) => ({ ...prev, password: event.target.value }))}
-              />
+              <div className="password-input-wrap">
+                <input
+                  id="login-password"
+                  name="password"
+                  className="input"
+                  type={showLoginPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  value={loginForm.password}
+                  onChange={(event) => setLoginForm((prev) => ({ ...prev, password: event.target.value }))}
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowLoginPassword((value) => !value)}
+                  aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showLoginPassword}
+                  title={showLoginPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showLoginPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </Field>
             <Button type="submit" disabled={busy} icon={<LockKeyhole size={16} />}>
               {busy ? 'Signing in...' : 'Sign in'}
