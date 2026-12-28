@@ -730,7 +730,7 @@ export const EtlProcess = () => {
         onClose={() => setProcessModalOpen(false)}
         detail={
           processVariant === 'error'
-            ? `Failed during: ${progressDetails?.stageLabel || modalJob?.progressStageLabel || modalJob?.currentStage || 'ETL processing'}. The original file was not modified and this job can be retried safely.`
+            ? `The original file was not modified. Review the message above, then retry safely.`
             : processVariant === 'running'
               ? runningDetail
               : modalJob?.status === 'Completed' ? (
