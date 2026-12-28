@@ -192,9 +192,21 @@ export const EtlProcess = () => {
   useEffect(() => {
     const jobId = activeJob?.id;
     if (!jobId || activeJob?.status !== 'Processing') return;
-    const timer = window.setInterval(async () => {
+    let cancelled = false;
+    let inFlight = false;
+    let timer = 0;
+    const schedule = () => {
+      if (cancelled) return;
+      const failures = pollErrorsRef.current;
+      const delay = Math.min(2000 * 2 ** Math.max(0, failures - 1), 15000);
+      timer = window.setTimeout(() => { void poll(); }, delay);
+    };
+    const poll = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
       try {
         const updated = await api.getEtlProcessJob(jobId);
+        if (cancelled) return;
         pollErrorsRef.current = 0;
         setConnectionLost(false);
         setActiveJob(updated);
@@ -207,12 +219,21 @@ export const EtlProcess = () => {
           setProcessError(updated.errorMessage || 'ETL Process failed.');
           if (tab === 'history') void loadHistory();
         }
-      } catch {
+      } catch (error) {
+        if (cancelled) return;
         pollErrorsRef.current += 1;
         if (pollErrorsRef.current >= 2) setConnectionLost(true);
+        console.warn('ETL status poll failed; will retry.', error);
+      } finally {
+        inFlight = false;
+        schedule();
       }
-    }, 750);
-    return () => window.clearInterval(timer);
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [activeJob?.id, activeJob?.status, notify, refresh, tab, loadHistory]);
 
   const onSelectFile = async (candidate: File | null) => {
@@ -411,16 +432,23 @@ export const EtlProcess = () => {
   const progressDetails: Partial<EtlProgressDetails> | null = modalJob?.progressDetails ?? null;
   const activityState = connectionLost ? 'temporarily disconnected' : modalJob?.activityState || 'active';
   const activityMessage = connectionLost
-    ? 'Temporarily disconnected from the server. Progress is saved on the backend; retrying automatically.'
+    ? (modalJob
+        ? 'Connection to the server was lost while checking status. Retrying automatically; no new upload was started.'
+        : 'Connection to the server was lost during upload. Check the backend and retry the upload if it did not complete.')
     : modalJob?.activityMessage || ACTIVITY_MESSAGES[activityState] || '';
   const etlStageLabel = progressDetails?.stageLabel || modalJob?.progressStageLabel || 'Running ETL Process';
-  const etlEtaLabel = modalJob?.status === 'Processing'
-    ? formatEta(progressDetails?.etaSeconds ?? null, progressDetails?.etaState ?? 'calculating')
+  const etlEtaLabel = modalJob?.status === 'Processing' && progressDetails?.etaSeconds != null
+    ? formatEta(progressDetails.etaSeconds, progressDetails.etaState ?? 'reliable')
     : '';
-  const etlElapsed = formatElapsed(
+  const serverElapsed =
     progressDetails?.elapsedSeconds ??
-      (modalJob?.startedAt ? Math.max(0, (Date.now() - Date.parse(modalJob.startedAt)) / 1000) : 0),
-  );
+    (modalJob?.startedAt && modalJob?.progressLastUpdatedAt
+      ? Math.max(
+          0,
+          (Date.parse(modalJob.progressLastUpdatedAt) - Date.parse(modalJob.startedAt)) / 1000,
+        )
+      : 0);
+  const etlElapsed = formatElapsed(serverElapsed);
   const etlSpeed = [
     formatRowsPerSecond(progressDetails?.rowsPerSecond),
     formatThroughput(progressDetails?.bytesPerSecond ?? null),
@@ -438,12 +466,13 @@ export const EtlProcess = () => {
       ? `${formatBytes(transferStats.loadedBytes)} / ${formatBytes(transferStats.totalBytes)}`
       : '';
   const transferSpeed = uploading ? formatThroughput(transferStats?.bytesPerSecond ?? null) : '';
+  const uploadEtaLabel = transferStats?.etaSeconds != null ? formatEta(transferStats.etaSeconds) : '';
   const stageLabel = uploading
     ? [
         `Uploading source file (${Math.round(uploadPercent)}%)`,
         transferDetail,
         transferSpeed,
-        formatEta(transferStats?.etaSeconds ?? null),
+        uploadEtaLabel,
       ]
         .filter(Boolean)
         .join(' · ')
@@ -453,7 +482,7 @@ export const EtlProcess = () => {
       <div className="review-grid">
         <InfoRow label="Uploaded">{transferDetail || `${formatBytes(transferStats?.loadedBytes ?? 0)} / ${formatBytes(file?.size ?? 0)}`}</InfoRow>
         <InfoRow label="Upload speed">{transferSpeed || 'Measuring…'}</InfoRow>
-        <InfoRow label="Estimated time">{formatEta(transferStats?.etaSeconds ?? null)}</InfoRow>
+        {uploadEtaLabel ? <InfoRow label="Estimated time">{uploadEtaLabel}</InfoRow> : null}
       </div>
       <p className="muted small">Upload progress is separate from ETL processing; processing begins once the file reaches the server.</p>
     </div>
@@ -469,7 +498,7 @@ export const EtlProcess = () => {
       ) : null}
       <div className="review-grid">
         <InfoRow label="Current step">{etlStageLabel}</InfoRow>
-        <InfoRow label="Estimated time">{etlEtaLabel}</InfoRow>
+        {etlEtaLabel ? <InfoRow label="Estimated time">{etlEtaLabel}</InfoRow> : null}
         <InfoRow label="Elapsed">{etlElapsed}</InfoRow>
         <InfoRow label="Speed">{etlSpeed || 'Measuring…'}</InfoRow>
       </div>
@@ -730,7 +759,7 @@ export const EtlProcess = () => {
         onClose={() => setProcessModalOpen(false)}
         detail={
           processVariant === 'error'
-            ? `Failed during: ${progressDetails?.stageLabel || modalJob?.progressStageLabel || modalJob?.currentStage || 'ETL processing'}. The original file was not modified and this job can be retried safely.`
+            ? `The original file was not modified. Review the message above, then retry safely.`
             : processVariant === 'running'
               ? runningDetail
               : modalJob?.status === 'Completed' ? (

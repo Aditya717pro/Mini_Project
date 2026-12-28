@@ -74,10 +74,16 @@ import type {
 } from '../types';
 import { describeNetworkFailure } from './uploadReliability.js';
 
-const RAW_BASE = (import.meta.env?.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000')
+const RAW_BASE = (import.meta.env?.VITE_API_BASE_URL ?? '/api/v1')
+  .trim()
   .replace(/\/+$/, '')
-  .replace(/^http:\/\/localhost:8000$/i, 'http://127.0.0.1:8000');
-const API_ROOT = RAW_BASE.endsWith('/api/v1') ? RAW_BASE : `${RAW_BASE}/api/v1`;
+  .replace(/^http:\/\/localhost(?=:|\/|$)/i, 'http://127.0.0.1');
+const API_ROOT =
+  RAW_BASE === ''
+    ? '/api/v1'
+    : RAW_BASE.endsWith('/api/v1')
+      ? RAW_BASE
+      : `${RAW_BASE}/api/v1`;
 const TOKEN_KEY = 'meddatahub.access_token';
 export const AUTH_NOTICE_KEY = 'meddatahub.authNotice';
 
@@ -127,6 +133,15 @@ const detailFromText = (text: string, fallback: string): string => {
   return fallback || 'Request failed';
 };
 
+const shouldRetryRequest = (path: string, options: RequestInit, error: unknown): boolean => {
+  if (!(error instanceof ApiError)) return false;
+  const method = (options.method ?? 'GET').toUpperCase();
+  const safe = method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || (method === 'POST' && path === '/auth/login');
+  if (!safe) return false;
+  if (error.status === 0) return true;
+  return [502, 503, 504].includes(error.status);
+};
+
 const request = async <T>(path: string, options: RequestInit = {}): Promise<T> => {
   const headers = new Headers(options.headers);
   const token = tokenStore.get();
@@ -134,22 +149,39 @@ const request = async <T>(path: string, options: RequestInit = {}): Promise<T> =
   if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  let response: Response;
-  try {
-    response = await fetch(`${API_ROOT}${path}`, { ...options, headers });
-  } catch (error) {
-    throw new ApiError(0, describeNetworkFailure(error, `${API_ROOT}${path}`));
-  }
-  if (!response.ok) {
-    const message = await errorDetail(response);
-    if (response.status === 401) {
-      tokenStore.clear();
-      window.dispatchEvent(new Event('meddatahub:unauthorized'));
+  const attempt = async (): Promise<T> => {
+    let response: Response;
+    try {
+      response = await fetch(`${API_ROOT}${path}`, { ...options, headers });
+    } catch (error) {
+      throw new ApiError(0, describeNetworkFailure(error, `${API_ROOT}${path}`));
     }
-    throw new ApiError(response.status, message);
+    if (!response.ok) {
+      const message = await errorDetail(response);
+      if (response.status === 401) {
+        tokenStore.clear();
+        window.dispatchEvent(new Event('meddatahub:unauthorized'));
+      }
+      throw new ApiError(response.status, message);
+    }
+    if (response.status === 204) return undefined as T;
+    return (await response.json()) as T;
+  };
+
+  let lastError: unknown;
+  for (let attemptIndex = 0; attemptIndex < 3; attemptIndex += 1) {
+    try {
+      return await attempt();
+    } catch (error) {
+      lastError = error;
+      if (attemptIndex < 2 && shouldRetryRequest(path, options, error)) {
+        await new Promise((resolve) => window.setTimeout(resolve, 800 * (attemptIndex + 1)));
+        continue;
+      }
+      throw error;
+    }
   }
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  throw lastError instanceof Error ? lastError : new Error('Request failed');
 };
 
 export interface UploadTransferStats {

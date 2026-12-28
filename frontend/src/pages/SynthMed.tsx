@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Database, FileUp, FlaskConical, Search, ShieldCheck, Wand2 } from 'lucide-react';
-import { Badge, Card, CardHeader, EmptyState, PageHeader, StatCard } from '../components/ui';
+import { ArrowRight, FileUp, Search } from 'lucide-react';
+import { Badge, Card, CardHeader, EmptyState, PageHeader } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { formatNumber } from '../lib/format';
 
 export const SynthMed = () => {
-  const { datasets, synthGenerated } = useDemo();
+  const { datasets } = useDemo();
   const [search, setSearch] = useState('');
 
   const sourceDatasets = useMemo(() => {
@@ -47,37 +47,6 @@ export const SynthMed = () => {
         <li><span>2</span><div><strong>Configure generation</strong><p>Set a genuine CTGAN training job and review the source profile.</p></div></li>
         <li><span>3</span><div><strong>Review and register</strong><p>Preview, download, and optionally add the synthetic output to the repository.</p></div></li>
       </ol>
-
-      <div className="stats-grid">
-        <StatCard
-          label="Repository sources"
-          value={formatNumber(datasets.length)}
-          hint="Repository datasets"
-          icon={<Database size={20} />}
-          tone="info"
-        />
-        <StatCard
-          label="Generated datasets"
-          value={formatNumber(synthGenerated.length)}
-          hint="Saved in SynthMed"
-          icon={<FlaskConical size={20} />}
-          tone="success"
-        />
-        <StatCard
-          label="Synthetic records"
-          value={formatNumber(synthGenerated.reduce((sum, dataset) => sum + dataset.recordCount, 0))}
-          hint="Across generated outputs"
-          icon={<Wand2 size={20} />}
-          tone="purple"
-        />
-        <StatCard
-          label="Governed outputs"
-          value={formatNumber(synthGenerated.filter((dataset) => dataset.repositoryDatasetId).length)}
-          hint="Registered in the repository"
-          icon={<ShieldCheck size={20} />}
-          tone="purple"
-        />
-      </div>
 
       <Card>
         <CardHeader

@@ -869,12 +869,6 @@ export const UploadDataset = () => {
                 onChange={(event) => setField('removeDuplicates', event.target.checked)}
               />
             </label>
-
-            <Alert tone="warning">
-              Uploading does not publish a dataset. Every dataset enters governance review, and file downloads remain
-              disabled for pending or rejected datasets.
-            </Alert>
-
           </Card>
 
           <Card>
