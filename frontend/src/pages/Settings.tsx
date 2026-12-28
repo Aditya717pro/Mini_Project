@@ -469,7 +469,7 @@ const NotificationsSection = () => {
 };
 
 const ApiSection = () => {
-  const apiBase = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').trim() || '/api/v1';
 
   return (
     <Card>
@@ -487,7 +487,7 @@ const ApiSection = () => {
           <span className="info-value"><code className="code small">{apiBase}</code></span>
         </div>
         <div className="info-row">
-          <span className="info-label">API prefix</span>
+          <span className="info-label">Resolved API prefix</span>
           <span className="info-value"><code className="code small">/api/v1</code></span>
         </div>
         <div className="info-row">
