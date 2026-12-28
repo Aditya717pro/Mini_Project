@@ -1,20 +1,3 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Bell,
-  ChevronRight,
-  Database,
-  Download,
-  KeyRound,
-  Lock,
-  LogOut,
-  RefreshCw,
-  Server,
-  ShieldCheck,
-  UserCog,
-  UserPlus,
-} from 'lucide-react';
 import {
   Alert,
   Badge,
@@ -23,7 +6,6 @@ import {
   CardHeader,
   Field,
   LoadingState,
-  SectionTitle,
   StepNav,
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
@@ -49,8 +31,8 @@ const sectionMeta: SectionMeta[] = [
   },
   {
     id: 'security',
-    title: 'Security',
-    subtitle: 'Password, multi-factor authentication and active session',
+    title: 'Password & security',
+    subtitle: 'Password, two-factor authentication and active session',
     icon: ShieldCheck,
   },
   {
@@ -98,6 +80,7 @@ const RoleSection = () => {
 
 const SecuritySection = () => {
   const { user, changePassword, logout } = useDemo();
+  const [view, setView] = useState<'menu' | 'password' | 'mfa' | 'session'>('menu');
   const [password, setPassword] = useState({ current: '', next: '', confirm: '' });
   const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
   const [twoFactor, setTwoFactor] = useState(false);
@@ -115,67 +98,111 @@ const SecuritySection = () => {
     if (changed) setPassword({ current: '', next: '', confirm: '' });
   };
 
+  const items = [
+    { id: 'password' as const, icon: Lock, title: 'Change password', subtitle: 'Update the password for your account' },
+    { id: 'mfa' as const, icon: ShieldCheck, title: 'Two-factor authentication', subtitle: 'Add an extra layer of security' },
+    { id: 'session' as const, icon: KeyRound, title: 'Active session', subtitle: 'Review this device and sign out' },
+  ];
+
+  if (view === 'menu') {
+    return (
+      <Card>
+        <CardHeader title="Password & security" subtitle="Manage your sign-in and security settings" action={<ShieldCheck size={18} className="muted-icon" />} />
+        <div className="settings-panel" style={{ border: 0, boxShadow: 'none', background: 'transparent' }}>
+          {items.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button key={item.id} type="button" className="settings-row" onClick={() => setView(item.id)}>
+                <span className="settings-row-icon"><Icon size={20} /></span>
+                <span className="settings-row-text">
+                  <strong>{item.title}</strong>
+                  <span>{item.subtitle}</span>
+                </span>
+                <ChevronRight size={18} className="settings-row-chevron" />
+              </button>
+            );
+          })}
+        </div>
+      </Card>
+    );
+  }
+
+  if (view === 'password') {
+    return (
+      <Card>
+        <button type="button" className="back-link" onClick={() => setView('menu')} style={{ marginBottom: 12 }}>
+          <ArrowLeft size={15} /> Back
+        </button>
+        <CardHeader title="Change password" subtitle="Choose a strong password you don't use elsewhere" action={<Lock size={18} className="muted-icon" />} />
+        <form onSubmit={submitPassword} className="form-grid">
+          <Field label="Current password" error={passwordErrors.current} htmlFor="current-password">
+            <input
+              id="current-password"
+              className="input"
+              type="password"
+              autoComplete="current-password"
+              value={password.current}
+              onChange={(event) => setPassword((prev) => ({ ...prev, current: event.target.value }))}
+            />
+          </Field>
+          <div className="span-2" />
+          <Field label="New password" error={passwordErrors.next} hint="Minimum 10 characters. Stored as a PBKDF2 hash." htmlFor="new-password">
+            <input
+              id="new-password"
+              className="input"
+              type="password"
+              autoComplete="new-password"
+              value={password.next}
+              onChange={(event) => setPassword((prev) => ({ ...prev, next: event.target.value }))}
+            />
+          </Field>
+          <Field label="Confirm new password" error={passwordErrors.confirm} htmlFor="confirm-password">
+            <input
+              id="confirm-password"
+              className="input"
+              type="password"
+              autoComplete="new-password"
+              value={password.confirm}
+              onChange={(event) => setPassword((prev) => ({ ...prev, confirm: event.target.value }))}
+            />
+          </Field>
+          <div className="span-2 form-actions">
+            <Button type="submit" variant="secondary" icon={<Lock size={16} />}>Update password</Button>
+          </div>
+        </form>
+      </Card>
+    );
+  }
+
+  if (view === 'mfa') {
+    return (
+      <Card>
+        <button type="button" className="back-link" onClick={() => setView('menu')} style={{ marginBottom: 12 }}>
+          <ArrowLeft size={15} /> Back
+        </button>
+        <CardHeader title="Two-factor authentication" subtitle="Manage an extra verification step" action={<ShieldCheck size={18} className="muted-icon" />} />
+        <label className="toggle-row">
+          <div>
+            <strong>Require an authenticator code</strong>
+            <span>Not implemented. TOTP enrolment must be designed and verified server-side before production use.</span>
+          </div>
+          <input
+            type="checkbox"
+            className="toggle-input"
+            checked={twoFactor}
+            onChange={(event) => setTwoFactor(event.target.checked)}
+          />
+        </label>
+      </Card>
+    );
+  }
+
   return (
     <Card>
-      <CardHeader title="Security" subtitle="Password and multi-factor preferences" action={<ShieldCheck size={18} className="muted-icon" />} />
-      <Alert tone="info" title="Forgot your password?" style={{ marginBottom: 16 }}>
-        This form changes the password of your signed-in account directly and does not send a reset email.
-        Use “Forgot password? Reset with your email” on the sign-in screen to get a reset link for your email address.
-      </Alert>
-      <form onSubmit={submitPassword} className="form-grid">
-        <Field label="Current password" error={passwordErrors.current} htmlFor="current-password">
-          <input
-            id="current-password"
-            className="input"
-            type="password"
-            autoComplete="current-password"
-            value={password.current}
-            onChange={(event) => setPassword((prev) => ({ ...prev, current: event.target.value }))}
-          />
-        </Field>
-        <div className="span-2" />
-        <Field label="New password" error={passwordErrors.next} hint={`${PASSWORD_HINT} Stored as a PBKDF2 hash.`} htmlFor="new-password">
-          <input
-            id="new-password"
-            className="input"
-            type="password"
-            autoComplete="new-password"
-            maxLength={PASSWORD_MAX_LENGTH}
-            value={password.next}
-            onChange={(event) => setPassword((prev) => ({ ...prev, next: event.target.value }))}
-          />
-        </Field>
-        <Field label="Confirm new password" error={passwordErrors.confirm} htmlFor="confirm-password">
-          <input
-            id="confirm-password"
-            className="input"
-            type="password"
-            autoComplete="new-password"
-            maxLength={PASSWORD_MAX_LENGTH}
-            value={password.confirm}
-            onChange={(event) => setPassword((prev) => ({ ...prev, confirm: event.target.value }))}
-          />
-        </Field>
-        <div className="span-2 form-actions">
-          <Button type="submit" variant="secondary" icon={<Lock size={16} />}>Update password</Button>
-        </div>
-      </form>
-
-      <SectionTitle>Multi-factor authentication</SectionTitle>
-      <label className="toggle-row">
-        <div>
-          <strong>Require an authenticator code</strong>
-          <span>Not implemented. TOTP enrolment must be designed and verified server-side before production use.</span>
-        </div>
-        <input
-          type="checkbox"
-          className="toggle-input"
-          checked={twoFactor}
-          onChange={(event) => setTwoFactor(event.target.checked)}
-        />
-      </label>
-
-      <SectionTitle>Active session</SectionTitle>
+      <button type="button" className="back-link" onClick={() => setView('menu')} style={{ marginBottom: 12 }}>
+        <ArrowLeft size={15} /> Back
+      </button>
+      <CardHeader title="Active session" subtitle="Signed-in device and session controls" action={<KeyRound size={18} className="muted-icon" />} />
       <div className="session-row">
         <KeyRound size={16} />
         <div>

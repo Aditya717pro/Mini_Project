@@ -4,7 +4,6 @@ import {
   Activity,
   ArrowLeft,
   Bell,
-  ClipboardList,
   Database,
   FlaskConical,
   GitCompare,
@@ -25,11 +24,8 @@ import { useDemo } from '../store/DemoStore';
 import { formatNumber, initials } from '../lib/format';
 import { LoadingState, ToastViewport } from '../components/ui';
 
-// `/etl-process` is the standalone ETL Process workspace; `/etl` reviews and governs
-// pipeline jobs created by repository uploads. Both are kept with distinct labels.
 const etlNavItems = [
   { to: '/etl-process', label: 'ETL Process', icon: Workflow, end: false },
-  { to: '/etl', label: 'ETL Job Review', icon: ClipboardList, end: false },
 ];
 
 const mainNavGroups = [
@@ -99,19 +95,15 @@ const fallbackBackPath = (pathname: string): string | null => {
 export const AppLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [peopleSearch, setPeopleSearch] = useState('');
-  const { user, role, requests, jobs, datasets, logout } = useDemo();
+  const { user, role, requests, datasets, logout } = useDemo();
   const navigate = useNavigate();
   const location = useLocation();
   const inSynthMed = location.pathname.startsWith('/synthmed');
   const activeNavGroups = inSynthMed ? synthMedNavGroups : mainNavGroups;
 
   const pendingIncoming = requests.filter((request) => request.direction === 'Incoming' && request.status === 'Pending').length;
-  const activeJobs = jobs.filter((job) =>
-    ['Queued', 'Profiling', 'Review required', 'Approved', 'Processing', 'Running'].includes(job.status),
-  ).length;
   const badgeFor = (to: string) => {
     if (to === '/access-requests') return pendingIncoming;
-    if (to === '/etl') return activeJobs;
     return 0;
   };
 

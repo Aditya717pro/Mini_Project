@@ -596,12 +596,6 @@ export const UploadDataset = () => {
               }}>
                 View dataset
               </Button>
-              <Button variant="secondary" onClick={() => {
-                clearEtlSession();
-                navigate(`/etl?job=${encodeURIComponent(autoEtlJob?.id || '')}`);
-              }}>
-                View ETL report
-              </Button>
               <Button variant="ghost" onClick={() => {
                 clearEtlSession();
                 setAutoEtlStage('idle');
@@ -615,23 +609,12 @@ export const UploadDataset = () => {
           ) : autoEtlStage === 'failed' ? (
             <>
               <Button onClick={() => void retryEtl()}>Retry</Button>
-              <Button variant="secondary" onClick={() => {
-                clearEtlSession();
-                navigate('/etl');
-              }}>
-                Open ETL Job Review
-              </Button>
               <Button variant="ghost" onClick={closeEtlModal}>Try another upload</Button>
             </>
           ) : autoEtlStatusError ? (
             <>
               <Button onClick={() => void retryStatusFetch()}>Retry status</Button>
-              <Button variant="secondary" onClick={() => {
-                clearEtlSession();
-                navigate('/etl');
-              }}>
-                Open ETL Job Review
-              </Button>
+              <Button variant="ghost" onClick={closeEtlModal}>Close</Button>
             </>
           ) : (
             <span className="muted small">Keep this window open until processing finishes.</span>

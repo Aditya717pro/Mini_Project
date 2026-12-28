@@ -15,12 +15,11 @@ import {
 import {
   ArrowRight,
   CheckCircle2,
-  Database,
   UploadCloud,
   Wand2,
   Workflow,
 } from 'lucide-react';
-import { Button, Card, CardHeader, StatCard } from '../components/ui';
+import { Button, Card, CardHeader } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { domains } from '../data/mockData';
 import { formatNumber } from '../lib/format';
@@ -62,7 +61,7 @@ const tooltipStyle = {
   boxShadow: 'var(--shadow)',
 };
 
-const CHART_PALETTE = ['#40566B', '#78958A', '#527A9B', '#B9C9BE', '#477B62'];
+const CHART_PALETTE = ['#163A5F', '#4A90C8', '#2E6FA3', '#9FCCEA', '#6AAFE0'];
 
 export const Dashboard = () => {
   const { datasets, jobs, getJobDetails } = useDemo();
@@ -163,25 +162,13 @@ export const Dashboard = () => {
               <Link to={`/datasets/${uploadedDatasetId}`}>
                 <Button icon={<ArrowRight size={16} />}>View uploaded dataset</Button>
               </Link>
-              <Link to={`/etl?job=${encodeURIComponent(uploadedJobId)}`}>
-                <Button variant="secondary">View final ETL summary</Button>
+              <Link to="/repository">
+                <Button variant="secondary">Open repository</Button>
               </Link>
             </div>
           </div>
         </Card>
       ) : null}
-
-      <div className="stats-grid" style={{ width: '100%' }}>
-        <Link to="/repository" className="stat-card-link" aria-label="View available datasets in My Repository">
-          <StatCard
-            label="Available Datasets"
-            value={datasets.length}
-            hint="In My Repository"
-            icon={<Database size={20} />}
-            tone="info"
-          />
-        </Link>
-      </div>
 
       {/* Graphs & Plots row 1: Domain distribution + Monthly trend */}
       <div className="grid-2" style={{ width: '100%' }}>
@@ -231,20 +218,20 @@ export const Dashboard = () => {
               <AreaChart data={monthlyData} margin={{ top: 12, right: 16, left: -16, bottom: 8 }}>
                 <defs>
                   <linearGradient id="areaFillUploads" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#40566B" stopOpacity={0.22} />
-                    <stop offset="95%" stopColor="#40566B" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#163A5F" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="#163A5F" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="areaFillPublished" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#78958A" stopOpacity={0.18} />
-                    <stop offset="95%" stopColor="#78958A" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#4A90C8" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#4A90C8" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--text-2)' }} axisLine={{ stroke: 'var(--border)' }} tickLine={false} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--text-2)' }} axisLine={false} tickLine={false} />
                 <Tooltip contentStyle={tooltipStyle} />
-                <Area type="monotone" dataKey="uploads" name="Uploads" stroke="#40566B" strokeWidth={2.5} fill="url(#areaFillUploads)" />
-                <Area type="monotone" dataKey="published" name="Published" stroke="#78958A" strokeWidth={2} fill="url(#areaFillPublished)" />
+                <Area type="monotone" dataKey="uploads" name="Uploads" stroke="#163A5F" strokeWidth={2.5} fill="url(#areaFillUploads)" />
+                <Area type="monotone" dataKey="published" name="Published" stroke="#4A90C8" strokeWidth={2} fill="url(#areaFillPublished)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
