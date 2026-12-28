@@ -133,10 +133,13 @@ const detailFromText = (text: string, fallback: string): string => {
   return fallback || 'Request failed';
 };
 
-const shouldRetryNetworkFailure = (path: string, options: RequestInit): boolean => {
+const shouldRetryRequest = (path: string, options: RequestInit, error: unknown): boolean => {
+  if (!(error instanceof ApiError)) return false;
   const method = (options.method ?? 'GET').toUpperCase();
-  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
-  return method === 'POST' && path === '/auth/login';
+  const safe = method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || (method === 'POST' && path === '/auth/login');
+  if (!safe) return false;
+  if (error.status === 0) return true;
+  return [502, 503, 504].includes(error.status);
 };
 
 const request = async <T>(path: string, options: RequestInit = {}): Promise<T> => {
@@ -165,15 +168,20 @@ const request = async <T>(path: string, options: RequestInit = {}): Promise<T> =
     return (await response.json()) as T;
   };
 
-  try {
-    return await attempt();
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 0 && shouldRetryNetworkFailure(path, options)) {
-      await new Promise((resolve) => window.setTimeout(resolve, 1200));
+  let lastError: unknown;
+  for (let attemptIndex = 0; attemptIndex < 3; attemptIndex += 1) {
+    try {
       return await attempt();
+    } catch (error) {
+      lastError = error;
+      if (attemptIndex < 2 && shouldRetryRequest(path, options, error)) {
+        await new Promise((resolve) => window.setTimeout(resolve, 800 * (attemptIndex + 1)));
+        continue;
+      }
+      throw error;
     }
-    throw error;
   }
+  throw lastError instanceof Error ? lastError : new Error('Request failed');
 };
 
 export interface UploadTransferStats {
