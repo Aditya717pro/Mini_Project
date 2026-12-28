@@ -81,22 +81,49 @@ function start(name, child) {
 const frontendProcess = spawnNpm(['--prefix', 'frontend', 'run', 'dev'], root);
 start('frontend', frontendProcess);
 
-const backendProcess = spawn(
-  venvPython,
-  [
-    '-m',
-    'uvicorn',
-    'app.main:app',
-    '--loop',
-    'app.uvicorn_loop:selector_loop_factory',
-    '--host',
-    '127.0.0.1',
-    '--port',
-    '8000',
-  ],
-  { cwd: backend, stdio: 'inherit', env: { ...process.env } },
-);
-start('backend', backendProcess);
+let backendRestarts = 0;
+let backendStartedAt = Date.now();
+
+function startBackend() {
+  const backendProcess = spawn(
+    venvPython,
+    [
+      '-m',
+      'uvicorn',
+      'app.main:app',
+      '--loop',
+      'app.uvicorn_loop:selector_loop_factory',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '8000',
+    ],
+    { cwd: backend, stdio: 'inherit', env: { ...process.env } },
+  );
+  children.push(backendProcess);
+  backendStartedAt = Date.now();
+  backendProcess.on('error', (error) => {
+    console.error(`[backend] failed to start: ${error.message}`);
+  });
+  backendProcess.on('exit', (code, signal) => {
+    if (shuttingDown) return;
+    console.error(`[backend] stopped (code ${code ?? 'null'}, signal ${signal ?? 'none'})`);
+    const uptimeMs = Date.now() - backendStartedAt;
+    if (uptimeMs > 30_000) backendRestarts = 0;
+    backendRestarts += 1;
+    if (backendRestarts > 5) {
+      console.error('[backend] stopped repeatedly. Fix the backend error, then restart with "npm run dev".');
+      return;
+    }
+    const delayMs = Math.min(1000 * backendRestarts, 5000);
+    console.error(`[backend] restarting in ${delayMs / 1000}s...`);
+    setTimeout(() => {
+      if (!shuttingDown) startBackend();
+    }, delayMs);
+  });
+}
+
+startBackend();
 
 console.log('MedDataHub development servers starting');
 console.log('  Frontend: http://localhost:5173');
