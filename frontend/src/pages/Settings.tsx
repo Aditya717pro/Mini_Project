@@ -1,3 +1,20 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Bell,
+  ChevronRight,
+  Database,
+  Download,
+  KeyRound,
+  Lock,
+  LogOut,
+  RefreshCw,
+  Server,
+  ShieldCheck,
+  UserCog,
+  UserPlus,
+} from 'lucide-react';
 import {
   Alert,
   Badge,
@@ -10,7 +27,7 @@ import {
 } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { api } from '../lib/api';
-import { PASSWORD_HINT, PASSWORD_MAX_LENGTH, passwordLengthError } from '../lib/password';
+import { passwordLengthError } from '../lib/password';
 import { roleDescriptions } from '../data/mockData';
 import { formatDate, initials } from '../lib/format';
 import type { AccessRequest, PublicUserSummary, UserListPage } from '../types';

@@ -192,9 +192,14 @@ export const EtlProcess = () => {
   useEffect(() => {
     const jobId = activeJob?.id;
     if (!jobId || activeJob?.status !== 'Processing') return;
-    const timer = window.setInterval(async () => {
+    let cancelled = false;
+    let inFlight = false;
+    const poll = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
       try {
         const updated = await api.getEtlProcessJob(jobId);
+        if (cancelled) return;
         pollErrorsRef.current = 0;
         setConnectionLost(false);
         setActiveJob(updated);
@@ -207,12 +212,21 @@ export const EtlProcess = () => {
           setProcessError(updated.errorMessage || 'ETL Process failed.');
           if (tab === 'history') void loadHistory();
         }
-      } catch {
+      } catch (error) {
+        if (cancelled) return;
         pollErrorsRef.current += 1;
         if (pollErrorsRef.current >= 2) setConnectionLost(true);
+        console.warn('ETL status poll failed; will retry.', error);
+      } finally {
+        inFlight = false;
       }
-    }, 750);
-    return () => window.clearInterval(timer);
+    };
+    void poll();
+    const timer = window.setInterval(() => { void poll(); }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [activeJob?.id, activeJob?.status, notify, refresh, tab, loadHistory]);
 
   const onSelectFile = async (candidate: File | null) => {

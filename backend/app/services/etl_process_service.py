@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import threading
 import time
@@ -50,6 +51,9 @@ from app.services.storage_service import StorageService
 from app.services.upload_service import create_upload
 from app.utils.uploads import format_for_extension, validate_upload
 
+logger = logging.getLogger(__name__)
+
+STALLED_PROGRESS_FAIL_SECONDS = 900
 AVAILABLE_DOWNLOAD_FORMATS = ["CSV"]
 STAGE_ORDER = ("extract", "transform", "load", "verify")
 STAGE_LABELS = {
@@ -257,6 +261,31 @@ def _fail_job(db: Session, job: EtlProcessJob, message: str) -> None:
     job.completed_at = _now()
     _append_log(job, "failed", message, level="ERROR")
     db.commit()
+
+
+def _recover_stalled_job(db: Session, job: EtlProcessJob) -> bool:
+    if job.status != "Processing":
+        return False
+    activity_state, _message, worker_alive = _activity(job)
+    if activity_state != "stalled":
+        return False
+    updated = _parse_iso(job.progress_last_updated_at) or _parse_iso(job.started_at) or _parse_iso(job.created_at)
+    age = max(0.0, (_now() - updated).total_seconds()) if updated else 0.0
+    if worker_alive is not False and age < STALLED_PROGRESS_FAIL_SECONDS:
+        return False
+    stage = job.progress_stage_label or job.current_stage or "processing"
+    reason = (
+        "the background worker is no longer running"
+        if worker_alive is False
+        else f"no progress update for {int(age)} seconds"
+    )
+    message = (
+        f"ETL Process stopped while {stage}: {reason}. "
+        "The original uploaded file is unchanged; upload it again to retry."
+    )
+    logger.warning("ETL Process job %s failed: %s", job.id, message)
+    _fail_job(db, job, message)
+    return True
 
 
 def _stages(job: EtlProcessJob) -> list[EtlProcessStageResponse]:
@@ -681,6 +710,8 @@ def list_jobs(
     safe_page = max(1, int(page))
     safe_size = max(1, min(50, int(page_size)))
     jobs = db.scalars(statement.offset((safe_page - 1) * safe_size).limit(safe_size)).all()
+    for job in jobs:
+        _recover_stalled_job(db, job)
     return EtlProcessListResponse(
         items=[_to_list_item(job) for job in jobs],
         total=total,
@@ -690,7 +721,9 @@ def list_jobs(
 
 
 def get_job_detail(db: Session, job_id: str, user: User) -> EtlProcessJobResponse:
-    return _to_response(_accessible_job(db, job_id, user))
+    job = _accessible_job(db, job_id, user)
+    _recover_stalled_job(db, job)
+    return _to_response(job)
 
 
 def get_latest_job(db: Session, user: User) -> EtlProcessJobResponse | None:
@@ -700,7 +733,10 @@ def get_latest_job(db: Session, user: User) -> EtlProcessJobResponse | None:
         .order_by(EtlProcessJob.created_at.desc(), EtlProcessJob.id.desc())
         .limit(1)
     )
-    return _to_response(job) if job is not None else None
+    if job is None:
+        return None
+    _recover_stalled_job(db, job)
+    return _to_response(job)
 
 
 def get_report(db: Session, job_id: str, user: User) -> EtlProcessReportResponse:

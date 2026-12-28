@@ -83,6 +83,7 @@ start('frontend', frontendProcess);
 
 let backendRestarts = 0;
 let backendStartedAt = Date.now();
+let backendChild = null;
 
 function startBackend() {
   const backendProcess = spawn(
@@ -100,6 +101,11 @@ function startBackend() {
     ],
     { cwd: backend, stdio: 'inherit', env: { ...process.env } },
   );
+  if (backendChild !== null) {
+    const index = children.indexOf(backendChild);
+    if (index >= 0) children.splice(index, 1);
+  }
+  backendChild = backendProcess;
   children.push(backendProcess);
   backendStartedAt = Date.now();
   backendProcess.on('error', (error) => {
