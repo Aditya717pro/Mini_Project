@@ -1,17 +1,30 @@
+import hashlib
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
-from app.models.enums import UserRole
+from app.models.audit import AuditLog
+from app.models.enums import FileFormat, UserRole
+from app.models.etl_process import EtlProcessJob
 from app.models.user import User
 from tests.test_workflows import login
+
+ILPD_CSV = Path(__file__).parent / "fixtures" / "ilpd.csv"
+ILPD_CHECKSUM = "84feac16488de5cf89bd22bd802c77f25841fe93e9ddd32355683e94d46c3425"
+ILPD_PROCESSED_CHECKSUM = "e4317a34802fb5b239f65ff7641c0bef88b119f7f61a3c6e80a8394e7eea7115"
 
 
 def _create_contributor(db: Session, email: str) -> User:
     user = User(
         email=email,
         full_name=email.split("@")[0].replace(".", " ").title(),
-        hashed_password=hash_password("correct-horse-1"),
+        hashed_password=hash_password("Abc123"),
         role=UserRole.CONTRIBUTOR,
         organisation="Synthetic Test Organisation",
         title="Researcher",
@@ -243,4 +256,184 @@ def test_etl_process_reports_progress_details_and_latest_job(
     assert latest.status_code == 200
     assert latest.json()["id"] == job["id"]
     assert client.get("/api/v1/etl-process/jobs/latest", headers=other_headers).json() is None
+
+
+def _etl_process_audit_actions(db: Session, job_id: str) -> list[str]:
+    return list(
+        db.scalars(
+            select(AuditLog.action)
+            .where(AuditLog.resource_id == job_id)
+            .order_by(AuditLog.created_at.asc(), AuditLog.id.asc())
+        ).all()
+    )
+
+
+def _post_ilpd(client: TestClient, headers: dict[str, str], content: bytes):
+    return client.post(
+        "/api/v1/etl-process/jobs",
+        headers=headers,
+        files={"file": ("Indian Liver Patient Dataset (ILPD).csv", content, "text/csv")},
+        data={"title": "Indian Liver Patient Dataset (ILPD)"},
+    )
+
+
+def test_etl_process_ilpd_headerless_csv_is_processed_without_modifying_original(
+    client: TestClient,
+    db_session: Session,
+    app,
+) -> None:
+    from app.services.storage_service import StorageService
+
+    _create_contributor(db_session, "etl.ilpd@example.org")
+    headers = login(client, "etl.ilpd@example.org")
+    content = ILPD_CSV.read_bytes()
+    assert len(content) == 23755
+    assert hashlib.sha256(content).hexdigest() == ILPD_CHECKSUM
+
+    created = _post_ilpd(client, headers, content)
+    assert created.status_code == 201, created.text
+    job = created.json()
+    job_id = job["id"]
+
+    assert job["status"] == "Completed"
+    assert job["errorMessage"] is None
+    assert job["progress"] == 100
+    assert job["progressStageKey"] == "completing"
+    assert job["progressStageStatus"] == "Completed"
+    assert job["progressLastUpdatedAt"]
+    assert job["activityState"] == "completed"
+    assert job["rowsIn"] == 582 and job["rowsOut"] == 578
+    assert job["columnsIn"] == 11 and job["columnsOut"] == 11
+    assert job["checksumSha256"] == ILPD_CHECKSUM
+    assert job["processedChecksumSha256"] == ILPD_PROCESSED_CHECKSUM
+    assert job["etlQualityReport"]["verificationPassed"] is True
+
+    summary = job["summary"]
+    assert summary["missing_value_analysis"]["strategy"] == "majority_cleanup"
+    assert summary["missing_value_analysis"]["totalMissingValues"] == 4
+    assert summary["preservation"]["rowsRemovedByMissingValues"] == 4
+    assert summary["preservation"]["columnsPreserved"] is True
+    assert summary["preservation"]["duplicatesDetected"] == 13
+    assert summary["preservation"]["duplicatesRemoved"] == 0
+    assert summary["load_verification"]["passed"] is True
+    assert summary["load_verification"]["originalChecksumSha256"] == ILPD_CHECKSUM
+    assert summary["load_verification"]["processedChecksumSha256"] == ILPD_PROCESSED_CHECKSUM
+    assert summary["validation_summary"]["errorFindings"] == 0
+    assert summary["validation_summary"]["warningFindings"] == 0
+    assert all(entry["level"] != "ERROR" for entry in job["logs"])
+
+    record = db_session.get(EtlProcessJob, job_id)
+    storage = StorageService(app.state.settings)
+    raw_path = storage.resolve(record.raw_file_path, kind="raw")
+    processed_path = storage.resolve(record.processed_file_path, kind="processed")
+    assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == ILPD_CHECKSUM
+    assert hashlib.sha256(processed_path.read_bytes()).hexdigest() == ILPD_PROCESSED_CHECKSUM
+    assert len(processed_path.read_text(encoding="utf-8").splitlines()) == 579
+
+    download = client.get(f"/api/v1/etl-process/jobs/{job_id}/download", headers=headers)
+    assert download.status_code == 200
+    assert hashlib.sha256(download.content).hexdigest() == ILPD_PROCESSED_CHECKSUM
+
+    preview = client.get(f"/api/v1/etl-process/jobs/{job_id}/preview?limit=3", headers=headers)
+    assert preview.status_code == 200
+    assert preview.json()["rowCount"] == 578 and preview.json()["columnCount"] == 11
+    assert preview.json()["columns"] == ["65", "Female", "0.7", "0.1", "187", "16", "18", "6.8", "3.3", "0.9", "1"]
+
+    assert _etl_process_audit_actions(db_session, job_id) == [
+        "etl_process.created",
+        "etl_process.completed",
+    ]
+    listed = client.get("/api/v1/etl-process/jobs", headers=headers)
+    assert listed.status_code == 200 and listed.json()["total"] == 1
+    assert client.get("/api/v1/etl-process/jobs/latest", headers=headers).json()["id"] == job_id
+
+
+def test_etl_process_ilpd_retry_after_commit_failure_has_no_duplicate_outputs_or_audit(
+    client: TestClient,
+    db_session: Session,
+    app,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _create_contributor(db_session, "etl.ilpd.retry@example.org")
+    headers = login(client, "etl.ilpd.retry@example.org")
+    content = ILPD_CSV.read_bytes()
+    processed_root = Path(app.state.settings.processed_storage_dir)
+
+    real_commit = db_session.commit
+    calls = {"count": 0}
+
+    def fail_first_commit() -> None:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise OperationalError(
+                "INSERT INTO etl_process_jobs",
+                {},
+                Exception("table etl_process_jobs has no column named progress_stage_key"),
+            )
+        real_commit()
+
+    monkeypatch.setattr(db_session, "commit", fail_first_commit)
+    with pytest.raises(OperationalError):
+        _post_ilpd(client, headers, content)
+    db_session.rollback()
+
+    assert calls["count"] == 1
+    assert db_session.scalar(select(func.count()).select_from(EtlProcessJob)) == 0
+    assert list(db_session.scalars(select(AuditLog.action).where(AuditLog.action.like("etl_process.%")))) == []
+    assert not list(processed_root.rglob("*processed.csv"))
+
+    monkeypatch.setattr(db_session, "commit", real_commit)
+    retried = _post_ilpd(client, headers, content)
+    assert retried.status_code == 201, retried.text
+    job = retried.json()
+    assert job["status"] == "Completed"
+    assert job["checksumSha256"] == ILPD_CHECKSUM
+    assert job["processedChecksumSha256"] == ILPD_PROCESSED_CHECKSUM
+    assert job["rowsIn"] == 582 and job["rowsOut"] == 578
+
+    assert db_session.scalar(select(func.count()).select_from(EtlProcessJob)) == 1
+    assert _etl_process_audit_actions(db_session, job["id"]) == [
+        "etl_process.created",
+        "etl_process.completed",
+    ]
+    assert len(list(processed_root.rglob("*processed.csv"))) == 1
+    assert len(list(processed_root.rglob("*transform-log.json"))) == 1
+
+
+def test_etl_process_activity_handles_datetime_progress_timestamps(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    from app.services import etl_process_service
+
+    user = _create_contributor(db_session, "etl.activity@example.org")
+    now_utc = datetime.now(UTC)
+    assert etl_process_service._parse_iso("2026-12-28T06:46:55+00:00") == datetime(
+        2026, 12, 28, 6, 46, 55, tzinfo=UTC
+    )
+    assert etl_process_service._parse_iso(now_utc.replace(tzinfo=None)) == now_utc
+    assert etl_process_service._parse_iso(None) is None
+
+    job = EtlProcessJob(
+        id="activity-job",
+        owner_id=user.id,
+        title="Processing ILPD",
+        original_filename="ilpd.csv",
+        file_format=FileFormat.CSV,
+        checksum_sha256=ILPD_CHECKSUM,
+        file_size_bytes=23755,
+        raw_file_path="raw/activity-job.csv",
+        status="Processing",
+        current_stage="uploading",
+    )
+    # SQLite DateTime(timezone=True) values are returned as naive Python datetimes.
+    job.progress_last_updated_at = now_utc.replace(tzinfo=None)
+    state, _message, _alive = etl_process_service._activity(job)
+    assert state == "active"
+
+    job.progress_last_updated_at = None
+    job.started_at = (now_utc - timedelta(minutes=5)).replace(tzinfo=None)
+    state, message, _alive = etl_process_service._activity(job)
+    assert state == "stalled"
+    assert "No ETL progress update for" in message
 

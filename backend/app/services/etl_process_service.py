@@ -109,7 +109,9 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _parse_iso(value: str | None) -> datetime | None:
+def _parse_iso(value: str | datetime | None) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
     if not value:
         return None
     try:
@@ -144,7 +146,11 @@ def _activity(job: EtlProcessJob) -> tuple[str, str | None, bool | None]:
     pid_alive = _pid_alive(job.worker_pid)
     if pid_alive is False:
         return "stalled", "The ETL worker is no longer running.", False
-    updated = _parse_iso(job.progress_last_updated_at) or job.started_at or job.created_at
+    updated = (
+        _parse_iso(job.progress_last_updated_at)
+        or _parse_iso(job.started_at)
+        or _parse_iso(job.created_at)
+    )
     age = max(0.0, (_now() - updated).total_seconds()) if updated else 0.0
     if age < 15:
         return "active", "Processing dataset.", pid_alive
