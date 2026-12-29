@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Download, Eye, FilterX, FlaskConical, GitBranch, History, Trash2, X } from 'lucide-react';
+import { SynthDirectGenerationModal } from '../components/SynthDirectGenerationModal';
 import { AccessBadge, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Pagination, SearchInput, StatusBadge } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { domains } from '../data/mockData';
@@ -28,6 +29,7 @@ export const Repository = () => {
   const [deleteError, setDeleteError] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const deleteSubmittingRef = useRef(false);
+  const [directGeneration, setDirectGeneration] = useState<{ datasetId: string; label: string } | null>(null);
 
   useEffect(() => { setSearch(searchParams.get('q') ?? ''); setPage(1); }, [searchParams]);
 
@@ -177,7 +179,17 @@ export const Repository = () => {
                           </button>
                           <Link to={`/datasets/${d.id}?tab=versions`} className="icon-btn" aria-label={`Versions ${d.title}`} title="Versions" data-testid={`repo-versions-${d.id}`}><History size={15} /></Link>
                           <Link to={`/datasets/${d.id}?tab=lineage`} className="icon-btn" aria-label={`Lineage ${d.title}`} title="Lineage" data-testid={`repo-lineage-${d.id}`}><GitBranch size={15} /></Link>
-                          <Link to={`/synthmed/generate?datasetId=${encodeURIComponent(d.id)}`} className="icon-btn" aria-label={`Generate synthetic data from ${d.title}`} title="Generate Synthetic Data" data-testid={`repo-generate-${d.id}`}><FlaskConical size={15} /></Link>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label={`Generate synthetic data from ${d.title}`}
+                            title="Generate Synthetic Data"
+                            data-testid={`repo-generate-${d.id}`}
+                            disabled={Boolean(directGeneration)}
+                            onClick={() => setDirectGeneration({ datasetId: d.id, label: d.title })}
+                          >
+                            <FlaskConical size={15} />
+                          </button>
                           {canDelete(d) ? (
                             <button
                               type="button"
@@ -276,6 +288,14 @@ export const Repository = () => {
           </form>
         )}
       </Modal>
+      {directGeneration ? (
+        <SynthDirectGenerationModal
+          key={directGeneration.datasetId}
+          datasetId={directGeneration.datasetId}
+          datasetLabel={directGeneration.label}
+          onClose={() => setDirectGeneration(null)}
+        />
+      ) : null}
     </>
   );
 };

@@ -17,7 +17,7 @@ function idsFromAcknowledgementUrl(url: string) {
 async function fillUploadMetadata(page: Page, title: string) {
   await page.locator('#title').fill(title);
   await page.locator('#description').fill('Fictional synthetic cohort used only for browser verification.');
-  await page.locator('#domain').selectOption("Women's health");
+  await page.locator('#domain').fill("Women's health");
   await page.locator('#ageRange').fill('18-90 years');
 }
 
@@ -114,7 +114,11 @@ test('direct file upload creates a real shared ETL job', async ({ page }) => {
   await page.goto('/repository');
   await expect(page.getByTestId(`repo-generate-${datasetId}`)).toBeVisible();
   await page.getByTestId(`repo-generate-${datasetId}`).click();
-  await expect(page).toHaveURL(new RegExp(`/synthmed/generate\\?datasetId=${datasetId}(?!.*versionId=)`));
+  await expect(page.getByTestId('synthmed-progress-modal')).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/synthmed\/generated\/[0-9a-f-]+$/, { timeout: 240_000 });
+  const generatedId = page.url().split('/').pop() ?? '';
+  expect(generatedId).toBeTruthy();
+  await expect(page.getByTestId('generation-success')).toBeVisible();
 });
 
 test('repository source generation and generated upload share the ETL path', async ({ page }) => {
@@ -255,10 +259,34 @@ test('repository source generation and generated upload share the ETL path', asy
   await page.goto(`/datasets/${repositoryDatasetId}/versions/${versionId}`);
   await expect(page.getByTestId(`version-generate-${versionId}`)).toBeVisible();
   await page.getByTestId(`version-generate-${versionId}`).click();
-  await expect(page).toHaveURL(
-    new RegExp(`/synthmed/generate\\?datasetId=${repositoryDatasetId}&versionId=${versionId}`),
+  await expect(page.getByTestId('synthmed-progress-modal')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Generation could not be started' })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(
+    page.getByTestId('synthmed-progress-modal').getByText('No modelable columns remain').first(),
+  ).toBeVisible();
+  await page.getByTestId('synthmed-progress-modal').getByRole('button', { name: 'Close', exact: true }).click();
+
+  const datasetsResponse = await page.request.get(`${API_BASE}/datasets`, { headers: authHeaders(token) });
+  expect(datasetsResponse.status(), await datasetsResponse.text()).toBe(200);
+  const datasets = (await datasetsResponse.json()) as Array<{ id: string; title: string; recordCount: number }>;
+  const multiRowDataset = datasets.find((dataset) => dataset.title === 'Adolescent Wellbeing Survey');
+  expect(multiRowDataset?.id).toBeTruthy();
+  const multiRowVersionsResponse = await page.request.get(
+    `${API_BASE}/datasets/${multiRowDataset!.id}/versions`,
+    { headers: authHeaders(token) },
   );
-  await expect(page.getByTestId('generate-source-summary')).toBeVisible();
+  expect(multiRowVersionsResponse.status(), await multiRowVersionsResponse.text()).toBe(200);
+  const multiRowVersions = (await multiRowVersionsResponse.json()) as { versions?: Array<{ id: string }> };
+  const multiRowVersionId = multiRowVersions.versions?.[0]?.id ?? '';
+  expect(multiRowVersionId).toBeTruthy();
+
+  await page.goto(`/datasets/${multiRowDataset!.id}/versions/${multiRowVersionId}`);
+  await expect(page.getByTestId(`version-generate-${multiRowVersionId}`)).toBeVisible();
+  await page.getByTestId(`version-generate-${multiRowVersionId}`).click();
+  await expect(page).toHaveURL(/\/synthmed\/generated\/[0-9a-f-]+$/, { timeout: 240_000 });
+  await expect(page.getByTestId('generation-success')).toBeVisible();
 });
 
 test('strict source-aligned strategy preserves one-to-one source rows in the browser', async ({ page }) => {

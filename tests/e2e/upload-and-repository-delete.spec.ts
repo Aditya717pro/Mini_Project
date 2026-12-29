@@ -3,7 +3,7 @@ import { API_BASE, authHeaders, loginViaApi, PASSWORD, registerViaApi, uploadEtl
 
 async function fillUploadMetadata(page: Page, title: string) {
   await page.locator('#title').fill(title);
-  await page.locator('#domain').selectOption("Women's health");
+  await page.locator('#domain').fill("Women's health");
   await page.locator('#ageRange').fill('18-90 years');
 }
 
@@ -41,7 +41,7 @@ test('upload form validates required fields, focuses first invalid, and keeps de
   await expect(page.locator('#domain')).toBeFocused();
   await expect(page.locator('#domain-error')).toBeVisible();
 
-  await page.locator('#domain').selectOption("Women's health");
+  await page.locator('#domain').fill("Women's health");
   await expect(page.locator('#domain-error')).toHaveCount(0);
   await page.locator('#ageRange').fill('18-65 years');
   await expect(page.locator('#ageRange-error')).toHaveCount(0);
@@ -81,6 +81,7 @@ test('repository dataset deletion requires exact confirmation, refreshes state, 
   await expect(page.getByTestId(`repo-delete-${keep.datasetId}`)).toBeVisible();
   await expect(targetRow).toBeVisible();
   await expect(keepRow).toBeVisible();
+  const initialCount = Number((await page.locator('.result-bar').innerText()).match(/(\d+) datasets? found/)?.[1]);
 
   await page.getByTestId(`repo-delete-${target.datasetId}`).click();
   await expect(page.getByTestId('repo-delete-dialog')).toBeVisible();
@@ -106,8 +107,8 @@ test('repository dataset deletion requires exact confirmation, refreshes state, 
   await page.getByTestId('repo-delete-submit').click();
   await expect(page.getByTestId('repo-delete-dialog')).toContainText('Injected delete failure: storage unavailable');
   await expect(targetRow).toBeVisible();
-  await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByTestId('repo-delete-dialog').getByRole('button', { name: 'Back' }).click();
+  await page.getByTestId('repo-delete-dialog').getByRole('button', { name: 'Cancel' }).click();
   await page.unroute(`**/api/v1/datasets/${target.datasetId}`);
 
   await page.getByTestId(`repo-delete-${target.datasetId}`).click();
@@ -116,6 +117,7 @@ test('repository dataset deletion requires exact confirmation, refreshes state, 
   await page.getByTestId('repo-delete-submit').click();
   await expect(page.getByTestId(`repository-row-${target.datasetId}`)).toHaveCount(0);
   await expect(keepRow).toBeVisible();
+  await expect(page.locator('.result-bar')).toContainText(`${initialCount - 1} dataset`);
 
   await page.reload();
   await expect(page.getByTestId(`repository-row-${target.datasetId}`)).toHaveCount(0);

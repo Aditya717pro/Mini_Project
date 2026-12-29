@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Download, FlaskConical, Globe, KeyRound, Lock } from 'lucide-react';
+import { SynthDirectGenerationModal } from '../components/SynthDirectGenerationModal';
 import { AccessBadge, Alert, Badge, Button, Card, CardHeader, EmptyState, InfoRow, LoadingState, PageHeader, StatusBadge, StepNav, Tabs } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
 import { api, type ApiDatasetPreview } from '../lib/api';
@@ -19,6 +20,7 @@ export const DatasetDetail = () => {
   const [detailError, setDetailError] = useState('');
   const dataset = listedDataset ?? fetchedDataset;
   const [tab, setTab] = useState(() => searchParams.get('tab') || 'overview');
+  const [directGeneration, setDirectGeneration] = useState<{ datasetId: string; label: string } | null>(null);
   const [lineage, setLineage] = useState<Record<string, unknown> | null>(null);
   const [synthVersions, setSynthVersions] = useState<SynthMedVersionResponse[]>([]);
   const [evaluation, setEvaluation] = useState<SynthMedGeneratedEvaluationSummary | null>(null);
@@ -156,7 +158,7 @@ export const DatasetDetail = () => {
         eyebrow="Dataset detail"
         title={dataset.title}
         description={dataset.description}
-        actions={<><Link to="/repository"><Button variant="secondary" icon={<ArrowLeft size={16} />}>Repository</Button></Link><Link to={`/synthmed/generate?datasetId=${encodeURIComponent(dataset.id)}`}><Button icon={<FlaskConical size={16} />} data-testid={`dataset-generate-${dataset.id}`}>Generate Synthetic Data</Button></Link>{role === 'Administrator' || isOwner ? <Button variant="secondary" disabled={visibilitySaving} icon={<Globe size={16} />} onClick={() => { void toggleVisibility(); }}>{isPublished ? 'Make private' : 'Make public'}</Button> : null}{canDownload ? <Button icon={<Download size={16} />} onClick={() => void downloadDataset(dataset)}>Download</Button> : null}</>}
+        actions={<><Link to="/repository"><Button variant="secondary" icon={<ArrowLeft size={16} />}>Repository</Button></Link><Button icon={<FlaskConical size={16} />} data-testid={`dataset-generate-${dataset.id}`} disabled={Boolean(directGeneration)} onClick={() => setDirectGeneration({ datasetId: dataset.id, label: dataset.title })}>Generate Synthetic Data</Button>{role === 'Administrator' || isOwner ? <Button variant="secondary" disabled={visibilitySaving} icon={<Globe size={16} />} onClick={() => { void toggleVisibility(); }}>{isPublished ? 'Make private' : 'Make public'}</Button> : null}{canDownload ? <Button icon={<Download size={16} />} onClick={() => void downloadDataset(dataset)}>Download</Button> : null}</>}
       />
       {isSynthetic && dataset?.sourceGeneratedDatasetId ? (
         <Alert
@@ -380,7 +382,14 @@ export const DatasetDetail = () => {
           </Card>
         )
       ) : null}
-
+      {directGeneration ? (
+        <SynthDirectGenerationModal
+          key={directGeneration.datasetId}
+          datasetId={directGeneration.datasetId}
+          datasetLabel={directGeneration.label}
+          onClose={() => setDirectGeneration(null)}
+        />
+      ) : null}
     </>
   );
 };

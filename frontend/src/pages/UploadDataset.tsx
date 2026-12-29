@@ -7,7 +7,6 @@ import {
   FileText,
   Info,
   Loader2,
-  Lock,
   LogOut,
   ShieldCheck,
   UploadCloud,
@@ -46,24 +45,6 @@ import type {
   FileFormat,
   SynthMedGeneratedDatasetDetail,
 } from '../types';
-
-const ACCESS_OPTIONS: { value: AccessLevel; title: string; description: string }[] = [
-  {
-    value: 'Open',
-    title: 'Open',
-    description: 'Metadata and file available to all authenticated researchers after governance approval.',
-  },
-  {
-    value: 'Controlled',
-    title: 'Controlled',
-    description: 'Metadata is public; record-level access requires an approved data-use request.',
-  },
-  {
-    value: 'Restricted',
-    title: 'Restricted',
-    description: 'Metadata summary only. Access requires sponsor and ethics approval.',
-  },
-];
 
 type AutoEtlStage = 'idle' | 'running' | 'success' | 'failed';
 
@@ -822,53 +803,6 @@ export const UploadDataset = () => {
               </Field>
             </div>
 
-            <SectionTitle>Access classification</SectionTitle>
-            <div className="access-options">
-              {ACCESS_OPTIONS.map((option) => (
-                <label key={option.value} className={`access-option ${form.access === option.value ? 'selected' : ''}`}>
-                  <input
-                    type="radio"
-                    name="access"
-                    value={option.value}
-                    checked={form.access === option.value}
-                    onChange={() => setField('access', option.value)}
-                  />
-                  <div>
-                    <strong>{option.title === 'Open' ? <>{option.title} <Info size={13} /></> : option.title}</strong>
-                    <span>{option.description}</span>
-                  </div>
-                </label>
-              ))}
-            </div>
-            <SectionTitle>ETL preservation (optional)</SectionTitle>
-            <p className="field-hint">
-              All source columns and rows are preserved by default. Enable these only when the output should be filtered
-              or deduplicated.
-            </p>
-            <label className="toggle-row">
-              <div>
-                <strong>Medical-only column selection</strong>
-                <span>Exclude non-medical, identifier, and free-text columns from the processed output.</span>
-              </div>
-              <input
-                type="checkbox"
-                className="toggle-input"
-                checked={form.medicalOnly}
-                onChange={(event) => setField('medicalOnly', event.target.checked)}
-              />
-            </label>
-            <label className="toggle-row">
-              <div>
-                <strong>Remove exact duplicate rows</strong>
-                <span>Drop exact duplicates across retained columns. Duplicates are reported but kept when disabled.</span>
-              </div>
-              <input
-                type="checkbox"
-                className="toggle-input"
-                checked={form.removeDuplicates}
-                onChange={(event) => setField('removeDuplicates', event.target.checked)}
-              />
-            </label>
           </Card>
 
           <Card>
@@ -879,13 +813,8 @@ export const UploadDataset = () => {
               <InfoRow label="Rows / columns">{generatedDetail ? `${formatNumber(generatedDetail.recordCount)} / ${generatedDetail.columnCount}` : preview ? `${formatNumber(preview.rowCount)} / ${preview.columnCount}` : '—'}</InfoRow>
               <InfoRow label="Missing cells">{preview ? `${preview.missingPct}%` : 'Server profile on submit'}</InfoRow>
               <InfoRow label="Checksum">{checksum ? <code className="code small">{checksum.slice(0, 24)}…</code> : generatedDetail ? <code className="code small">server-verified</code> : '—'}</InfoRow>
-              <InfoRow label="Access">{form.access}</InfoRow>
               <InfoRow label="Domain">{form.domain}</InfoRow>
               <InfoRow label="Label column">{form.labelColumn || 'None'}</InfoRow>
-              <InfoRow label="Columns / rows">
-                {form.medicalOnly ? 'Medical-only selection' : 'Preserve all columns'} ·{' '}
-                {form.removeDuplicates ? 'Remove exact duplicates' : 'Keep duplicate rows'}
-              </InfoRow>
             </div>
 
             <div className="form-actions">
@@ -913,7 +842,6 @@ export const UploadDataset = () => {
             <ul className="checklist">
               <li><ShieldCheck size={16} /><span>Use synthetic data only. Never upload identifiable patient records.</span></li>
               <li><FileCheck2 size={16} /><span>First worksheet is used for XLSX; include a clear header row.</span></li>
-              <li><Lock size={16} /><span>Choose an access class. Uploading never makes a file public automatically.</span></li>
               <li><Info size={16} /><span>Original files are preserved. Transformations are documented, not silent.</span></li>
             </ul>
           </Card>

@@ -14,6 +14,7 @@ import {
   PageHeader,
 } from '../components/ui';
 import { api } from '../lib/api';
+import { useGenerationProgressEta } from '../lib/generationProgress';
 import { useDemo } from '../store/DemoStore';
 import {
   asConditionSatisfaction,
@@ -220,6 +221,7 @@ export const SynthMedGenerate = () => {
   const recoveredJobRef = useRef(false);
   const [conditionReport, setConditionReport] = useState<SynthMedEvaluationReport | null>(null);
   const [conditionReportLoading, setConditionReportLoading] = useState(false);
+  const etaLabel = useGenerationProgressEta(job);
 
   useEffect(() => {
     if (querySourceId) {
@@ -1377,7 +1379,7 @@ export const SynthMedGenerate = () => {
                     stage={job?.progressOperation || job?.status || 'Starting generation'}
                     detail={
                       job
-                        ? `${job.modelName} · ${formatNumber(job.generatedRecordCount || job.requestedRecordCount)} records · job ${job.id}`
+                        ? `${job.modelName} · ${formatNumber(job.generatedRecordCount || job.requestedRecordCount)} records${etaLabel ? ` · ${etaLabel}` : ''} · job ${job.id}`
                         : 'The generation job is being created.'
                     }
                     error={

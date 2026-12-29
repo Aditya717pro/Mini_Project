@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { Download, FlaskConical, GitBranch, RotateCcw } from 'lucide-react';
+import { SynthDirectGenerationModal } from '../components/SynthDirectGenerationModal';
 import {
   Alert,
   Badge,
@@ -128,6 +129,11 @@ export const DatasetVersionDetail = () => {
   const [error, setError] = useState('');
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [directGeneration, setDirectGeneration] = useState<{
+    datasetId: string;
+    versionId: string;
+    label: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -196,9 +202,20 @@ export const DatasetVersionDetail = () => {
                 <Button variant="secondary" icon={<GitBranch size={15} />}>View lineage</Button>
               </Link>
               {!isSynth ? (
-                <Link to={`/synthmed/generate?datasetId=${encodeURIComponent(datasetId)}&versionId=${encodeURIComponent(versionId)}`}>
-                  <Button icon={<FlaskConical size={15} />} data-testid={`version-generate-${versionId}`}>Generate Synthetic Data</Button>
-                </Link>
+                <Button
+                  icon={<FlaskConical size={15} />}
+                  data-testid={`version-generate-${versionId}`}
+                  disabled={Boolean(directGeneration)}
+                  onClick={() =>
+                    setDirectGeneration({
+                      datasetId,
+                      versionId,
+                      label: `${view.label} · version details`,
+                    })
+                  }
+                >
+                  Generate Synthetic Data
+                </Button>
               ) : null}
               <Button variant="secondary" icon={<Download size={15} />} onClick={() => void runDownload()}>Download</Button>
               {canRestore && !view.isCurrent ? (
@@ -341,6 +358,15 @@ export const DatasetVersionDetail = () => {
           This is a server-side restore. The selected snapshot remains stored and the action is recorded in the audit log.
         </Alert>
       </Modal>
+      {directGeneration ? (
+        <SynthDirectGenerationModal
+          key={`${directGeneration.datasetId}:${directGeneration.versionId}`}
+          datasetId={directGeneration.datasetId}
+          versionId={directGeneration.versionId}
+          datasetLabel={directGeneration.label}
+          onClose={() => setDirectGeneration(null)}
+        />
+      ) : null}
     </>
   );
 };
