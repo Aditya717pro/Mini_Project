@@ -13,7 +13,7 @@ from app.etl.extract import ExtractResult, build_profile, extract_dataset
 from app.etl.options import EtlOptions, preservation_summary
 from app.etl.transform import suggest_mappings
 from app.models.dataset import Dataset, DatasetMetadata, DatasetVersion
-from app.models.enums import DatasetStatus, FileFormat, JobStatus
+from app.models.enums import DatasetStatus, DatasetVisibility, FileFormat, JobStatus
 from app.models.etl import ETLJob, ETLJobLog
 from app.models.user import User
 from app.schemas.dataset import DatasetMetadataInput
@@ -48,6 +48,7 @@ def create_upload(
     content: bytes | None = None,
     source_path: Path | None = None,
     metadata: DatasetMetadataInput,
+    visibility: DatasetVisibility | None = None,
     origin: str = "Original",
     provenance_json: dict | None = None,
     source_generated_dataset_id: str | None = None,
@@ -58,6 +59,7 @@ def create_upload(
     request: Request | None = None,
 ) -> tuple[Dataset, ETLJob]:
     file_format: FileFormat = format_for_extension(filename)
+    visibility = visibility or DatasetVisibility(getattr(metadata, "visibility", DatasetVisibility.PRIVATE))
     dataset_id = str(uuid4())
     version_id = str(uuid4())
     job_id = str(uuid4())
@@ -135,6 +137,8 @@ def create_upload(
             domain=metadata.domain.strip(),
             access_classification=metadata.access,
             status=DatasetStatus.PROCESSING,
+            visibility=visibility,
+            is_public=visibility == DatasetVisibility.PUBLIC,
             format=file_format,
             original_filename=Path(filename).name,
             original_path=raw_relative_path,
@@ -245,6 +249,7 @@ def create_upload(
                 "format": file_format.value,
                 "checksum": checksum,
                 "origin": origin,
+                "visibility": visibility.value,
                 **({"generatedDatasetId": source_generated_dataset_id} if source_generated_dataset_id else {}),
             },
             request=request,

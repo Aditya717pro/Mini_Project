@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models.dataset import Dataset
-from app.models.enums import DatasetStatus
+from app.models.enums import DatasetStatus, DatasetVisibility
 from app.models.etl import ETLJob
 from app.models.user import User
 from app.schemas.dataset import DatasetMetadataInput
@@ -115,6 +115,7 @@ def ingest_generated_dataset(
         filename=filename,
         content=content,
         metadata=metadata,
+        visibility=getattr(metadata, "visibility", DatasetVisibility.PRIVATE),
         origin="Synthetic",
         provenance_json=provenance,
         source_generated_dataset_id=generated.id,

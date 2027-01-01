@@ -15,7 +15,7 @@ from app.models.enums import RequestStatus, UserRole
 from app.models.user import User
 from app.schemas.access import AccessDecisionInput, AccessRequestInput, AccessRequestResponse
 from app.services.audit_service import log_audit
-from app.services.dataset_service import get_dataset, iso
+from app.services.dataset_service import can_view_dataset, get_dataset, iso
 
 router = APIRouter(tags=["access"])
 
@@ -53,6 +53,8 @@ def create_access_request(
     user: CurrentUser,
 ) -> AccessRequestResponse:
     dataset = get_dataset(db, dataset_id)
+    if not can_view_dataset(dataset, user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This dataset is private")
     if dataset.owner_id == user.id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="You already own this dataset")
     existing = db.scalar(
@@ -104,7 +106,11 @@ def list_access_requests(
             selectinload(AccessRequest.decider),
         ).order_by(AccessRequest.created_at.desc())
     ).unique()
-    return [_response(item, user) for item in items]
+    return [
+        _response(item, user)
+        for item in items
+        if item.dataset.owner_id == user.id or can_view_dataset(item.dataset, user)
+    ]
 
 
 @router.post("/access-requests/{request_id}/withdraw", response_model=AccessRequestResponse)

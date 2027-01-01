@@ -5,7 +5,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.models.dataset import Dataset
-from app.models.enums import DatasetStatus
+from app.models.enums import DatasetStatus, DatasetVisibility
 from app.models.user import User, UserFollow
 from app.schemas.users import (
     FollowStatus,
@@ -242,6 +242,7 @@ def public_datasets(
 ) -> tuple[list[PublicProfileDataset], int]:
     base = select(Dataset).where(
         Dataset.owner_id == target.id,
+        Dataset.visibility == DatasetVisibility.PUBLIC,
         Dataset.is_public.is_(True),
         Dataset.status == DatasetStatus.AVAILABLE,
     )

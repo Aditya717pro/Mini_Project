@@ -39,15 +39,17 @@ export interface DatasetVersion {
 
 export type DatasetOrigin = 'Original' | 'Synthetic';
 
+export type DatasetVisibility = 'public' | 'private';
+
 export interface Dataset {
   id: string;
   title: string;
   description: string;
-  domain: Domain;
+  domain: string;
   access: AccessLevel;
-  status: DatasetStatus;
+  status: 'Processing' | 'Pending review' | 'Changes requested' | 'Available' | 'Failed';
   owner: string;
-  ownerId?: string;
+  ownerId: string;
   ownerOrganisation: string;
   format: FileFormat;
   records: number;
@@ -71,6 +73,7 @@ export interface Dataset {
   intendedTasks: string[];
   labelColumn: string | null;
   versions: DatasetVersion[];
+  visibility?: DatasetVisibility;
   isPublic?: boolean;
   origin?: DatasetOrigin;
   sourceGeneratedDatasetId?: string | null;
@@ -836,11 +839,33 @@ export interface ExtractPreview {
   previewRows: Record<string, unknown>[];
 }
 
+export interface UploadPayload {
+  file?: File;
+  format?: FileFormat;
+  generatedDatasetId?: string;
+  title: string;
+  description: string;
+  domain: string;
+  access: AccessLevel;
+  visibility: DatasetVisibility;
+  tags: string[];
+  ageRange: string;
+  studyDesign: string;
+  license: string;
+  labelColumn: string | null;
+  researchTask: string;
+  medicalOnly?: boolean;
+  removeDuplicates?: boolean;
+  deduplicateColumns?: string[];
+  dropEmptyColumns?: boolean;
+}
+
 export interface UploadMetadata {
   title: string;
   description: string;
   domain: Domain;
   access: AccessLevel;
+  visibility: DatasetVisibility;
   tags: string[];
   ageRange: string;
   geography: string;
@@ -1596,6 +1621,7 @@ export interface SynthMedGeneratedDatasetRegisterPayload {
   description: string;
   domain: Domain;
   access: AccessLevel;
+  visibility: DatasetVisibility;
   tags: string[];
   ageRange: string;
   geography: string;

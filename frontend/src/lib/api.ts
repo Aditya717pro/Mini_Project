@@ -343,6 +343,7 @@ interface ApiDataset {
   domain: string;
   access: AccessLevel;
   status: Dataset['status'];
+  visibility?: 'public' | 'private';
   isPublic?: boolean;
   owner: string;
   ownerId?: string;
@@ -369,6 +370,12 @@ interface ApiDataset {
   intendedTasks: string[];
   labelColumn: string | null;
   versions: Dataset['versions'];
+  origin?: Dataset['origin'];
+  sourceGeneratedDatasetId?: string | null;
+  sourceRepositoryDatasetId?: string | null;
+  generationJobId?: string | null;
+  generationModel?: string | null;
+  provenance?: Record<string, unknown> | null;
 }
 
 export interface ApiDatasetPreview {
@@ -415,11 +422,12 @@ export interface UploadPayload {
   description: string;
   domain: string;
   access: AccessLevel;
+  visibility: 'public' | 'private';
   tags: string[];
   ageRange: string;
   studyDesign: string;
   license: string;
-  labelColumn: string;
+  labelColumn: string | null;
   researchTask: string;
   medicalOnly?: boolean;
   removeDuplicates?: boolean;
@@ -432,12 +440,11 @@ export interface EtlProcessPublishPayload {
   description: string;
   domain: string;
   access: string;
+  visibility: 'public' | 'private';
   tags?: string[];
   ageRange?: string;
   studyDesign?: string;
   license?: string;
-  labelColumn?: string | null;
-  researchTask?: string;
 }
 
 export const toCurrentUser = (user: ApiUser): CurrentUser => ({
@@ -452,7 +459,14 @@ export const toCurrentUser = (user: ApiUser): CurrentUser => ({
   title: user.title,
 });
 
-const toDataset = (dataset: ApiDataset): Dataset => ({ ...dataset, domain: dataset.domain as Domain });
+const toDataset = (dataset: ApiDataset): Dataset => ({
+  ...dataset,
+  domain: dataset.domain as Domain,
+  ownerId: dataset.ownerId ?? dataset.owner,
+  visibility: dataset.visibility ?? (dataset.isPublic ? 'public' : 'private'),
+  isPublic: Boolean(dataset.isPublic ?? dataset.visibility === 'public'),
+  versions: [...(dataset.versions ?? [])].sort((a, b) => b.version.localeCompare(a.version)),
+});
 
 export const api = {
   login: async (email: string, password: string): Promise<CurrentUser> => {
@@ -545,11 +559,11 @@ export const api = {
     return request<PublicDatasetPage>(`/users/${encodeURIComponent(publicUserId)}/datasets?${params.toString()}`);
   },
 
-  setDatasetVisibility: async (datasetId: string, isPublic: boolean): Promise<Dataset> =>
+  setDatasetVisibility: async (datasetId: string, visibility: 'public' | 'private'): Promise<Dataset> =>
     toDataset(
       await request<ApiDataset>(`/datasets/${encodeURIComponent(datasetId)}/visibility`, {
         method: 'PATCH',
-        body: JSON.stringify({ isPublic }),
+        body: JSON.stringify({ visibility, isPublic: visibility === 'public' }),
       }),
     ),
 
@@ -629,6 +643,7 @@ export const api = {
     const form = new FormData();
     if (payload.file) form.append('file', payload.file);
     if (payload.generatedDatasetId) form.append('generated_dataset_id', payload.generatedDatasetId);
+    form.append('visibility', payload.visibility);
     form.append(
       'metadata',
       JSON.stringify({
@@ -636,6 +651,7 @@ export const api = {
         description: payload.description,
         domain: payload.domain,
         access: payload.access,
+        visibility: payload.visibility,
         tags: payload.tags,
         age_range: payload.ageRange,
         study_design: payload.studyDesign,
@@ -741,7 +757,13 @@ downloadEtlProcessJob: async (jobId: string, title: string): Promise<void> =>
   ): Promise<{ dataset: Dataset; jobId: string; message: string }> => {
     const response = await request<ApiUploadResponse>(
       `/etl-process/jobs/${encodeURIComponent(jobId)}/publish`,
-      { method: 'POST', body: JSON.stringify(metadata) },
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...metadata,
+          visibility: metadata.visibility,
+        }),
+      },
     );
     return { dataset: toDataset(response.dataset), jobId: response.jobId, message: response.message };
   },

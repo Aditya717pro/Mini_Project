@@ -2,7 +2,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.enums import AccessClassification, DatasetStatus, FileFormat
+from app.models.enums import AccessClassification, DatasetStatus, DatasetVisibility, FileFormat
 
 DOMAIN_PATTERN = r"^[A-Za-z][A-Za-z &'-]{1,99}$"
 
@@ -14,6 +14,7 @@ class DatasetMetadataInput(BaseModel):
     description: str = Field(default="", max_length=5000)
     domain: str = Field(pattern=DOMAIN_PATTERN)
     access: AccessClassification = AccessClassification.CONTROLLED
+    visibility: DatasetVisibility = DatasetVisibility.PRIVATE
     tags: list[str] = Field(default_factory=list, max_length=30)
     age_range: str = Field(default="", alias="ageRange", max_length=100)
     geography: list[str] = Field(default_factory=list, max_length=50)
@@ -33,7 +34,19 @@ class DatasetMetadataInput(BaseModel):
 
 
 class DatasetVisibilityInput(BaseModel):
-    is_public: bool = Field(alias="isPublic")
+    model_config = ConfigDict(populate_by_name=True)
+
+    visibility: DatasetVisibility | None = None
+    is_public: bool | None = Field(default=None, alias="isPublic")
+
+    def resolved_visibility(self) -> DatasetVisibility | None:
+        if self.visibility is not None:
+            if self.is_public is not None and (self.is_public != (self.visibility == DatasetVisibility.PUBLIC)):
+                return None
+            return self.visibility
+        if self.is_public is None:
+            return None
+        return DatasetVisibility.PUBLIC if self.is_public else DatasetVisibility.PRIVATE
 
 
 class DatasetDeleteRequest(BaseModel):
@@ -66,6 +79,7 @@ class DatasetSummary(BaseModel):
     domain: str
     access: AccessClassification
     status: DatasetStatus
+    visibility: DatasetVisibility = DatasetVisibility.PRIVATE
     isPublic: bool = False
     owner: str
     ownerId: str

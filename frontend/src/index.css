@@ -4000,3 +4000,14 @@ a.table-title:hover { color: var(--primary); }
   .dataset-suggestion-meta { grid-column: 2; }
 }
 
+
+.visibility-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 4px; }
+.visibility-option { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
+.visibility-option:hover { border-color: var(--border-strong); background: var(--surface); }
+.visibility-option.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); background: var(--surface); }
+.visibility-option input { margin-top: 3px; accent-color: var(--primary); }
+.visibility-option-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--surface-3); color: var(--text-2); flex-shrink: 0; }
+.visibility-option.selected .visibility-option-icon { background: var(--accent-soft); color: var(--accent); }
+.visibility-option-copy { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-3); line-height: 1.45; }
+.visibility-option-copy strong { font-size: 13px; color: var(--text); }
+@media (max-width: 720px) { .visibility-options { grid-template-columns: 1fr; } }

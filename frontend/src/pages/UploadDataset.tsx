@@ -5,8 +5,10 @@ import {
   FileJson,
   FileSpreadsheet,
   FileText,
+  Globe,
   Info,
   Loader2,
+  Lock,
   LogOut,
   ShieldCheck,
   UploadCloud,
@@ -38,8 +40,10 @@ import { domains } from '../data/mockData';
 import { extractFile, MAX_FILE_BYTES, UploadValidationError } from '../lib/extract';
 import { formatBytes, formatNumber } from '../lib/format';
 import { estimateStageEta, formatEta, formatThroughput, type StageEtaSample } from '../lib/progressEta';
+
 import type {
   AccessLevel,
+  DatasetVisibility,
   EtlJob,
   ExtractPreview,
   FileFormat,
@@ -49,7 +53,7 @@ import type {
 type AutoEtlStage = 'idle' | 'running' | 'success' | 'failed';
 
 const ETL_JOB_STORAGE_KEY = 'meddatahub.etl.activeJob';
-const REQUIRED_FIELD_ORDER = ['file', 'title', 'domain', 'ageRange'] as const;
+const REQUIRED_FIELD_ORDER = ['file', 'title', 'domain', 'ageRange', 'visibility'] as const;
 type RequiredField = (typeof REQUIRED_FIELD_ORDER)[number];
 
 interface FormState {
@@ -57,6 +61,7 @@ interface FormState {
   description: string;
   domain: string;
   access: AccessLevel;
+  visibility: DatasetVisibility;
   tags: string;
   ageRange: string;
   studyDesign: string;
@@ -71,6 +76,7 @@ const emptyForm: FormState = {
   description: '',
   domain: '',
   access: 'Controlled',
+  visibility: 'private',
   tags: '',
   ageRange: '',
   studyDesign: '',
@@ -232,6 +238,7 @@ export const UploadDataset = () => {
     if (form.title.trim().length < 4) next.title = 'Provide a dataset title of at least 4 characters.';
     if (!form.domain.trim()) next.domain = 'Choose a medical domain.';
     if (!form.ageRange.trim()) next.ageRange = 'State the age range covered by the dataset.';
+    if (form.visibility !== 'public' && form.visibility !== 'private') next.visibility = 'Select a visibility option.';
     const firstInvalid = REQUIRED_FIELD_ORDER.find((field) => Boolean(next[field])) ?? null;
     setErrors(next);
     return { valid: firstInvalid === null, firstInvalid };
@@ -246,7 +253,9 @@ export const UploadDataset = () => {
           ? titleRef.current
           : field === 'domain'
             ? domainRef.current
-            : ageRangeRef.current;
+            : field === 'ageRange'
+              ? ageRangeRef.current
+              : (document.getElementById('visibility-private') as HTMLElement | null);
     if (!target) return;
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.focus({ preventScroll: true });
@@ -448,6 +457,7 @@ export const UploadDataset = () => {
         description: form.description,
         domain: form.domain.trim(),
         access: form.access,
+        visibility: form.visibility,
         tags: form.tags
           .split(',')
           .map((tag) => tag.trim().toLowerCase())
@@ -801,6 +811,42 @@ export const UploadDataset = () => {
                   placeholder="asthma, paediatrics, admissions"
                 />
               </Field>
+              <Field label="Dataset Visibility" required error={errors.visibility} hint="Default is Private. You can change this later if you are the owner." htmlFor="visibility-private">
+                <div className="visibility-options" role="radiogroup" aria-label="Dataset visibility" aria-invalid={Boolean(errors.visibility)} data-testid="upload-visibility-group">
+                  <label className={`visibility-option${form.visibility === 'private' ? ' selected' : ''}`}>
+                    <input
+                      id="visibility-private"
+                      type="radio"
+                      name="visibility"
+                      value="private"
+                      checked={form.visibility === 'private'}
+                      onChange={() => setField('visibility', 'private')}
+                      data-testid="upload-visibility-private"
+                    />
+                    <span className="visibility-option-icon" aria-hidden="true"><Lock size={16} /></span>
+                    <span className="visibility-option-copy">
+                      <strong>Private</strong>
+                      <span>Only you can view and download this dataset.</span>
+                    </span>
+                  </label>
+                  <label className={`visibility-option${form.visibility === 'public' ? ' selected' : ''}`}>
+                    <input
+                      id="visibility-public"
+                      type="radio"
+                      name="visibility"
+                      value="public"
+                      checked={form.visibility === 'public'}
+                      onChange={() => setField('visibility', 'public')}
+                      data-testid="upload-visibility-public"
+                    />
+                    <span className="visibility-option-icon" aria-hidden="true"><Globe size={16} /></span>
+                    <span className="visibility-option-copy">
+                      <strong>Public</strong>
+                      <span>Anyone can view and download this dataset.</span>
+                    </span>
+                  </label>
+                </div>
+              </Field>
             </div>
 
           </Card>
@@ -815,6 +861,7 @@ export const UploadDataset = () => {
               <InfoRow label="Checksum">{checksum ? <code className="code small">{checksum.slice(0, 24)}…</code> : generatedDetail ? <code className="code small">server-verified</code> : '—'}</InfoRow>
               <InfoRow label="Domain">{form.domain}</InfoRow>
               <InfoRow label="Label column">{form.labelColumn || 'None'}</InfoRow>
+              <InfoRow label="Visibility">{form.visibility === 'public' ? 'Public (Anyone can view and download)' : 'Private (Only you can view and download)'}</InfoRow>
             </div>
 
             <div className="form-actions">

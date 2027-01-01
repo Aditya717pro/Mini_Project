@@ -6,8 +6,10 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  Globe,
   History,
   Loader2,
+  Lock,
   PlusCircle,
   RefreshCw,
   Search,
@@ -143,6 +145,7 @@ export const EtlProcess = () => {
   const [publishDescription, setPublishDescription] = useState('');
   const [publishDomain, setPublishDomain] = useState('');
   const [publishAccess, setPublishAccess] = useState<AccessLevel>('Controlled');
+  const [publishVisibility, setPublishVisibility] = useState<'public' | 'private'>('private');
   const [publishStage, setPublishStage] = useState<'idle' | 'running' | 'success' | 'error'>('idle');
   const [publishError, setPublishError] = useState('');
   const [publishedDatasetId, setPublishedDatasetId] = useState('');
@@ -348,6 +351,7 @@ export const EtlProcess = () => {
     setPublishDescription('');
     setPublishDomain(domains[0] ?? 'Women\'s health');
     setPublishAccess('Controlled');
+    setPublishVisibility('private');
     setPublishStage('idle');
     setPublishError('');
     setPublishedDatasetId('');
@@ -365,6 +369,7 @@ export const EtlProcess = () => {
         description: publishDescription.trim(),
         domain: publishDomain,
         access: publishAccess,
+        visibility: publishVisibility,
       });
       setPublishedDatasetId(result.dataset.id);
       setPublishedJobId(result.jobId);
@@ -956,6 +961,20 @@ export const EtlProcess = () => {
               <option value="Controlled">Controlled</option>
               <option value="Restricted">Restricted</option>
             </select>
+          </Field>
+          <Field label="Dataset Visibility" required hint="Private by default. Only the owner can change it later.">
+            <div className="visibility-options" role="radiogroup" aria-label="Dataset visibility">
+              <label className={`visibility-option${publishVisibility === 'private' ? ' selected' : ''}`}>
+                <input type="radio" name="etl-publish-visibility" value="private" checked={publishVisibility === 'private'} onChange={() => setPublishVisibility('private')} />
+                <span className="visibility-option-icon" aria-hidden="true"><Lock size={16} /></span>
+                <span className="visibility-option-copy"><strong>Private</strong><span>Only you can view and download this dataset.</span></span>
+              </label>
+              <label className={`visibility-option${publishVisibility === 'public' ? ' selected' : ''}`}>
+                <input type="radio" name="etl-publish-visibility" value="public" checked={publishVisibility === 'public'} onChange={() => setPublishVisibility('public')} />
+                <span className="visibility-option-icon" aria-hidden="true"><Globe size={16} /></span>
+                <span className="visibility-option-copy"><strong>Public</strong><span>Anyone can view and download this dataset.</span></span>
+              </label>
+            </div>
           </Field>
           {publishError ? <Alert tone="danger" title="Upload failed">{publishError}</Alert> : null}
           <div className="inline-actions">

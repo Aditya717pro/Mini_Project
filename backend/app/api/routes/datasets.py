@@ -18,7 +18,7 @@ from app.core.config import Settings
 from app.db.session import get_db
 from app.etl.extract import extract_dataset, json_value
 from app.models.dataset import Dataset
-from app.models.enums import AccessClassification, DatasetStatus, FileFormat, UserRole
+from app.models.enums import AccessClassification, DatasetStatus, DatasetVisibility, FileFormat, UserRole
 from app.models.user import User
 from app.schemas.dataset import (
     DatasetDecisionInput,
@@ -43,6 +43,7 @@ from app.services.dataset_service import (
     approve_dataset as approve_service,
 )
 from app.services.dataset_service import (
+    can_view_dataset,
     current_version,
     get_dataset,
     has_approved_access,
@@ -66,11 +67,7 @@ router = APIRouter(prefix="/datasets", tags=["datasets"])
 
 
 def _visible(dataset: Dataset, user: User) -> bool:
-    return (
-        user.role == UserRole.ADMINISTRATOR
-        or dataset.owner_id == user.id
-        or dataset.status == DatasetStatus.AVAILABLE
-    )
+    return can_view_dataset(dataset, user)
 
 
 def _can_view_version_metadata(db: Session, dataset: Dataset, user: User) -> bool:
@@ -351,21 +348,28 @@ def update_dataset_visibility(
     user: CurrentUser,
 ) -> DatasetSummary:
     dataset = get_dataset(db, dataset_id)
-    if user.role != UserRole.ADMINISTRATOR and dataset.owner_id != user.id:
+    if dataset.owner_id != user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot change this dataset's visibility")
-    if payload.is_public and dataset.status != DatasetStatus.AVAILABLE:
+    target = payload.resolved_visibility()
+    if target is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Provide a valid visibility ('public' or 'private') or isPublic value",
+        )
+    if target == DatasetVisibility.PUBLIC and dataset.status != DatasetStatus.AVAILABLE:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only available datasets can be made public",
         )
-    dataset.is_public = payload.is_public
+    dataset.visibility = target
+    dataset.is_public = target == DatasetVisibility.PUBLIC
     log_audit(
         db,
         action="dataset.visibility_changed",
         resource_type="dataset",
         resource_id=dataset.id,
         actor_id=user.id,
-        details={"isPublic": payload.is_public},
+        details={"visibility": target.value, "isPublic": dataset.is_public},
         request=request,
     )
     db.commit()
@@ -563,6 +567,21 @@ async def upload_dataset(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Invalid metadata: {error}",
         ) from error
+
+    visibility_raw = form.get("visibility")
+    if visibility_raw is not None:
+        if not isinstance(visibility_raw, str):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Invalid visibility value",
+            )
+        try:
+            parsed_metadata.visibility = DatasetVisibility(visibility_raw.strip().lower())
+        except ValueError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Visibility must be 'public' or 'private'",
+            ) from error
 
     generated_dataset_id = form.get("generated_dataset_id")
     if not isinstance(generated_dataset_id, str) or not generated_dataset_id.strip():

@@ -8,7 +8,7 @@ from sqlalchemy import JSON, Boolean, DateTime, Enum, ForeignKey, Index, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin
-from app.models.enums import AccessClassification, DatasetStatus, FileFormat
+from app.models.enums import AccessClassification, DatasetStatus, DatasetVisibility, FileFormat
 
 if TYPE_CHECKING:
     from app.models.access import AccessRequest
@@ -33,6 +33,12 @@ FORMAT_ENUM = Enum(
     values_callable=lambda values: [value.value for value in values],
     length=8,
 )
+VISIBILITY_ENUM = Enum(
+    DatasetVisibility,
+    native_enum=False,
+    values_callable=lambda values: [value.value for value in values],
+    length=16,
+)
 
 
 class Dataset(Base, TimestampMixin):
@@ -50,6 +56,13 @@ class Dataset(Base, TimestampMixin):
         DATASET_STATUS_ENUM, nullable=False, default=DatasetStatus.PROCESSING
     )
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
+    visibility: Mapped[DatasetVisibility] = mapped_column(
+        VISIBILITY_ENUM,
+        nullable=False,
+        default=DatasetVisibility.PRIVATE,
+        server_default="private",
+        index=True,
+    )
     format: Mapped[FileFormat] = mapped_column(FORMAT_ENUM, nullable=False)
     original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
     original_path: Mapped[str] = mapped_column(Text, nullable=False)

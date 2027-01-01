@@ -97,6 +97,7 @@ export interface UploadInput {
   description: string;
   domain: string;
   access: AccessLevel;
+  visibility: import('../types').DatasetVisibility;
   tags: string[];
   ageRange: string;
   studyDesign: string;
@@ -574,6 +575,7 @@ export const DemoProvider = ({ children }: { children: ReactNode }) => {
               description: input.description,
               domain: input.domain.trim(),
               access: input.access,
+              visibility: input.visibility,
               tags: input.tags,
               ageRange: input.ageRange,
               studyDesign: input.studyDesign,

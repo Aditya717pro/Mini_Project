@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Download, Eye, FilterX, FlaskConical, GitBranch, History, Trash2, X } from 'lucide-react';
+import { ArrowRight, Download, Eye, FilterX, FlaskConical, GitBranch, Globe, History, Lock, Trash2, X } from 'lucide-react';
 import { SynthDirectGenerationModal } from '../components/SynthDirectGenerationModal';
 import { AccessBadge, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Pagination, SearchInput, StatusBadge } from '../components/ui';
 import { useDemo } from '../store/DemoStore';
@@ -18,7 +18,7 @@ export const Repository = () => {
   const [domain, setDomain] = useState('all');
   const [type, setType] = useState('all');
   const [format, setFormat] = useState('all');
-  const [access, setAccess] = useState('all');
+  const [visibility, setVisibility] = useState('all');
   const [owner, setOwner] = useState('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -39,6 +39,7 @@ export const Repository = () => {
     () => new Set(requests.filter((r) => r.direction === 'Outgoing' && r.status === 'Approved').map((r) => r.datasetId)),
     [requests],
   );
+  const isPublic = (d: Dataset) => (d.visibility ? d.visibility === 'public' : Boolean(d.isPublic));
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -46,12 +47,9 @@ export const Repository = () => {
       if (domain !== 'all' && d.domain !== domain) return false;
       if (type !== 'all' && getType(d) !== type) return false;
       if (format !== 'all' && d.format !== format) return false;
-      if (access !== 'all') {
-        const isPublic = d.access === 'Open';
-        if (access === 'Public' && !isPublic) return false;
-        if (access === 'Private' && isPublic) return false;
-        if (access !== 'Public' && access !== 'Private' && d.access !== access) return false;
-      }
+      if (visibility === 'public' && !isPublic(d)) return false;
+      if (visibility === 'private' && !(d.ownerId === user.id && !isPublic(d))) return false;
+      if (visibility === 'mine-private' && !(d.ownerId === user.id && !isPublic(d))) return false;
       if (owner !== 'all' && d.owner !== owner) return false;
       const created = (d.createdAt || '').slice(0, 10);
       if (dateFrom && created < dateFrom) return false;
@@ -59,13 +57,13 @@ export const Repository = () => {
       if (!q) return true;
       return [d.title, d.description, d.id, d.owner, d.domain, d.format, ...(d.tags ?? [])].join(' ').toLowerCase().includes(q);
     }).sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
-  }, [datasets, domain, type, format, access, owner, dateFrom, dateTo, search]);
+  }, [datasets, domain, type, format, visibility, owner, dateFrom, dateTo, search, user.id]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
   const visible = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  const reset = () => { setSearch(''); setDomain('all'); setType('all'); setFormat('all'); setAccess('all'); setOwner('all'); setDateFrom(''); setDateTo(''); setPage(1); };
-  const filtersActive = [search, domain !== 'all', type !== 'all', format !== 'all', access !== 'all', owner !== 'all', dateFrom, dateTo].some(Boolean);
+  const reset = () => { setSearch(''); setDomain('all'); setType('all'); setFormat('all'); setVisibility('all'); setOwner('all'); setDateFrom(''); setDateTo(''); setPage(1); };
+  const filtersActive = [search, domain !== 'all', type !== 'all', format !== 'all', visibility !== 'all', owner !== 'all', dateFrom, dateTo].some(Boolean);
 
   const canDelete = (dataset: Dataset) => role === 'Administrator' || dataset.ownerId === user.id;
 
@@ -123,7 +121,7 @@ export const Repository = () => {
             <select className="input input-sm" value={domain} onChange={(e) => { setDomain(e.target.value); setPage(1); }} aria-label="Filter by disease category"><option value="all">All categories</option>{domains.map((d) => <option key={d} value={d}>{d}</option>)}</select>
             <select className="input input-sm" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} aria-label="Filter by type"><option value="all">All types</option><option value="Original">Original</option><option value="Processed">Processed</option><option value="Synthetic">Synthetic</option></select>
             <select className="input input-sm" value={format} onChange={(e) => { setFormat(e.target.value); setPage(1); }} aria-label="Filter by format"><option value="all">All formats</option>{formats.map((f) => <option key={f} value={f}>{f}</option>)}</select>
-            <select className="input input-sm" value={access} onChange={(e) => { setAccess(e.target.value); setPage(1); }} aria-label="Filter by access"><option value="all">All visibility</option><option value="Public">Public</option><option value="Private">Private</option></select>
+            <select className="input input-sm" value={visibility} onChange={(e) => { setVisibility(e.target.value); setPage(1); }} aria-label="Filter by visibility" data-testid="repository-visibility-filter"><option value="all">All accessible datasets</option><option value="public">Public datasets</option><option value="mine-private">My Private datasets</option></select>
             <select className="input input-sm" value={owner} onChange={(e) => { setOwner(e.target.value); setPage(1); }} aria-label="Filter by owner"><option value="all">All owners</option>{owners.map((o) => <option key={o} value={o}>{o}</option>)}</select>
             <input className="input input-sm" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} aria-label="Date added from" />
             <input className="input input-sm" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} aria-label="Date added to" />
@@ -146,13 +144,18 @@ export const Repository = () => {
               <tbody>
                 {visible.map((d) => {
                   const t = getType(d);
+                  const publicDataset = isPublic(d);
+                  const mine = d.ownerId === user.id;
+                  const canDownload = publicDataset || role === 'Administrator' || mine || approvedDatasetIds.has(d.id);
                   return (
                     <tr key={d.id} data-testid={`repository-row-${d.id}`}>
                       <td>
                         <Link to={`/datasets/${d.id}`} className="table-title">{d.title}</Link>
-                        <span className="table-sub">
-                          {t === 'Synthetic' ? `Source: ${d.sourceRepositoryDatasetId ? datasets.find((x) => x.id === d.sourceRepositoryDatasetId)?.title ?? 'Repository dataset' : '—'} • Model: ${d.generationModel || '—'} • Job: ${d.generationJobId?.slice(0, 8) || '—'}` : d.description?.slice(0, 80)}
-                        </span>
+                        <span className="table-sub">{d.description?.slice(0, 80)}</span>
+                        <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                          <Badge tone={publicDataset ? 'success' : 'neutral'} data-testid={`repo-visibility-${d.id}`}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{publicDataset ? <Globe size={11} /> : <Lock size={11} />}{publicDataset ? 'Public' : 'Private'}</span></Badge>
+                          <Badge tone={mine ? 'info' : 'neutral'}>{mine ? 'Mine' : 'Shared public'}</Badge>
+                        </div>
                       </td>
                       <td><Badge tone={t === 'Synthetic' ? 'purple' : t === 'Processed' ? 'warning' : 'neutral'}>{t}</Badge></td>
                       <td className="muted">{d.domain}</td>
@@ -172,7 +175,7 @@ export const Repository = () => {
                             aria-label={`Download ${d.title}`}
                             title="Download"
                             data-testid={`repo-download-${d.id}`}
-                            disabled={!(d.access === 'Open' || d.isPublic || role === 'Administrator' || d.ownerId === user.id || d.owner === user.name || approvedDatasetIds.has(d.id))}
+                            disabled={!canDownload}
                             onClick={() => void downloadDataset(d)}
                           >
                             <Download size={15} />

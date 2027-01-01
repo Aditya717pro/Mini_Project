@@ -21,6 +21,11 @@ class AccessClassification(StrEnum):
     RESTRICTED = "Restricted"
 
 
+class DatasetVisibility(StrEnum):
+    PUBLIC = "public"
+    PRIVATE = "private"
+
+
 class FileFormat(StrEnum):
     CSV = "CSV"
     XLSX = "XLSX"

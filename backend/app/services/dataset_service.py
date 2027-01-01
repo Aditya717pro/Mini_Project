@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, defer, selectinload
 
 from app.core.config import Settings
 from app.models.dataset import Dataset, DatasetMetadata, DatasetVersion
-from app.models.enums import AccessClassification, DatasetStatus, RequestStatus, UserRole
+from app.models.enums import AccessClassification, DatasetStatus, DatasetVisibility, RequestStatus, UserRole
 from app.models.user import User
 from app.schemas.dataset import DatasetDeleteResponse, DatasetDetailResponse, DatasetSummary, DatasetVersionResponse
 from app.services.audit_service import log_audit
@@ -34,6 +34,21 @@ def get_dataset(db: Session, dataset_id: str) -> Dataset:
     if dataset is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dataset not found")
     return dataset
+
+
+def dataset_visibility(dataset: Dataset) -> DatasetVisibility:
+    raw = getattr(dataset, "visibility", None)
+    if raw is not None:
+        return raw if isinstance(raw, DatasetVisibility) else DatasetVisibility(str(raw))
+    return DatasetVisibility.PUBLIC if bool(getattr(dataset, "is_public", False)) else DatasetVisibility.PRIVATE
+
+
+def is_effectively_public(dataset: Dataset) -> bool:
+    return dataset_visibility(dataset) == DatasetVisibility.PUBLIC and dataset.status == DatasetStatus.AVAILABLE
+
+
+def can_view_dataset(dataset: Dataset, user: User) -> bool:
+    return dataset.owner_id == user.id or is_effectively_public(dataset)
 
 
 def current_version(dataset: Dataset) -> DatasetVersion | None:
@@ -67,7 +82,8 @@ def to_summary(dataset: Dataset) -> DatasetSummary:
         domain=dataset.domain,
         access=dataset.access_classification,
         status=dataset.status,
-        isPublic=bool(getattr(dataset, "is_public", False)),
+        visibility=dataset_visibility(dataset),
+        isPublic=dataset_visibility(dataset) == DatasetVisibility.PUBLIC,
         owner=dataset.owner.full_name if dataset.owner else "Unknown",
         ownerId=dataset.owner_id,
         ownerOrganisation=dataset.owner.organisation if dataset.owner else "",
@@ -133,6 +149,17 @@ def list_datasets(
         )
         .order_by(Dataset.created_at.desc())
     )
+    if getattr(user, "id", None):
+        statement = statement.where(
+            or_(
+                Dataset.owner_id == user.id,
+                (Dataset.visibility == DatasetVisibility.PUBLIC) & (Dataset.status == DatasetStatus.AVAILABLE),
+            )
+        )
+    else:
+        statement = statement.where(
+            (Dataset.visibility == DatasetVisibility.PUBLIC) & (Dataset.status == DatasetStatus.AVAILABLE)
+        )
     if mine:
         statement = statement.where(Dataset.owner_id == user.id)
     if repository_only:
@@ -187,7 +214,7 @@ def has_direct_dataset_access(db: Session, dataset: Dataset, user: User) -> bool
 def public_download_available(dataset: Dataset) -> bool:
     version = current_version(dataset)
     return bool(
-        getattr(dataset, "is_public", False)
+        dataset_visibility(dataset) == DatasetVisibility.PUBLIC
         and dataset.status == DatasetStatus.AVAILABLE
         and version is not None
         and version.processed_file_path
@@ -195,6 +222,8 @@ def public_download_available(dataset: Dataset) -> bool:
 
 
 def has_approved_access(db: Session, dataset: Dataset, user: User) -> bool:
+    if not can_view_dataset(dataset, user):
+        return False
     return has_direct_dataset_access(db, dataset, user) or public_download_available(dataset)
 
 
