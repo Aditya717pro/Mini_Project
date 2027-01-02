@@ -248,10 +248,10 @@ export const PublicProfile = () => {
       />
       {tab === 'datasets' ? (
         <Card>
-          <CardHeader title="Public datasets" subtitle="Only explicitly published, sanitised datasets appear here" />
+          <CardHeader title="Public datasets" subtitle="Only datasets this user has marked as Public appear here" />
           {!datasets ? <LoadingState label="Loading datasets…" /> : null}
           {datasets && datasets.items.length === 0 ? (
-            <EmptyState title="No public datasets" description="This user has not published any datasets yet." />
+            <EmptyState title="No public datasets" description="This user does not have any public datasets yet." />
           ) : null}
           {datasets && datasets.items.length > 0 ? (
             <div className="people-list">

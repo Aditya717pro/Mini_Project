@@ -5,7 +5,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.models.dataset import Dataset
-from app.models.enums import DatasetStatus, DatasetVisibility
+from app.models.enums import DatasetVisibility
 from app.models.user import User, UserFollow
 from app.schemas.users import (
     FollowStatus,
@@ -137,8 +137,7 @@ def get_public_profile(db: Session, viewer: User, target: User) -> PublicUserPro
     public_datasets = db.scalar(
         select(func.count()).select_from(Dataset).where(
             Dataset.owner_id == target.id,
-            Dataset.is_public.is_(True),
-            Dataset.status == DatasetStatus.AVAILABLE,
+            Dataset.visibility == DatasetVisibility.PUBLIC,
         )
     )
     return PublicUserProfile(
@@ -243,8 +242,6 @@ def public_datasets(
     base = select(Dataset).where(
         Dataset.owner_id == target.id,
         Dataset.visibility == DatasetVisibility.PUBLIC,
-        Dataset.is_public.is_(True),
-        Dataset.status == DatasetStatus.AVAILABLE,
     )
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     datasets = db.scalars(

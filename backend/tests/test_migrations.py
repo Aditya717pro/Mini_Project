@@ -22,7 +22,8 @@ def test_alembic_revision_graph_has_single_expected_head(alembic_config: tuple[C
     config, _ = alembic_config
     directory = script.ScriptDirectory.from_config(config)
 
-    assert directory.get_heads() == ["7b9e4c2a8d10"]
+    assert directory.get_heads() == ["f2a6c8d4e1b7"]
+    assert directory.get_revision("f2a6c8d4e1b7").down_revision == "7b9e4c2a8d10"
     assert directory.get_revision("7b9e4c2a8d10").down_revision == "c3f9a7b2e5d8"
     assert directory.get_revision("c3f9a7b2e5d8").down_revision == "e9c4f7a1b2d3"
     assert directory.get_revision("e9c4f7a1b2d3").down_revision == "a3f7c1d9e2b4"
@@ -41,6 +42,7 @@ def test_alembic_revision_graph_has_single_expected_head(alembic_config: tuple[C
 
     chain = [revision.revision for revision in directory.walk_revisions()]
     assert chain == [
+        "f2a6c8d4e1b7",
         "7b9e4c2a8d10",
         "c3f9a7b2e5d8",
         "e9c4f7a1b2d3",

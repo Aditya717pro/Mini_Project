@@ -208,6 +208,14 @@ def test_upload_etl_and_access_flow(
     assert approve.status_code == 200, approve.text
     assert approve.json()["status"] == "Available"
 
+    visibility = client.patch(
+        f"/api/v1/datasets/{dataset_id}/visibility",
+        headers=contributor_headers,
+        json={"visibility": "public"},
+    )
+    assert visibility.status_code == 200, visibility.text
+    assert visibility.json()["visibility"] == "public"
+
     access = client.post(
         f"/api/v1/datasets/{dataset_id}/access-requests",
         headers=researcher_headers,

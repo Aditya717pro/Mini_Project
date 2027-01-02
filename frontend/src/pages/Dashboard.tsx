@@ -103,9 +103,6 @@ export const Dashboard = () => {
       return {
         month: point.toLocaleDateString('en-GB', { month: 'short' }),
         uploads: datasets.filter((dataset) => dataset.createdAt?.slice(0, 7) === key).length,
-        published: datasets.filter(
-          (dataset) => dataset.status === 'Available' && dataset.updatedAt?.slice(0, 7) === key,
-        ).length,
       };
     });
   }, [datasets]);
@@ -211,7 +208,7 @@ export const Dashboard = () => {
         <Card>
           <CardHeader
             title="Repository ingestion & activity"
-            subtitle="Dataset intake and publication velocity over 12 months"
+            subtitle="Dataset upload activity over 12 months"
           />
           <div className="chart-box" style={{ height: 260, width: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
@@ -221,17 +218,12 @@ export const Dashboard = () => {
                     <stop offset="5%" stopColor="#163A5F" stopOpacity={0.22} />
                     <stop offset="95%" stopColor="#163A5F" stopOpacity={0} />
                   </linearGradient>
-                  <linearGradient id="areaFillPublished" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#4A90C8" stopOpacity={0.18} />
-                    <stop offset="95%" stopColor="#4A90C8" stopOpacity={0} />
-                  </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--text-2)' }} axisLine={{ stroke: 'var(--border)' }} tickLine={false} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--text-2)' }} axisLine={false} tickLine={false} />
                 <Tooltip contentStyle={tooltipStyle} />
                 <Area type="monotone" dataKey="uploads" name="Uploads" stroke="#163A5F" strokeWidth={2.5} fill="url(#areaFillUploads)" />
-                <Area type="monotone" dataKey="published" name="Published" stroke="#4A90C8" strokeWidth={2} fill="url(#areaFillPublished)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Dataset, DatasetVersion, UserFollow
-from app.models.enums import AccessClassification, DatasetStatus, FileFormat, UserRole
+from app.models.enums import AccessClassification, DatasetStatus, DatasetVisibility, FileFormat, UserRole
 from tests.test_workflows import create_user, login
 
 PUBLIC_ID = re.compile(r"^MDB-[0-9A-F]{8}$")
@@ -329,10 +329,16 @@ def test_public_datasets_require_explicit_visibility_and_processed_artifacts(
 
     version.processed_file_path = "public.csv"
     dataset.status = DatasetStatus.PROCESSING
+    dataset.visibility = DatasetVisibility.PRIVATE
+    dataset.is_public = False
     db_session.commit()
-    invalid_state = client.patch(
+    hidden_again = client.get(f"/api/v1/datasets/{dataset.id}", headers=viewer_headers)
+    assert hidden_again.status_code == 403
+
+    toggled_processing = client.patch(
         f"/api/v1/datasets/{dataset.id}/visibility",
         headers=owner_headers,
         json={"isPublic": True},
     )
-    assert invalid_state.status_code == 409
+    assert toggled_processing.status_code == 200
+    assert client.get(f"/api/v1/datasets/{dataset.id}", headers=viewer_headers).status_code == 200

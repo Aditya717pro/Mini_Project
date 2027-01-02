@@ -2,7 +2,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.enums import AccessClassification
+from app.models.enums import AccessClassification, DatasetVisibility
 from app.schemas.dataset import DOMAIN_PATTERN, DatasetSummary
 
 
@@ -681,6 +681,7 @@ class SynthMedGeneratedDatasetRegisterRequest(BaseModel):
     description: str = Field(default="", max_length=5000)
     domain: str = Field(pattern=DOMAIN_PATTERN)
     access: AccessClassification = AccessClassification.CONTROLLED
+    visibility: DatasetVisibility = DatasetVisibility.PRIVATE
     tags: list[str] = Field(default_factory=list, max_length=30)
     age_range: str = Field(default="", alias="ageRange", max_length=100)
     geography: list[str] = Field(default_factory=list, max_length=50)

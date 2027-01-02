@@ -37,9 +37,9 @@ export const DatasetDetail = () => {
   const [visibilityError, setVisibilityError] = useState('');
 
   const isOwner = dataset?.ownerId ? dataset.ownerId === user.id : dataset?.owner === user.name;
-  const isPublished = dataset?.visibility === 'public' || dataset?.isPublic === true;
+  const isPublic = dataset?.visibility === 'public' || dataset?.isPublic === true;
   const approvedRequest = useMemo(() => requests.some((r) => r.datasetId === dataset?.id && r.direction === 'Outgoing' && r.status === 'Approved'), [requests, dataset?.id]);
-  const hasAccess = isPublished || role === 'Administrator' || isOwner || approvedRequest;
+  const hasAccess = isPublic || role === 'Administrator' || isOwner || approvedRequest;
   // Backend allows download for any user with access (owner/admin/approved/open/public); status is not required.
   const canDownload = !!dataset && hasAccess;
   const isSynthetic = dataset?.origin === 'Synthetic';
@@ -124,7 +124,7 @@ export const DatasetDetail = () => {
     setVisibilitySaving(true);
     setVisibilityError('');
     try {
-      await api.setDatasetVisibility(dataset.id, isPublished ? 'private' : 'public');
+      await api.setDatasetVisibility(dataset.id, isPublic ? 'private' : 'public');
       await refresh();
       if (!listedDataset) {
         const updated = await api.getDataset(dataset.id);
@@ -157,7 +157,7 @@ export const DatasetDetail = () => {
         eyebrow="Dataset detail"
         title={dataset.title}
         description={dataset.description}
-        actions={<><Link to="/repository"><Button variant="secondary" icon={<ArrowLeft size={16} />}>Repository</Button></Link><Button icon={<FlaskConical size={16} />} data-testid={`dataset-generate-${dataset.id}`} disabled={Boolean(directGeneration)} onClick={() => setDirectGeneration({ datasetId: dataset.id, label: dataset.title })}>Generate Synthetic Data</Button>{isOwner ? <Button variant="secondary" disabled={visibilitySaving} icon={isPublished ? <Lock size={16} /> : <Globe size={16} />} onClick={() => { void toggleVisibility(); }} data-testid="dataset-visibility-toggle">{visibilitySaving ? 'Saving...' : (isPublished ? 'Make private' : 'Make public')}</Button> : null}{canDownload ? <Button icon={<Download size={16} />} onClick={() => void downloadDataset(dataset)}>Download</Button> : null}</>}
+        actions={<><Link to="/repository"><Button variant="secondary" icon={<ArrowLeft size={16} />}>Repository</Button></Link><Button icon={<FlaskConical size={16} />} data-testid={`dataset-generate-${dataset.id}`} disabled={Boolean(directGeneration)} onClick={() => setDirectGeneration({ datasetId: dataset.id, label: dataset.title })}>Generate Synthetic Data</Button>{isOwner ? <Button variant="secondary" disabled={visibilitySaving} icon={isPublic ? <Lock size={16} /> : <Globe size={16} />} onClick={() => { void toggleVisibility(); }} data-testid="dataset-visibility-toggle">{visibilitySaving ? 'Saving...' : (isPublic ? 'Make private' : 'Make public')}</Button> : null}{canDownload ? <Button icon={<Download size={16} />} onClick={() => void downloadDataset(dataset)}>Download</Button> : null}</>}
       />
       {isSynthetic && dataset?.sourceGeneratedDatasetId ? (
         <Alert
@@ -172,13 +172,13 @@ export const DatasetDetail = () => {
         <Badge tone={isSynthetic ? 'purple' : 'neutral'}>{getType(dataset)}</Badge>
         <StatusBadge status={dataset.status} />
         <AccessBadge access={dataset.access} />
-        <Badge tone={isPublished ? 'success' : 'warning'} data-testid="dataset-visibility-badge"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{isPublished ? <Globe size={11} /> : <Lock size={11} />}{isPublished ? 'Public' : 'Private'}</span></Badge>
+        <Badge tone={isPublic ? 'success' : 'warning'} data-testid="dataset-visibility-badge"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{isPublic ? <Globe size={11} /> : <Lock size={11} />}{isPublic ? 'Public' : 'Private'}</span></Badge>
         <Badge tone="neutral">{dataset.format}</Badge>
         {dataset.domain ? <Badge tone="purple">{dataset.domain}</Badge> : null}
       </div>
 
       {visibilityError ? <Alert tone="danger" title="Visibility update failed">{visibilityError}</Alert> : null}
-      {!isPublished ? (
+      {!isPublic ? (
         <div style={{
           display: 'flex',
           alignItems: 'center',
@@ -232,7 +232,7 @@ export const DatasetDetail = () => {
               <InfoRow label="Format">{dataset.format}</InfoRow>
               <InfoRow label="Date added">{formatDate(dataset.createdAt || dataset.updatedAt)}</InfoRow>
               <InfoRow label="Owner">{dataset.owner}</InfoRow>
-              <InfoRow label="Visibility">{isPublished ? 'Public (Anyone can preview and download this dataset)' : 'Private (Only you can view and download this dataset)'}</InfoRow>
+              <InfoRow label="Visibility">{isPublic ? 'Public (Anyone can preview and download this dataset)' : 'Private (Only you can view and download this dataset)'}</InfoRow>
               <InfoRow label="Status">{dataset.status}</InfoRow>
               <InfoRow label="Description">{dataset.description || '—'}</InfoRow>
             </div>

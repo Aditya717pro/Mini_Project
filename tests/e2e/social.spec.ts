@@ -242,7 +242,7 @@ test('publishes a processed dataset and lets another user download it', async ({
     expect((await visibility.json()).isPublic).toBe(true);
 
     await viewer.page.reload();
-    await expect(viewer.page.getByText('Published publicly')).toBeVisible();
+    await expect(viewer.page.getByTestId('dataset-visibility-badge')).toContainText('Public');
     const downloadPromise = viewer.page.waitForEvent('download');
     await viewer.page.getByRole('button', { name: 'Download', exact: true }).click();
     const download = await downloadPromise;

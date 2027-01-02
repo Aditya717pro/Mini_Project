@@ -44,7 +44,8 @@ def dataset_visibility(dataset: Dataset) -> DatasetVisibility:
 
 
 def is_effectively_public(dataset: Dataset) -> bool:
-    return dataset_visibility(dataset) == DatasetVisibility.PUBLIC and dataset.status == DatasetStatus.AVAILABLE
+    # Visibility is the discoverability rule; moderation status is handled separately.
+    return dataset_visibility(dataset) == DatasetVisibility.PUBLIC
 
 
 def can_view_dataset(dataset: Dataset, user: User) -> bool:
@@ -151,15 +152,10 @@ def list_datasets(
     )
     if getattr(user, "id", None):
         statement = statement.where(
-            or_(
-                Dataset.owner_id == user.id,
-                (Dataset.visibility == DatasetVisibility.PUBLIC) & (Dataset.status == DatasetStatus.AVAILABLE),
-            )
+            or_(Dataset.owner_id == user.id, Dataset.visibility == DatasetVisibility.PUBLIC)
         )
     else:
-        statement = statement.where(
-            (Dataset.visibility == DatasetVisibility.PUBLIC) & (Dataset.status == DatasetStatus.AVAILABLE)
-        )
+        statement = statement.where(Dataset.visibility == DatasetVisibility.PUBLIC)
     if mine:
         statement = statement.where(Dataset.owner_id == user.id)
     if repository_only:
@@ -215,7 +211,6 @@ def public_download_available(dataset: Dataset) -> bool:
     version = current_version(dataset)
     return bool(
         dataset_visibility(dataset) == DatasetVisibility.PUBLIC
-        and dataset.status == DatasetStatus.AVAILABLE
         and version is not None
         and version.processed_file_path
     )
@@ -224,7 +219,11 @@ def public_download_available(dataset: Dataset) -> bool:
 def has_approved_access(db: Session, dataset: Dataset, user: User) -> bool:
     if not can_view_dataset(dataset, user):
         return False
-    return has_direct_dataset_access(db, dataset, user) or public_download_available(dataset)
+    if dataset.owner_id == user.id or user.role == UserRole.ADMINISTRATOR:
+        return True
+    if is_effectively_public(dataset):
+        return True
+    return has_direct_dataset_access(db, dataset, user)
 
 
 def can_delete_dataset(dataset: Dataset, user: User) -> bool:

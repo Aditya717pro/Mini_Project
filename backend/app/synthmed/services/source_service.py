@@ -21,7 +21,7 @@ from app.models.dataset import Dataset, DatasetVersion
 from app.models.enums import DatasetStatus, UserRole
 from app.models.user import User
 from app.services.audit_service import log_audit
-from app.services.dataset_service import current_version, get_dataset
+from app.services.dataset_service import can_view_dataset, current_version, get_dataset
 from app.services.storage_service import StorageService
 from app.synthmed.models import SynthMedGeneratedDataset, SynthMedSourceDataset
 from app.synthmed.schemas import (
@@ -470,6 +470,8 @@ def create_source_from_repository(
     dataset = get_dataset(db, dataset_id)
     is_owner = dataset.owner_id == user.id
     is_admin = user.role == UserRole.ADMINISTRATOR
+    if not can_view_dataset(dataset, user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot use this repository dataset.")
     if not (is_owner or is_admin or dataset.status == DatasetStatus.AVAILABLE):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot use this repository dataset.")
 

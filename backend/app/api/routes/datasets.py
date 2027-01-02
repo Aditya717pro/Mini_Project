@@ -47,9 +47,8 @@ from app.services.dataset_service import (
     current_version,
     get_dataset,
     has_approved_access,
-    is_public_only_access,
+    has_direct_dataset_access,
     list_datasets,
-    public_download_available,
     to_detail,
     to_summary,
 )
@@ -356,11 +355,6 @@ def update_dataset_visibility(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Provide a valid visibility ('public' or 'private') or isPublic value",
         )
-    if target == DatasetVisibility.PUBLIC and dataset.status != DatasetStatus.AVAILABLE:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Only available datasets can be made public",
-        )
     dataset.visibility = target
     dataset.is_public = target == DatasetVisibility.PUBLIC
     log_audit(
@@ -413,14 +407,10 @@ def preview_dataset_endpoint(
     version = current_version(dataset)
     if version is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dataset has no versions")
-    public_only = is_public_only_access(db, dataset, user)
-    if public_only and not public_download_available(dataset):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Public preview is available only for sanitised processed datasets.",
-        )
-    processed = bool(version.processed_file_path) or public_only
+    processed = bool(version.processed_file_path)
     file_path = version.processed_file_path if processed else version.raw_file_path
+    if not file_path:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dataset file not found")
     try:
         path = StorageService(settings).resolve(file_path, kind="processed" if processed else "raw")
     except (ValueError, FileNotFoundError) as error:
@@ -474,14 +464,14 @@ def download_dataset_endpoint(
     version = current_version(dataset)
     if not version:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dataset has no versions")
-    public_only = is_public_only_access(db, dataset, user)
-    if public_only and not public_download_available(dataset):
+
+    direct_access = has_direct_dataset_access(db, dataset, user)
+    file_path = (version.processed_file_path or version.raw_file_path) if direct_access else version.processed_file_path
+    if not file_path:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Public downloads are available only for sanitised processed datasets.",
+            detail="Processed download is not available yet.",
         )
-
-    file_path = version.processed_file_path or (None if public_only else version.raw_file_path)
     kind = "processed" if file_path == version.processed_file_path else "raw"
     try:
         path = StorageService(settings).resolve(file_path, kind=kind)
